@@ -1,0 +1,82 @@
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+
+  .primary-btn,
+  .ghost-btn,
+  .danger-btn,
+  .fire-btn,
+  .weapon-card,
+  .tab,
+  .stage-btn,
+  input,
+  select,
+  textarea {
+    border: 1px solid ButtonText;
+  }
+
+  .team-dot {
+    forced-color-adjust: none;
+  }
+}
+
+@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) and (min-width: 900px) {
+  .hud-bottom {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .weapon-dock {
+    order: 0;
+    flex: 1;
+    width: auto;
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .minimap-wrap {
+    bottom: calc(max(clamp(8px, 1.6vw, 18px), env(safe-area-inset-bottom)) + 70px);
+  }
+}
+
+/* Keyboard and mouse cover every action; a touch HUD here is only noise. */
+@media (hover: hover) and (pointer: fine) {
+  .pause-btn,
+  .move-cluster,
+  .action-cluster {
+    display: none;
+  }
+
+  .hud-bottom {
+    display: flex;
+    justify-content: center;
+  }
+
+  .weapon-dock {
+    flex: 0 1 auto;
+    width: auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

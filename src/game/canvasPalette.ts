@@ -3,6 +3,11 @@ import { cssColorToNumber } from './palette';
 const cssColorCache = new Map<string, string>();
 const pixiColorCache = new Map<string, number>();
 
+export function clearDesignTokenCaches(): void {
+  cssColorCache.clear();
+  pixiColorCache.clear();
+}
+
 /** Read the canonical token at the canvas boundary; the simulation stays DOM-free. */
 export function readCssColor(token: string): string {
   const name = token.startsWith('var(') ? token.slice(4, -1) : token;

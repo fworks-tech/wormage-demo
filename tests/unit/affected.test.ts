@@ -166,7 +166,7 @@ test('browser-only planning forwards project and grep without running Node suite
 test('unmapped sources, shared files and the ci:full label fall back to the full suite', () => {
   expect(selection(['src/unknown.ts']).full).toBe(true);
   expect(selection(['package.json']).full).toBe(true);
-  expect(selection(['src/styles.css']).full).toBe(true);
+  expect(selection(['src/styles/tokens.css']).full).toBe(true);
   expect(selection(['.github/workflows/ci.yml']).full).toBe(true);
   expect(selection(['docs/ARCHITECTURE.md'], ['ci:full']).full).toBe(true);
 });

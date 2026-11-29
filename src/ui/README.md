@@ -19,7 +19,7 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | `Hud.tsx` | team panels, timer, wind, weapons, power, touch controls (hidden on a fine pointer) |
 | `WeaponIcon.tsx` | inline SVG weapon and rope art for the HUD |
 | `fullscreen.ts` | demo-route guard, Fullscreen API request, `fullscreenchange` state and the fullscreen-only landscape lock |
-| `../styles.css` | shared UI tokens, component variants, interaction states and responsive patterns; see [DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) |
+| `../styles/` | cascade split by screen: `tokens.css`, `base.css`, `menu.css`, `tables.css`, `hud.css`, `controls.css`, `dialogs.css`, `screens.css`, `responsive.css`, `preferences.css`; see [DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) |
 
 ## Conventions
 
@@ -29,7 +29,7 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 - **Touch and mouse share handlers.** Pointer events drive movement pads, aim/reel pads, charge/fire, jump/air steer, the rope card and the drag-to-aim canvas gesture. On touch a tap only aims, a drag past 8 px fires, and `pointercancel` cancels instead of firing.
 - **The HUD follows the pointer.** `@media (hover: hover) and (pointer: fine)` hides touch-only controls and centers the weapon dock.
 - **Bindings are data.** `src/state/bindings.ts` owns the action list, defaults, labels, Zod validation, reserved-code rules and swap; `GameView` reads the saved map, keeps fixed arrow aliases and the Controls dialog edits a draft. Escape cancels capture and toggles pause outside fullscreen.
-- **Tokens are shared.** Put UI and map palette values in `src/styles.css :root`; `src/game/palette.ts` contains token names only, and canvas renderers resolve them through `src/game/canvasPalette.ts`.
+- **Tokens are shared.** Put UI and map palette values in `src/styles/tokens.css :root`; `src/game/palette.ts` contains token names only, and canvas renderers resolve them through `src/game/canvasPalette.ts`.
 
 ## Where to change what
 

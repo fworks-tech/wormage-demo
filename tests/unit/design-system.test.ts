@@ -1,8 +1,25 @@
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { GAMEPLAY_COLOR_TOKENS, MAP_SCENE_TOKENS, TEAM_COLOR_TOKENS, cssColorToNumber } from '../../src/game/palette';
+import { clearDesignTokenCaches, readCssColor, readPixiColor } from '../../src/game/canvasPalette';
 
-const styles = readFileSync(new URL('../../src/styles.css', import.meta.url), 'utf8');
+// The cascade is split for reviewability; tokens still own every value.
+const STYLE_PARTS = [
+  'tokens.css',
+  'base.css',
+  'menu.css',
+  'tables.css',
+  'hud.css',
+  'controls.css',
+  'dialogs.css',
+  'screens.css',
+  'responsive.css',
+  'preferences.css',
+];
+const styles = STYLE_PARTS.map((part) =>
+  readFileSync(new URL(`../../src/styles/${part}`, import.meta.url), 'utf8'),
+).join('\n');
+
 const rootTokens = styles.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? '';
 const stylesWithoutTokens = styles.replace(/:root\s*\{[\s\S]*?\}/, '');
 
@@ -48,5 +65,34 @@ describe('design system source of truth', () => {
   test('converts resolved CSS hex colors into Pixi color numbers', () => {
     expect(cssColorToNumber('#f05d8f')).toBe(0xf05d8f);
     expect(() => cssColorToNumber('rgb(240 93 143)')).toThrow('six-digit CSS hex color');
+  });
+});
+
+describe('canvas palette boundary', () => {
+  const values = new Map([['--amber', '#e8ad68']]);
+
+  beforeEach(() => {
+    clearDesignTokenCaches();
+    values.set('--amber', '#e8ad68');
+    vi.stubGlobal('document', { documentElement: {} });
+    vi.stubGlobal('getComputedStyle', () => ({
+      getPropertyValue: (name: string) => values.get(name) ?? '',
+    }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    clearDesignTokenCaches();
+  });
+
+  test('reads a token once, then serves the cached value', () => {
+    expect(readPixiColor('--amber')).toBe(0xe8ad68);
+    values.set('--amber', '#ffffff');
+    expect(readCssColor('--amber')).toBe('#e8ad68');
+  });
+
+  test('throws on a missing token after the cache is cleared', () => {
+    values.delete('--amber');
+    expect(() => readCssColor('--amber')).toThrow('Missing design token "--amber"');
   });
 });

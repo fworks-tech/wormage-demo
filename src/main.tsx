@@ -4,7 +4,16 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import { ensureAnonymousSession, initApiLayer } from './api/client';
 import { registerAppShell } from './pwa';
-import './styles.css';
+import './styles/tokens.css';
+import './styles/base.css';
+import './styles/menu.css';
+import './styles/tables.css';
+import './styles/hud.css';
+import './styles/controls.css';
+import './styles/dialogs.css';
+import './styles/screens.css';
+import './styles/responsive.css';
+import './styles/preferences.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {

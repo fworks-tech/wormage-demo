@@ -4,7 +4,7 @@ Wormage uses one interface palette across menus, dialogs, HUD, result screens an
 
 ## Tokens
 
-`src/styles.css` owns the values in its `:root` block. Use the variables from components and styles rather than adding literal UI colors, radii or overlay depths.
+`src/styles/tokens.css` owns the values in its `:root` block. Use the variables from components and styles rather than adding literal UI colors, radii or overlay depths.
 
 | Group | Examples | Use |
 | --- | --- | --- |

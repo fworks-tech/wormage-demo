@@ -58,6 +58,7 @@ test('the main menu does not repeat match statistics after a result', async ({ p
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10_000 });
 
   await page.goto('/project');
+  // The tabbed portal's result line is gone; the landing must not reintroduce it.
   await expect(page.locator('.last-run')).toHaveCount(0);
 });
 

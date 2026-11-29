@@ -1,0 +1,297 @@
+.hud-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Minimap toggle: bottom-right so it never overlaps the team panels at the top. */
+.minimap-wrap {
+  position: absolute;
+  bottom: max(clamp(8px, 1.6vw, 18px), env(safe-area-inset-bottom));
+  right: max(clamp(8px, 1.6vw, 18px), env(safe-area-inset-right));
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  z-index: var(--z-minimap);
+}
+
+.minimap-wrap .ghost-btn {
+  min-height: 44px;
+}
+
+.minimap-canvas {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--void-2);
+}
+
+.move-cluster {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.aim-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pad-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: var(--surface-glass);
+  color: var(--bone);
+  font-size: 18px;
+  backdrop-filter: blur(8px);
+  touch-action: none;
+}
+
+.pad-btn:active:not(:disabled) {
+  background: var(--amber);
+  color: var(--void);
+}
+
+.pad-btn-small {
+  width: 54px;
+  height: 26px;
+  font-size: 12px;
+  border-radius: var(--radius-md);
+}
+
+.jump-btn {
+  width: 60px;
+  height: 36px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  align-self: flex-end;
+}
+
+.weapon-dock {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+  flex-wrap: wrap;
+  justify-content: center;
+  flex: 1;
+}
+
+.weapon-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'glyph ammo' 'name name';
+  align-items: center;
+  gap: 3px 8px;
+  min-width: 92px;
+  padding: 8px 9px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface-glass);
+  color: var(--bone);
+  text-align: left;
+  backdrop-filter: blur(8px);
+}
+
+.weapon-card .weapon-glyph {
+  grid-area: glyph;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px var(--surface-shadow-icon));
+}
+
+.weapon-card:hover .weapon-glyph,
+.weapon-card:focus-visible .weapon-glyph {
+  transform: translateY(-1px) rotate(-3deg);
+}
+
+.weapon-active .weapon-glyph {
+  animation: weapon-bob 2.4s ease-in-out infinite;
+}
+
+@keyframes weapon-bob {
+  50% {
+    transform: translateY(-2px) rotate(3deg);
+  }
+}
+
+.weapon-name {
+  grid-area: name;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.weapon-ammo {
+  grid-area: ammo;
+  justify-self: end;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--amber);
+}
+
+.weapon-active {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  box-shadow: 0 0 0 1px var(--amber-outline-glow), 0 0 22px var(--amber-shadow-glow);
+}
+
+.weapon-active .weapon-name {
+  color: var(--bone);
+}
+
+.action-cluster {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.power-wrap {
+  width: 150px;
+  background: var(--surface-glass);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  padding: 8px 10px;
+  backdrop-filter: blur(8px);
+}
+
+.power-label {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  margin-bottom: 5px;
+}
+
+.power-track {
+  height: 6px;
+  background: var(--surface-track);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.power-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--signal-success), var(--amber));
+  transition: width 60ms linear;
+}
+
+.power-hot {
+  background: linear-gradient(90deg, var(--amber), var(--signal-danger));
+}
+
+.weapon-hint {
+  margin-top: 5px;
+  font-family: var(--mono);
+  font-size: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fire-btn {
+  width: 86px;
+  height: 70px;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--signal-fire);
+  background: linear-gradient(180deg, var(--signal-fire), var(--rust));
+  color: var(--bone-bright);
+  font-family: var(--display);
+  font-size: 24px;
+  letter-spacing: 0.06em;
+  display: grid;
+  place-content: center;
+  gap: 0;
+  box-shadow: 0 6px 0 var(--surface-shadow-strong), inset 0 1px 0 var(--surface-highlight);
+  touch-action: none;
+}
+
+.fire-btn small {
+  font-family: var(--mono);
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.fire-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 var(--surface-shadow-strong);
+}
+
+.end-turn {
+  height: 42px;
+  align-self: flex-end;
+}
+
+.ai-banner {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--surface-banner);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 8px 14px;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--team-b);
+  animation: pulse 1200ms ease-in-out infinite;
+  pointer-events: none;
+}
+
+.online-turn-banner {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  z-index: var(--z-loading);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  transform: translateX(-50%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+  background: var(--surface-banner);
+  color: var(--bone);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  background: var(--surface-loading);
+  backdrop-filter: blur(6px);
+  z-index: var(--z-loading);
+  text-align: center;
+  padding: 24px;
+}
+
+.error-text {
+  max-width: 40ch;
+  color: var(--signal-danger-soft);
+}
+
