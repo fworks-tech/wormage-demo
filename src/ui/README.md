@@ -11,8 +11,8 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | `BugReportDialog.tsx` | optional note, capture preview, send and retry states for the pause-card report |
 | `screenCapture.ts` | current-tab `getDisplayMedia` capture, overlay-safe frame read, PNG/JPEG budget |
 | `useDialogFocus.ts` | moves focus into an open overlay, keeps it inside (Tab, Shift+Tab and stray focus) and returns it to the opener |
-| `Leaderboard.tsx` | paginated ranking table + shared `Pager` and `formatDuration` |
-| `MatchHistory.tsx` | the player's paginated match archive |
+| `Leaderboard.tsx` | paginated ranking table + shared `Pager` and `formatDuration` (currently unmounted: `/project` is landing-only, data still persists; remount with M4b+) |
+| `MatchHistory.tsx` | the player's paginated match archive (currently unmounted: same as above) |
 | `ResultScreen.tsx` | compact outcome, campaign progression and replay actions |
 | `resultLines.ts` | the deterministic win/defeat copy shown on the result card |
 | `GameView.tsx` | mounts engine + Pixi renderer, owns the loop, input, pause rules |

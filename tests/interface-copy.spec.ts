@@ -47,7 +47,12 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
     return title.top - label.bottom;
   });
   expect(heroSpacing).toBeGreaterThan(0);
-  await expect(page.locator('.hero-actions a')).toHaveCSS('min-height', '52px');
+  // Both hero links share the CTA sizing; assert each one (a shared
+  // locator would trip strict mode).
+  const heroLinks = page.locator('.hero-actions a');
+  for (const i of [0, 1]) {
+    await expect(heroLinks.nth(i)).toHaveCSS('min-height', '52px');
+  }
   const actionSizes = await page.locator('.hero-actions a').evaluateAll((links) =>
     links.map((link) => {
       const { height, width } = link.getBoundingClientRect();
@@ -57,7 +62,9 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
   expect(actionSizes[0].height).toBe(actionSizes[1].height);
   expect(actionSizes[0].width).toBe(actionSizes[1].width);
   expect(actionSizes.every(({ display }) => display === 'flex')).toBe(true);
-  await expect(page.locator('.hero-actions a')).toHaveCSS('text-decoration-line', 'none');
+  for (const i of [0, 1]) {
+    await expect(heroLinks.nth(i)).toHaveCSS('text-decoration-line', 'none');
+  }
   await expect(page.getByTestId('project-report')).toContainText('Project report');
   await expect(page.getByRole('heading', { name: 'Roadmap' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Latest updates' })).toBeVisible();

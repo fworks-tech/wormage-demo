@@ -1,5 +1,8 @@
 import type { LeaderboardRow, Paginated } from '../api/types';
 
+// shortcut: unmounted since the landing-only /project replaced the tabbed portal;
+// scores still persist via useRegisterMatch, remount when ranking returns (M4b+).
+
 interface LeaderboardProps {
   page: number;
   onPage: (page: number) => void;

@@ -437,3 +437,11 @@
   }
 }
 
+/* Wide touch screens never hit the narrow breakpoints above, so the aim
+   pads would stay 26px tall; keep every coarse-pointer target at 44px. */
+@media (pointer: coarse) {
+  .pad-btn-small {
+    min-height: 44px;
+  }
+}
+

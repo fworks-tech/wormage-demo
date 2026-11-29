@@ -1,6 +1,9 @@
 import type { MatchRecord, Paginated } from '../api/types';
 import { formatDuration, Pager } from './Leaderboard';
 
+// shortcut: unmounted since the landing-only /project replaced the tabbed portal;
+// scores still persist via useRegisterMatch, remount when history returns (M4b+).
+
 interface MatchHistoryProps {
   page: number;
   onPage: (page: number) => void;

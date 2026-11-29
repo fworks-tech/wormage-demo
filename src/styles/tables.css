@@ -58,7 +58,7 @@
   gap: 8px;
 }
 
-.player-cell em {
+.player-cell em:not(.badge) {
   font-style: normal;
   font-family: var(--mono);
   font-size: 9px;
