@@ -83,6 +83,8 @@ These are screenshots captured from the running local game, not concept mockups:
 
 ![Wormage New Game menu](screenshots/design-system-menu.png)
 
+![Wormage New Game menu on a narrow phone viewport](screenshots/design-system-menu-mobile.png)
+
 ![Wormage gameplay HUD](screenshots/design-system-gameplay.png)
 
 ![Wormage pause and resume card](screenshots/design-system-pause.png)
