@@ -26,6 +26,8 @@ test('@smoke a finished match is saved and survives a reload', async ({ page }) 
   await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 
+  // Capture while the demo is still mounted: GameView clears __WORMAGE__ on unmount,
+  // and surrender by team 0 keeps scoreFor(0) bonus-free (winner is team 1 either way).
   const score = await page.evaluate(() =>
     (window as never as { __WORMAGE__: { engine: Engine } }).__WORMAGE__.engine.scoreFor(0),
   );
@@ -39,7 +41,8 @@ test('@smoke a finished match is saved and survives a reload', async ({ page }) 
     const db = JSON.parse(localStorage.getItem('wormage.mockdb.v1') ?? '{"matches":[]}') as {
       matches: Array<{ score: number }>;
     };
-    return db.matches[0]?.score;
+    // registerMatch appends; index 0 is a seeded fixture, the new record is last.
+    return db.matches[db.matches.length - 1]?.score;
   });
   await expect.poll(savedScore).toBe(score);
 
