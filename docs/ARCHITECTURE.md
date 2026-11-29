@@ -19,7 +19,7 @@ Wormage is a single-page React app wrapped around a self-contained PixiJS game. 
 └──────────────────────────────────────────────┘
 ```
 
-- `src/game/*` imports nothing from React or the DOM except `document.createElement('canvas')` in `terrain-painter.ts` and `renderer.ts`.
+- `src/game/*` imports nothing from React or the DOM except `document.createElement('canvas')` in `terrain-painter.ts` and `renderer.ts`, plus the CSS-token read in `canvasPalette.ts`, which only rendering boundaries (`renderer`, `terrain-painter`, `sky`) and the HUD consume — the engine itself stays DOM-free. See [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
 - `GameEngine` exposes imperative actions (`setMove`, `aimBy`, `startCharge`, `fire`, `endTurn`) and a `snapshot()` value object.
 - `GameView` owns the only loop. It feeds `dt` to the engine, drains `engine.events` to the renderer and the sound kit, then throttles the React snapshot.
 - React never mutates simulation state directly; HUD buttons call callbacks that delegate to the engine.
