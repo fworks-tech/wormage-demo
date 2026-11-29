@@ -31,7 +31,7 @@ test('hotseat mode makes team 1 human and shows the handoff overlay', async ({ p
   await expect(page.getByTestId('handoff-overlay')).toHaveCount(0);
 });
 
-test('hotseat match reaches the result screen with both players scores', async ({ page }) => {
+test('hotseat match reaches the compact result screen', async ({ page }) => {
   await startHotseat(page);
   // Wipe team 1 to force a gameover on the next turn pass.
   await page.evaluate(() => {
@@ -43,5 +43,21 @@ test('hotseat match reaches the result screen with both players scores', async (
   });
   await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { endTurn: () => void } } }).__WORMAGE__.engine.endTurn());
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10000 });
-  await expect(page.getByTestId('result-scores')).toBeVisible();
+  await expect(page.getByTestId('result-screen').locator('.score-block, .result-meta')).toHaveCount(0);
+});
+
+test('a player 2 hotseat win uses the victory treatment', async ({ page }) => {
+  await startHotseat(page);
+  await page.evaluate(() => {
+    const engine = (window as never as {
+      __WORMAGE__: { engine: { teams: Array<{ worms: Array<{ alive: boolean; hp: number }> }>; endTurn: () => void } };
+    }).__WORMAGE__.engine;
+    for (const worm of engine.teams[0].worms) {
+      worm.alive = false;
+      worm.hp = 0;
+    }
+    engine.endTurn();
+  });
+  await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('result-screen')).toHaveClass(/result-card-win/);
 });

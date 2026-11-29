@@ -102,9 +102,9 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
 
       {view === 'home' && (
         <>
-          {resumeMsg && <p className="muted" style={{ color: '#f66' }}>{resumeMsg}</p>}
-          <p className="muted">Create a match and share the code, or join one with a code.</p>
-          <div className="overlay-actions overlay-actions-stacked">
+          {resumeMsg && <p className="banner banner-danger">{resumeMsg}</p>}
+          <p className="muted">Create a match and share its code, or enter a friend&apos;s code to join.</p>
+          <div className="overlay-actions">
             <input
               type="text"
               value={teamName}
@@ -117,21 +117,22 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
             <button type="button" className="primary-btn" onClick={handleCreate} disabled={create.isPending} data-testid="btn-create-online">
               {create.isPending ? 'Creating…' : 'Create match'}
             </button>
-            <div style={{ display: 'flex', gap: '0.5rem' }}>
-              <input
-                type="text"
-                value={codeInput}
-                onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
-                placeholder="CODE"
-                maxLength={6}
-                data-testid="input-join-code"
-                style={{ flex: 1, textTransform: 'uppercase', letterSpacing: '0.2em', textAlign: 'center' }}
-              />
-              <button type="button" className="ghost-btn" onClick={handleJoin} disabled={join.isPending || !codeInput.trim()} data-testid="btn-join-online">
-                {join.isPending ? 'Joining…' : 'Join'}
-              </button>
-            </div>
-            {error && <p className="muted" style={{ color: '#f66' }}>{error}</p>}
+            <input
+              type="text"
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
+              placeholder="CODE"
+              maxLength={6}
+              data-testid="input-join-code"
+              style={{ width: '100%', textTransform: 'uppercase', letterSpacing: '0.2em', textAlign: 'center' }}
+            />
+            <button type="button" className="ghost-btn" onClick={handleJoin} disabled={join.isPending || !codeInput.trim()} data-testid="btn-join-online">
+              {join.isPending ? 'Joining…' : 'Join'}
+            </button>
+            {error && <p className="banner banner-danger">{error}</p>}
+            <button type="button" className="ghost-btn" onClick={onClose} data-testid="btn-close-online">
+              Close
+            </button>
           </div>
         </>
       )}

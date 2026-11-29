@@ -4,9 +4,8 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 
 | File | Responsibility |
 | --- | --- |
-| `MainMenu.tsx` | hero/briefing, tab navigation, last-result line, start match |
-| `OptionsPanel.tsx` | turn timer, wind, difficulty, sound, demo network scenarios |
-| `GameSettingsFields.tsx` | match settings shared by Options and Settings, including team count (2–4) and editable names with a dice roller |
+| `MainMenu.tsx` | `/project` landing page, project report, roadmap and curated update feed |
+| `GameSettingsFields.tsx` | match settings, including team count (2–4) and editable team names |
 | `SettingsDialog.tsx` | match settings from the New Game and pause cards |
 | `ControlsDialog.tsx` | shortcut list, key capture with reserved-key feedback, duplicate swap, reset and save |
 | `BugReportDialog.tsx` | optional note, capture preview, send and retry states for the pause-card report |
@@ -14,12 +13,13 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | `useDialogFocus.ts` | moves focus into an open overlay, keeps it inside (Tab, Shift+Tab and stray focus) and returns it to the opener |
 | `Leaderboard.tsx` | paginated ranking table + shared `Pager` and `formatDuration` |
 | `MatchHistory.tsx` | the player's paginated match archive |
-| `ResultScreen.tsx` | outcome, preset line, score, meta line, copy/setup/replay actions, registration status and retry |
+| `ResultScreen.tsx` | compact outcome, campaign progression and replay actions |
 | `resultLines.ts` | the deterministic win/defeat copy shown on the result card |
 | `GameView.tsx` | mounts engine + Pixi renderer, owns the loop, input, pause rules |
 | `Hud.tsx` | team panels, timer, wind, weapons, power, touch controls (hidden on a fine pointer) |
-| `WeaponIcon.tsx` | inline SVG weapon and rope art shared by the HUD and the briefing arsenal |
+| `WeaponIcon.tsx` | inline SVG weapon and rope art for the HUD |
 | `fullscreen.ts` | demo-route guard, Fullscreen API request, `fullscreenchange` state and the fullscreen-only landscape lock |
+| `../styles.css` | shared UI tokens, component variants, interaction states and responsive patterns; see [DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) |
 
 ## Conventions
 
@@ -29,12 +29,13 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 - **Touch and mouse share handlers.** Pointer events drive movement pads, aim/reel pads, charge/fire, jump/air steer, the rope card and the drag-to-aim canvas gesture. On touch a tap only aims, a drag past 8 px fires, and `pointercancel` cancels instead of firing.
 - **The HUD follows the pointer.** `@media (hover: hover) and (pointer: fine)` hides touch-only controls and centers the weapon dock.
 - **Bindings are data.** `src/state/bindings.ts` owns the action list, defaults, labels, Zod validation, reserved-code rules and swap; `GameView` reads the saved map, keeps fixed arrow aliases and the Controls dialog edits a draft. Escape cancels capture and toggles pause outside fullscreen.
+- **Tokens are shared.** Put UI and map palette values in `src/styles.css :root`; `src/game/palette.ts` contains token names only, and canvas renderers resolve them through `src/game/canvasPalette.ts`.
 
 ## Where to change what
 
 | Need | File |
 | --- | --- |
-| New menu tab | `MainMenu.tsx` (`TABS`) |
-| Extra option | `OptionsPanel.tsx` + `GameSettings` + `sanitizeSettings` |
+| Project landing content | `MainMenu.tsx` |
+| Match option | `GameSettingsFields.tsx` + `GameSettings` + `sanitizeSettings` |
 | HUD element | `Hud.tsx` + `GameSnapshot` |
 | Pause/visibility rules | `GameView.tsx` |

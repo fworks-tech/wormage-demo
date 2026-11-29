@@ -63,8 +63,8 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
               Turn-based artillery · {settings.hotseat ? `${settings.teamCount ?? 2}P hotseat` : `${settings.teamCount ?? 2} teams vs CPU`}
             </p>
             <h2>New game</h2>
-            <p className="muted">Three worms a side. Read the wind, carve the island, erase the other team.</p>
-            <div className="overlay-actions overlay-actions-stacked">
+            <p className="muted">One island. Rival teams. Plenty of ways to miss spectacularly.</p>
+            <div className="overlay-actions">
               <button type="button" className="primary-btn" onClick={onStart} data-testid="btn-play">
                 Start Game
               </button>

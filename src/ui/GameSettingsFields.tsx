@@ -6,7 +6,7 @@ interface GameSettingsFieldsProps {
   onChange: (settings: GameSettings) => void;
 }
 
-/** The match rules shared by the project Options panel and the /demo Settings dialog. */
+/** Match rules edited from the /demo Settings dialog. */
 export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsProps) {
   const update = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) =>
     onChange({ ...settings, [key]: value });

@@ -24,7 +24,7 @@ export function Leaderboard({
   if (error) {
     return (
       <div className="state-block" data-testid="leaderboard-error">
-        <p>The ranking uplink is down.</p>
+        <p>Could not load the ranking. Check your connection and try again.</p>
         <button type="button" className="ghost-btn" onClick={onRetry}>
           Try again
         </button>
@@ -36,7 +36,7 @@ export function Leaderboard({
     return (
       <div className="state-block" data-testid="leaderboard-loading">
         <span className="loader" />
-        <p>Fetching the board…</p>
+        <p>Loading the leaderboard…</p>
       </div>
     );
   }
@@ -64,7 +64,7 @@ export function Leaderboard({
               <td>
                 <span className="player-cell">
                   {row.playerName}
-                  {row.playerId === localPlayerId && <em>you</em>}
+                  {row.playerId === localPlayerId && <em className="badge">you</em>}
                 </span>
               </td>
               <td className="mono">{row.score}</td>

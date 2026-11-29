@@ -88,7 +88,8 @@ export function BugReportDialog({ onCapture, onSend, onClose }: BugReportDialogP
       <p className="eyebrow">Support</p>
       <h2>Report a bug</h2>
       <p className="muted">
-        Sends this match&apos;s seed, settings, state and logs, plus the page URL, browser info and a screenshot of the
+        Help the dev crew reproduce the blast. This report includes this match&apos;s seed, settings, state and logs, the
+        page URL, browser info, and a screenshot of the
         game without this menu. A short summary may be posted to a public GitHub issue. Do not include personal information.
       </p>
 

@@ -16,7 +16,7 @@ export function SettingsDialog({ settings, onSave, onClose }: SettingsDialogProp
     <div className="overlay-card settings-dialog" data-testid="settings-dialog">
       <p className="eyebrow">Match</p>
       <h2>Settings</h2>
-      <p className="muted">Changes apply to the next match.</p>
+      <p className="muted">Tune the rules. Your next match will use them.</p>
       <div className="dialog-form">
         <GameSettingsFields settings={draft} onChange={setDraft} />
       </div>

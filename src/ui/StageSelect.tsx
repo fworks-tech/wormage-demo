@@ -26,7 +26,7 @@ export function StageSelect({ settings, onSaveSettings, onStart, onClose }: Prop
     <div className="overlay-card stages-dialog" data-testid="stages-dialog">
       <p className="eyebrow">Campaign</p>
       <h2>Stages</h2>
-      <p className="muted">Pick a stage. Clear one to unlock the next.</p>
+      <p className="muted">Pick the next battlefield. Win to unlock the next deployment.</p>
       <ul className="stage-list">
         {STAGES.map((stage) => {
           const unlocked = isUnlocked(stage, progress);

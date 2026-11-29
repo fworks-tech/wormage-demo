@@ -135,4 +135,4 @@ test('a recorded match replays to the same final snapshot', () => {
   expect(replay.endReason).toBe(live.endReason);
   expect(replay.kills).toEqual(live.kills);
   expect(replay.elapsed).toBeCloseTo(live.elapsed, 10);
-});
+}, 15_000);

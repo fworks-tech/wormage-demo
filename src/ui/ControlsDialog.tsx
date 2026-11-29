@@ -60,7 +60,9 @@ export function ControlsDialog({ bindings, onSave, onClose }: ControlsDialogProp
     <div className="overlay-card controls-dialog" data-testid="controls-dialog">
       <p className="eyebrow">Input</p>
       <h2>Controls</h2>
-      <p className="muted">Click a key, press a replacement. Esc cancels; a key already in use swaps.</p>
+      <p className="muted">
+        Pick a binding, press its replacement. Reusing a key swaps assignments; Escape always cancels.
+      </p>
       {notice && (
         <p className="binding-message" role="status" data-testid="binding-error">
           {notice}

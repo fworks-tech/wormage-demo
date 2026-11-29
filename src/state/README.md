@@ -8,7 +8,6 @@
 | `wormage.player.v1` | stable player id + display name | `App`, match registration |
 | `wormage.profile.v1` | versioned profile: id, name, XP, level, unlocks, mission progress | `App` through `LocalStorageProfileRepository`; mission wins write progress here, legacy stage progress migrates on load, cloud sync not wired yet |
 | `wormage.stages.v1` | legacy campaign completion used by StageSelect | `StageSelect`; imported into the profile on load and cleared by profile reset |
-| `wormage.lastResult.v1` | last completed `SessionResult` | menu “last drop”, restored after refresh |
 | `wormage.mockdb.v1` | mock matches (fixtures + player records) | `src/api/mockServer.ts` |
 | `wormage.netScenario.v1` | demo network scenario | `src/api/mockServer.ts` |
 
@@ -17,4 +16,4 @@
 - **Validate on read.** `sanitizeSettings` clamps the turn timer to 20–90 s in 5 s steps, rejects unknown wind/difficulty values and clamps `teamCount` to 2–4.
 - **Never store secrets or credentials.** Only local game data.
 - **Version the keys** (`v1`) so a future schema change can migrate or discard safely.
-- **Writes are best-effort.** `saveLastResult` failing must not break the result screen.
+- **Writes are best-effort.** Storage failures must not prevent a match from completing.
