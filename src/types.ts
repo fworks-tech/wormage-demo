@@ -21,7 +21,6 @@ export interface SessionResult {
   durationSeconds: number;
   endReason: EndReason;
   kills: number;
-  teamScores?: number[];
   teamKills?: number[];
   config: SessionConfig;
   recordedAt: string;

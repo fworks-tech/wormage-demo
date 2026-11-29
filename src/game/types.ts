@@ -1,3 +1,5 @@
+import type { TeamColorToken } from './palette';
+
 export type WeaponId = 'bazooka' | 'grenade' | 'shotgun' | 'dynamite' | 'medkit' | 'shield';
 export type MapId = 'island' | 'mesa' | 'canyon' | 'desert' | 'arctic';
 export type ModeId = 'deathmatch' | 'assassinate' | 'sudden-death' | 'fort';
@@ -123,7 +125,7 @@ export interface Worm {
 export interface Team {
   id: number;
   name: string;
-  color: number;
+  color: TeamColorToken;
   accent: string;
   isAi: boolean;
   worms: Worm[];
@@ -150,7 +152,7 @@ export type GameEvent =
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'mineExplosion'; x: number; y: number; radius: number }
   | { type: 'hurt'; x: number; y: number; amount: number }
-  | { type: 'death'; x: number; y: number; color: number }
+  | { type: 'death'; x: number; y: number; color: TeamColorToken }
   | { type: 'splash'; x: number; y: number }
   | { type: 'bounce'; x: number; y: number }
   | { type: 'jump'; x: number; y: number }

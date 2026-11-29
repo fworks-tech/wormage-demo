@@ -1,4 +1,6 @@
 import { WATER_Y, WORLD_H, WORLD_W } from './config';
+import { readCssColor } from './canvasPalette';
+import { MAP_SCENE_TOKENS } from './palette';
 
 type SkylineRect = readonly [x: number, y: number, width: number, height: number];
 
@@ -43,7 +45,7 @@ const SKYLINE_LIGHTS: readonly SkylineRect[] = [
  * renderer, so only the menu backdrop calls this.
  */
 export function paintCloudBands(ctx: CanvasRenderingContext2D): void {
-  ctx.fillStyle = 'rgba(197, 190, 159, 0.075)';
+  ctx.fillStyle = readCssColor('--cloud-band');
   for (let i = 0; i < 6; i += 1) {
     const x = 90 + i * 213;
     const y = 170 + (i % 3) * 43;
@@ -60,32 +62,32 @@ export function paintCloudBands(ctx: CanvasRenderingContext2D): void {
  * Paints the arena sky, sun, distant hills, skyline and water into a
  * world-sized context. Shared by the match renderer and the menu backdrop.
  */
-export function paintSky(ctx: CanvasRenderingContext2D): void {
+export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island'): void {
   ctx.save();
+  const palette = MAP_SCENE_TOKENS[theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
 
   const sky = ctx.createLinearGradient(0, 0, 0, WATER_Y);
-  sky.addColorStop(0, '#0a141a');
-  sky.addColorStop(0.38, '#1d3b47');
-  sky.addColorStop(0.7, '#5f6a5a');
-  sky.addColorStop(0.9, '#c98a52');
-  sky.addColorStop(1, '#e8ad68');
+  sky.addColorStop(0, readCssColor(palette.sky[0]));
+  sky.addColorStop(0.38, readCssColor(palette.sky[1]));
+  sky.addColorStop(0.7, readCssColor(palette.sky[2]));
+  sky.addColorStop(1, readCssColor(palette.sky[3]));
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
   const sunGlow = ctx.createRadialGradient(928, 372, 8, 928, 372, 230);
-  sunGlow.addColorStop(0, 'rgba(255, 226, 160, 0.95)');
-  sunGlow.addColorStop(0.22, 'rgba(255, 190, 110, 0.46)');
-  sunGlow.addColorStop(1, 'rgba(255, 170, 90, 0)');
+  sunGlow.addColorStop(0, readCssColor('--sun-glow-core'));
+  sunGlow.addColorStop(0.22, readCssColor('--sun-glow-mid'));
+  sunGlow.addColorStop(1, readCssColor('--sun-glow-end'));
   ctx.fillStyle = sunGlow;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
   ctx.beginPath();
   ctx.arc(928, 372, 46, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255, 232, 176, 0.92)';
+  ctx.fillStyle = readCssColor('--sun-fill');
   ctx.fill();
   ctx.beginPath();
   ctx.arc(914, 357, 35, Math.PI * 1.05, Math.PI * 1.55);
-  ctx.strokeStyle = 'rgba(255, 249, 220, 0.42)';
+  ctx.strokeStyle = readCssColor('--sun-outline');
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -102,39 +104,39 @@ export function paintSky(ctx: CanvasRenderingContext2D): void {
     ctx.fillStyle = color;
     ctx.fill();
   };
-  hill('rgba(26, 44, 48, 0.42)', 470, 26, 1.2);
-  hill('rgba(16, 30, 34, 0.68)', 520, 20, 2.6);
-  hill('rgba(10, 21, 24, 0.84)', 566, 14, 0.4);
+  hill(readCssColor('--hill-far'), 470, 26, 1.2);
+  hill(readCssColor('--hill-mid'), 520, 20, 2.6);
+  hill(readCssColor('--hill-near'), 566, 14, 0.4);
 
   // A restrained Rustbelt skyline gives the arena a place-specific silhouette.
   ctx.save();
   ctx.translate(0, SKYLINE_OFFSET);
-  ctx.fillStyle = 'rgba(12, 24, 25, 0.62)';
+  ctx.fillStyle = readCssColor('--skyline');
   for (const [x, y, w, h] of [...SKYLINE_BLOCKS, ...SKYLINE_CAPS]) ctx.fillRect(x, y, w, h);
   // Lit windows keep the silhouette from reading as another terrain outline.
-  ctx.fillStyle = 'rgba(241, 166, 91, 0.4)';
+  ctx.fillStyle = readCssColor('--skyline-light');
   for (const [x, y, w, h] of SKYLINE_LIGHTS) ctx.fillRect(x, y, w, h);
   ctx.restore();
 
   // Water body and subtle sunset reflections.
   const water = ctx.createLinearGradient(0, WATER_Y, 0, WORLD_H);
-  water.addColorStop(0, '#16323a');
-  water.addColorStop(0.4, '#0d2229');
-  water.addColorStop(1, '#071216');
+  water.addColorStop(0, readCssColor('--water-top'));
+  water.addColorStop(0.4, readCssColor('--water-mid'));
+  water.addColorStop(1, readCssColor('--water-deep'));
   ctx.fillStyle = water;
   ctx.fillRect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y);
 
   const reflection = ctx.createLinearGradient(690, 0, 1110, 0);
-  reflection.addColorStop(0, 'rgba(255, 190, 110, 0)');
-  reflection.addColorStop(0.5, 'rgba(255, 190, 110, 0.22)');
-  reflection.addColorStop(1, 'rgba(255, 190, 110, 0)');
+  reflection.addColorStop(0, 'transparent');
+  reflection.addColorStop(0.5, readCssColor('--sun-reflection'));
+  reflection.addColorStop(1, 'transparent');
   ctx.fillStyle = reflection;
   ctx.fillRect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y);
 
   ctx.globalAlpha = 0.5;
   for (let i = 0; i < 26; i += 1) {
     const y = WATER_Y + 6 + i * 2.2;
-    ctx.strokeStyle = i % 3 === 0 ? 'rgba(232, 173, 104, 0.5)' : 'rgba(120, 190, 190, 0.18)';
+    ctx.strokeStyle = i % 3 === 0 ? readCssColor('--water-spark') : readCssColor('--water-glint');
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, y);

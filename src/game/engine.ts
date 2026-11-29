@@ -20,6 +20,7 @@ import {
   WORLD_W,
   worldClamp,
 } from './config';
+import { cssColorVariable } from './palette';
 import { Terrain, mulberry32 } from './terrain';
 import { clampAngle, isUsefulAiShot, mirrorAngle, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
@@ -196,7 +197,7 @@ export class GameEngine {
         id: teamIndex,
         name,
         color: palette.color,
-        accent: palette.accent,
+        accent: cssColorVariable(palette.color),
         isAi,
         worms,
         ammo: {
