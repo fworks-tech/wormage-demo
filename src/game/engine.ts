@@ -916,11 +916,14 @@ export class GameEngine {
     }, 'system');
     for (const mob of this.mobs) {
       if (!mob.alive) continue;
-      let best: { w: Worm; d: number } | null = null;
+      let best: { w: Worm; d: number; canAttack: boolean } | null = null;
       for (const t of this.teams) for (const w of t.worms) {
         if (!w.alive) continue;
         const d = Math.hypot(w.x - mob.x, w.y - mob.y);
-        if (!best || d < best.d) best = { w, d };
+        const canAttack = d <= MOB.attackRange && this.mobHasLineOfSight(mob, w, d);
+        if (!best || (canAttack && !best.canAttack) || (canAttack === best.canAttack && d < best.d)) {
+          best = { w, d, canAttack };
+        }
       }
       if (!best) {
         mob.moveDir = 0;
@@ -931,7 +934,7 @@ export class GameEngine {
       const dx = best.w.x - mob.x;
       const dy = best.w.y - mob.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const attacked = dist <= MOB.attackRange;
+      const attacked = best.canAttack;
       mob.moveDir = attacked ? 0 : dx >= 0 ? 1 : -1;
       mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, dist);
       if (attacked) {
@@ -971,6 +974,20 @@ export class GameEngine {
     }
     this.captureDebugSnapshot('mob.phase');
     this.checkWipeout();
+  }
+
+  private mobHasLineOfSight(mob: Mob, worm: Worm, distance: number): boolean {
+    const steps = Math.ceil(distance);
+    for (let i = 1; i < steps; i += 1) {
+      const progress = i / steps;
+      if (this.terrain.isSolid(
+        mob.x + (worm.x - mob.x) * progress,
+        mob.y + (worm.y - mob.y) * progress,
+      )) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private finishTurn(): void {
