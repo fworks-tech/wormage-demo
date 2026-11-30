@@ -102,7 +102,7 @@ const RULES = [
   {
     files: ['src/ui/WeaponIcon.tsx'],
     unit: ['tests/unit/weaponIcons.test.ts'],
-    e2e: [],
+    e2e: UI_E2E,
   },
   {
     files: ['src/ui/fullscreen.ts'],
