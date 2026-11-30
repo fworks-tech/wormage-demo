@@ -81,6 +81,8 @@ export const MOB = {
   maxGroundStep: 40,
 } as const;
 
+export const SHOTGUN = { spread: 0.08 } as const;
+
 /** Peak height of a jump, derived so planning and physics cannot drift. */
 export const JUMP_REACH = (WORM.jumpVelocity * WORM.jumpVelocity) / (2 * GRAVITY);
 
