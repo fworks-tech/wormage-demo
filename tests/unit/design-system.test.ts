@@ -28,6 +28,45 @@ describe('design system source of truth', () => {
     expect(stylesWithoutTokens.match(/#[0-9a-fA-F]{3,8}\b/g) ?? []).toEqual([]);
   });
 
+  test('defines the prototype control, team and status tokens', () => {
+    for (const token of [
+      '--primary-fill',
+      '--ghost-rest-border',
+      '--danger-fill',
+      '--danger-outline',
+      '--fire-fill',
+      '--glow-active',
+      '--border-bone',
+      '--success-fill',
+      '--progress-fill',
+      '--progress-track',
+      '--slider-thumb',
+      '--spinner-arm',
+      '--option-hover',
+      '--radius-2xl',
+    ]) {
+      expect(rootTokens).toContain(`${token}:`);
+    }
+  });
+
+  test('maps every prototype section to shared tokens (no one-off styling)', () => {
+    // Buttons: rest fills + amber halo on hover/focus.
+    expect(styles).toContain('.danger-btn.outline');
+    expect(styles).toContain('var(--primary-fill)');
+    expect(styles).toContain('var(--ghost-rest-border)');
+    // Team: solid panel, pill bar, banner active pip.
+    expect(styles).toContain('var(--team-accent)');
+    expect(styles).toContain('.pip-active');
+    // Inputs/selects: bone rest, amber glow focus, themed options.
+    expect(styles).toContain('var(--border-bone)');
+    expect(styles).toContain('var(--option-hover)');
+    // Status: green pill, segmented spinner, pill progress, amber slider.
+    expect(styles).toContain('var(--success-fill)');
+    expect(styles).toContain('var(--spinner-arm)');
+    expect(styles).toContain('var(--progress-fill)');
+    expect(styles).toContain('var(--slider-thumb)');
+  });
+
   test('defines the shared teams, semantic states, and layout scales', () => {
     for (const token of [
       '--team-a',

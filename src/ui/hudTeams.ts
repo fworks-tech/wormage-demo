@@ -1,4 +1,17 @@
-import type { GameSnapshot } from '../game/types';
+import type { GameSnapshot, TeamSnapshot } from '../game/types';
+
+/** Prototype TEAM title: `TEAM A (IRONCLAD)`, derived from roster order. */
+export function teamDisplayLabel(teams: GameSnapshot['teams'], team: TeamSnapshot | undefined) {
+  const name = (team?.name ?? '').toUpperCase();
+  if (!team) return name;
+  const i = teams.findIndex((t) => t.id === team.id);
+  return i >= 0 ? `TEAM ${String.fromCharCode(65 + i)} (${name})` : name;
+}
+
+/** Prototype TEAM percent: hp rendered as `100%`, never raw points. */
+export function teamHpPercent(team: TeamSnapshot | undefined) {
+  return `${Math.min(100, Math.round(((team?.hp ?? 0) / (team?.maxHp || 1)) * 100))}%`;
+}
 
 /** Pick the two teams shown in the HUD side panels. Pure so it is unit-testable. */
 export function pickHudTeams(snapshot: GameSnapshot) {

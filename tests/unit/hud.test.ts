@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { GameSnapshot } from '../../src/game/types';
-import { pickHudTeams } from '../../src/ui/hudTeams';
+import { pickHudTeams, teamDisplayLabel, teamHpPercent } from '../../src/ui/hudTeams';
 
 const worm = (id: string, hp: number, alive = true) => ({
   id, name: id, hp, maxHp: 100, alive, active: false, x: 0, y: 0,
@@ -34,5 +34,13 @@ describe('HUD team panels', () => {
     const { myTeam, enemy } = pickHudTeams(snapshot(1));
     expect(myTeam?.name).toBe('Ironclad');
     expect(enemy?.name).toBe('Rustbelt');
+  });
+
+  test('team heads match the prototype TEAM title and percent', () => {
+    const snap = snapshot(0);
+    expect(teamDisplayLabel(snap.teams, snap.teams[0])).toBe('TEAM A (IRONCLAD)');
+    expect(teamDisplayLabel(snap.teams, snap.teams[1])).toBe('TEAM B (RUSTBELT)');
+    expect(teamHpPercent(snap.teams[0])).toBe('73%');
+    expect(teamHpPercent(snap.teams[1])).toBe('100%');
   });
 });

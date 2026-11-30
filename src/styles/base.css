@@ -140,8 +140,13 @@ a {
 }
 
 .banner-success {
-  border-color: var(--signal-success);
-  color: var(--signal-success);
+  border-color: var(--success-fill);
+  background: var(--success-fill);
+  color: var(--border-bone);
+  border-radius: var(--radius-lg);
+  font-family: var(--display);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .eyebrow {
@@ -156,25 +161,31 @@ a {
 .ghost-btn,
 .danger-btn {
   min-height: 44px;
-  border-radius: var(--radius-sm);
-  font: inherit;
+  border-radius: var(--radius-xl);
+  font-family: var(--display);
+  font-size: var(--font-size-md);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   transition: transform var(--motion-fast) ease, border-color var(--motion-fast) ease,
-    background var(--motion-fast) ease, box-shadow var(--motion-fast) ease, filter var(--motion-fast) ease;
+    background var(--motion-fast) ease, box-shadow var(--motion-fast) ease, filter var(--motion-fast) ease,
+    outline-color var(--motion-fast) ease;
 }
 
 .primary-btn {
-  border: 1px solid var(--amber-bright);
-  background: linear-gradient(180deg, var(--amber-light), var(--amber-deep));
+  border: 1px solid var(--primary-fill);
+  background: var(--primary-fill);
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 400;
   padding: 12px 22px;
   box-shadow: var(--shadow-button);
 }
 
 .primary-btn:hover:not(:disabled) {
-  filter: brightness(1.06);
+  filter: brightness(1.04);
+  border-color: var(--primary-fill-hi);
+  outline: 2px solid var(--spinner-arm);
+  outline-offset: 3px;
+  box-shadow: var(--shadow-button), 0 0 18px var(--glow-active);
 }
 
 .primary-btn:active:not(:disabled) {
@@ -188,29 +199,48 @@ a {
 }
 
 .ghost-btn {
-  border: 1px solid var(--line);
-  background: var(--surface-ghost);
+  border: 1px solid var(--ghost-rest-border);
+  background: transparent;
   color: var(--bone);
   padding: 10px 16px;
   font-size: var(--font-size-sm);
 }
 
 .ghost-btn:hover:not(:disabled) {
-  border-color: var(--amber);
-  background: var(--amber-soft);
+  border-color: var(--border-bone);
+  background: transparent;
+  outline: 2px solid var(--spinner-arm);
+  outline-offset: 3px;
+  box-shadow: 0 0 18px var(--glow-active);
 }
 
 .danger-btn {
-  border: 1px solid var(--signal-danger);
-  background: color-mix(in srgb, var(--signal-danger) 16%, transparent);
-  color: var(--bone);
+  border: 1px solid var(--danger-fill);
+  background: var(--danger-fill);
+  color: var(--border-bone);
   padding: 10px 16px;
   font-size: var(--font-size-sm);
 }
 
 .danger-btn:hover:not(:disabled) {
-  border-color: var(--signal-danger-soft);
-  background: color-mix(in srgb, var(--signal-danger) 28%, transparent);
+  border-color: var(--danger-fill);
+  filter: brightness(1.08);
+  outline: 2px solid var(--spinner-arm);
+  outline-offset: 3px;
+  box-shadow: 0 0 18px var(--glow-active);
+}
+
+/* Prototype PAUSE "LEAVE": red outline on transparent, red legend. */
+.danger-btn.outline {
+  background: transparent;
+  border-color: var(--danger-outline);
+  color: var(--danger-outline);
+}
+
+.danger-btn.outline:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--danger-outline);
+  filter: brightness(1.15);
 }
 
 .ghost-btn:active:not(:disabled),
@@ -221,7 +251,12 @@ a {
 .primary-btn:focus-visible,
 .ghost-btn:focus-visible,
 .danger-btn:focus-visible,
-.fire-btn:focus-visible,
+.fire-btn:focus-visible {
+  outline: 2px solid var(--spinner-arm);
+  outline-offset: 3px;
+  box-shadow: 0 0 18px var(--glow-active);
+}
+
 .weapon-card:focus-visible,
 .pad-btn:focus-visible,
 .tab:focus-visible,
@@ -234,7 +269,7 @@ textarea:focus-visible {
 
 .danger-btn:focus-visible,
 .fire-btn:focus-visible {
-  outline-color: var(--signal-danger-soft);
+  outline-color: var(--spinner-arm);
 }
 
 a.ghost-btn {

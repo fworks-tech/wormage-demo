@@ -82,11 +82,16 @@
   scrollbar-color: var(--muted) transparent;
   background: var(--panel-solid);
   border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-2xl);
   padding: 28px;
   text-align: center;
   display: grid;
   gap: 10px;
+}
+
+/* Prototype PAUSE: the primary action carries its amber halo at rest. */
+.pause-overlay .overlay-card .primary-btn:not(:disabled) {
+  box-shadow: var(--shadow-button), 0 0 18px var(--glow-active);
 }
 
 .overlay-card h2 {
