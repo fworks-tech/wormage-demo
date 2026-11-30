@@ -104,21 +104,15 @@ export const ART: Record<WeaponIconId, ReactNode> = {
   ),
   medkit: (
     <>
-      <rect x="11" y="4.5" width="10" height="5" rx="1.5" fill="#3b4a44" stroke="#0c1110" strokeWidth="1.1" />
-      <rect x="4" y="8.5" width="24" height="18" rx="3" fill="#5d7350" stroke="#0e1710" strokeWidth="1.3" />
-      <path d="M5 14h22" stroke="#465a33" strokeWidth="1.2" />
-      <path d="M8 11.5c1 1 2.5 1.5 4 1.5" fill="none" stroke="#b9cc8b" strokeWidth="1.1" opacity="0.8" />
-      <rect x="14" y="15" width="4" height="8.5" rx="1" fill="#e8dfc8" />
-      <rect x="11.5" y="17.5" width="9" height="3.5" rx="1" fill="#e8dfc8" />
-      <rect x="14.6" y="23" width="2.8" height="2.4" rx="0.6" fill="#c9b183" stroke="#0c1110" strokeWidth="0.8" />
+      <rect x="4" y="8.5" width="24" height="18" rx="3" fill="#6fdc8c" stroke="#0c1412" strokeWidth="1.3" />
+      <rect x="14" y="12.5" width="4" height="10" rx="1" fill="#f4f7f2" />
+      <rect x="11" y="15.5" width="10" height="4" rx="1" fill="#f4f7f2" />
     </>
   ),
   shield: (
     <>
-      <path d="M16 3 26 7v8c0 7-4.5 11.5-10 14C10.5 26.5 6 22 6 15V7Z" fill="#54687e" stroke="#0c1110" strokeWidth="1.3" />
-      <path d="M16 6.5 22.5 9v6c0 5-3 8.4-6.5 10.4C12.5 23.4 9.5 20 9.5 15V9Z" fill="none" stroke="#9fb4c9" strokeWidth="1.2" opacity="0.85" />
-      <circle cx="16" cy="15" r="2.6" fill="#c9b183" stroke="#0c1110" strokeWidth="1" />
-      <circle cx="15.2" cy="14.2" r="0.7" fill="#f0dfb8" />
+      <path d="M16 3.5 25.5 7.2V15c0 6.8-4.3 11-9.5 13.5C10.8 26 6.5 21.8 6.5 15V7.2Z" fill="none" stroke="#d8a45f" strokeWidth="2" strokeLinejoin="round" />
+      <path d="M16 7.2 22 9.4V15c0 4.8-2.7 8-6 9.8-3.3-1.8-6-5-6-9.8V9.4Z" fill="none" stroke="#d8a45f" strokeWidth="1" opacity="0.55" />
     </>
   ),
 };
