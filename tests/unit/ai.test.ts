@@ -608,6 +608,23 @@ test('hit attribution follows path order at engine substeps', () => {
   })).toBe(false);
 });
 
+test('a close pellet scores at the contact point, not the frame endpoint', () => {
+  const shooter = { id: 'a', teamId: 0, x: 400, y: 500 };
+  const near = { id: 'b', teamId: 1, x: 423, y: 500 };
+  const far = { id: 'd', teamId: 1, x: 500, y: 500 };
+  // Both pellets stop on the nearby enemy; damage is evaluated where the
+  // pellet meets the body, so the volley stays useful.
+  expect(isUsefulAiShot({
+    terrain: terrain(),
+    shooter,
+    worms: [shooter, near, far],
+    weapon: 'shotgun',
+    angle: 0,
+    power: 1,
+    wind: 0,
+  })).toBe(true);
+});
+
 test('shotgun pellets directly damage a mob at close range', () => {
   const config: MatchConfig = {
     turnSeconds: 20,
