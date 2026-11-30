@@ -16,15 +16,15 @@ test('a docs-only change runs no tests', () => {
 
 test('a narrow UI change runs only the specs that can reach it', () => {
   expect(selection(['src/ui/GameSettingsFields.tsx']).e2e).toEqual([
-    'tests/interface-copy.spec.ts',
     'tests/menu.spec.ts',
+    'tests/player-facing-copy.spec.ts',
     'tests/settings.spec.ts',
   ]);
   expect(selection(['src/ui/MainMenu.tsx']).e2e).toEqual([
     'tests/data.spec.ts',
     'tests/fullscreen.spec.ts',
-    'tests/interface-copy.spec.ts',
     'tests/menu.spec.ts',
+    'tests/player-facing-copy.spec.ts',
   ]);
   // Every gameplay spec starts on the /demo landing screen.
   expect(selection(['src/ui/NewGameMenu.tsx']).e2e).toEqual(selection(['src/ui/SomeNewScreen.tsx']).e2e);

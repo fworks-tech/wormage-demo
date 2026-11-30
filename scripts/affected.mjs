@@ -30,7 +30,7 @@ const GAME_E2E = ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-theme
 const ONLINE_E2E = ['tests/online.spec.ts', 'tests/online-two-browsers.spec.ts'];
 const HUD_E2E = [
   'tests/combat.spec.ts',
-  'tests/interface-copy.spec.ts',
+  'tests/player-facing-copy.spec.ts',
   'tests/jump.spec.ts',
   'tests/mobile-hud.spec.ts',
   'tests/hud-layout.spec.ts',
@@ -53,7 +53,7 @@ const UI_E2E = [
   'tests/data.spec.ts',
   'tests/fullscreen.spec.ts',
   'tests/hud-layout.spec.ts',
-  'tests/interface-copy.spec.ts',
+  'tests/player-facing-copy.spec.ts',
   'tests/jump.spec.ts',
   'tests/landscape-gate.spec.ts',
   'tests/map-themes.spec.ts',
@@ -104,14 +104,14 @@ const RULES = [
     unit: ['tests/unit/fullscreen.test.ts', 'tests/unit/manifest.test.ts'],
     e2e: ['tests/fullscreen.spec.ts', 'tests/pwa.spec.ts'],
   },
-  { files: ['src/ui/MainMenu.tsx'], unit: [], e2e: ['tests/data.spec.ts', 'tests/fullscreen.spec.ts', 'tests/interface-copy.spec.ts', 'tests/menu.spec.ts'] },
+  { files: ['src/ui/MainMenu.tsx'], unit: [], e2e: ['tests/data.spec.ts', 'tests/fullscreen.spec.ts', 'tests/player-facing-copy.spec.ts', 'tests/menu.spec.ts'] },
   // Every gameplay spec starts by clicking Start Game on this screen.
   { files: ['src/ui/NewGameMenu.tsx'], unit: [], e2e: UI_E2E },
-  { files: ['src/ui/GameSettingsFields.tsx'], unit: [], e2e: ['tests/interface-copy.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
+  { files: ['src/ui/GameSettingsFields.tsx'], unit: [], e2e: ['tests/player-facing-copy.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
   {
     files: ['src/ui/Leaderboard.tsx', 'src/ui/MatchHistory.tsx', 'src/ui/ResultScreen.tsx', 'src/ui/resultLines.ts'],
     unit: ['tests/unit/resultLines.test.ts'],
-    e2e: ['tests/data.spec.ts', 'tests/interface-copy.spec.ts', 'tests/menu.spec.ts'],
+    e2e: ['tests/data.spec.ts', 'tests/player-facing-copy.spec.ts', 'tests/menu.spec.ts'],
   },
   {
     files: ['src/state/bindings.ts', 'src/state/storage.ts'],
