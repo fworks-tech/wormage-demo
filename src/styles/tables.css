@@ -93,10 +93,19 @@
 }
 
 .loader {
+  position: relative;
   width: 40px;
   height: 40px;
   border-radius: var(--radius-full);
   display: inline-block;
+}
+
+/* Spinner art lives on ::before so the element mask never clips the count badge. */
+.loader::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
   background: repeating-conic-gradient(var(--spinner-arm) 0 14deg, transparent 14deg 30deg);
   mask: radial-gradient(farthest-side, transparent calc(100% - 9px), var(--border-bone) calc(100% - 8px));
   animation: spin 900ms linear infinite;
@@ -105,6 +114,8 @@
 .loader[data-count]::after {
   content: attr(data-count);
   position: absolute;
+  top: -6px;
+  right: -14px;
   min-width: 22px;
   height: 22px;
   padding: 0 5px;
@@ -113,11 +124,6 @@
   color: var(--ink);
   font: 700 var(--font-size-xs) / 22px var(--mono);
   text-align: center;
-  transform: translate(22px, -8px);
-}
-
-.state-block {
-  position: relative;
 }
 
 @keyframes spin {
@@ -161,7 +167,11 @@
   appearance: none;
   height: 12px;
   border-radius: var(--radius-full);
-  background: linear-gradient(90deg, var(--slider-left) 0 60%, var(--progress-track) 60% 100%);
+  background: linear-gradient(
+    90deg,
+    var(--slider-left) 0 var(--slider-fill, 36%),
+    var(--progress-track) var(--slider-fill, 36%) 100%
+  );
   outline-offset: 4px;
 }
 

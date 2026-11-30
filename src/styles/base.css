@@ -230,11 +230,11 @@ a {
   box-shadow: 0 0 18px var(--glow-active);
 }
 
-/* Prototype PAUSE "LEAVE": red outline on transparent, red legend. */
+/* Prototype PAUSE "LEAVE": red outline on transparent; light red legend for AA contrast. */
 .danger-btn.outline {
   background: transparent;
   border-color: var(--danger-outline);
-  color: var(--danger-outline);
+  color: var(--signal-danger-soft);
 }
 
 .danger-btn.outline:hover:not(:disabled) {
