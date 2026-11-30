@@ -100,6 +100,11 @@ const RULES = [
     e2e: HUD_E2E,
   },
   {
+    files: ['src/ui/WeaponIcon.tsx'],
+    unit: ['tests/unit/weaponIcons.test.ts'],
+    e2e: [],
+  },
+  {
     files: ['src/ui/fullscreen.ts'],
     unit: ['tests/unit/fullscreen.test.ts', 'tests/unit/manifest.test.ts'],
     e2e: ['tests/fullscreen.spec.ts', 'tests/pwa.spec.ts'],
