@@ -138,6 +138,38 @@
   color: var(--signal-danger-soft);
 }
 
+/* Final standings reuse the team-panel identity (title, percent, pill bar). */
+.standings {
+  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+  text-align: left;
+}
+
+.standings-title {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: center;
+}
+
+.standings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  align-items: baseline;
+}
+
+.standings-row .team-bar {
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: var(--radius-full);
+  margin: 6px 0 0;
+}
+
 .campaign-complete {
   margin: 0;
   font-family: var(--display);

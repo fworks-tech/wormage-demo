@@ -105,6 +105,16 @@ describe('design system source of truth', () => {
     }
   });
 
+  test('wires the leftover prototype status variants to live UI', () => {
+    const dialog = readFileSync(new URL('../../src/ui/OnlineMatchDialog.tsx', import.meta.url), 'utf8');
+    const readyLine = dialog.split('\n').find((line) => line.includes('online-ready-msg'));
+    expect(readyLine).toContain('banner-success');
+    const resultScreen = readFileSync(new URL('../../src/ui/ResultScreen.tsx', import.meta.url), 'utf8');
+    expect(resultScreen).toContain('result-standings');
+    expect(resultScreen).toContain('team-bar-fill');
+    expect(ruleBody('.standings-row .team-bar')).toContain('10px');
+  });
+
   test('maps team, signal, and every existing terrain preset to canonical CSS colors', () => {
     const tokens = [
       ...TEAM_COLOR_TOKENS,

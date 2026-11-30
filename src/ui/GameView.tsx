@@ -289,6 +289,7 @@ export function GameView({
         playerWon: engine.winnerTeam === 0,
         score: engine.scoreFor(0),
         teamKills: engine.teams.map((t) => engine.kills[t.id] ?? 0),
+        standings: engine.snapshot().teams,
         durationSeconds: Math.round(engine.elapsed),
         endReason: engine.endReason ?? 'wipeout',
         kills: engine.kills[0],
