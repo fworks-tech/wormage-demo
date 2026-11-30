@@ -14,7 +14,8 @@ export function WeaponIcon({ id, className = 'weapon-glyph' }: { id: WeaponIconI
   );
 }
 
-const ART: Partial<Record<WeaponIconId, ReactNode>> = {
+/** Exported for the icon-coverage test; every WeaponId plus rope must render. */
+export const ART: Record<WeaponIconId, ReactNode> = {
   bazooka: (
     <g transform="rotate(-38 16 16)">
       <rect x="3" y="13" width="23" height="7" rx="3" fill="#4b5b50" stroke="#0c1412" strokeWidth="1.2" />
@@ -99,6 +100,22 @@ const ART: Partial<Record<WeaponIconId, ReactNode>> = {
       <circle cx="16" cy="20" r="6.5" fill="none" stroke="#d8a45f" strokeWidth="2.8" />
       <circle cx="16" cy="20" r="6.5" fill="none" stroke="#f0c98c" strokeWidth="0.9" strokeDasharray="1 2.4" opacity="0.8" />
       <path d="M16 13.5c-2 0-3.5 1-4.5 2.5" fill="none" stroke="#b9834a" strokeWidth="2" strokeLinecap="round" />
+    </>
+  ),
+  medkit: (
+    <>
+      <rect x="11" y="4.5" width="10" height="5" rx="1.5" fill="#4a9a58" stroke="#0c1412" strokeWidth="1.1" />
+      <rect x="4" y="8.5" width="24" height="18" rx="3" fill="#7bd389" stroke="#0c1412" strokeWidth="1.3" />
+      <rect x="4" y="8.5" width="24" height="5" rx="2.5" fill="#93e3a0" opacity="0.7" />
+      <rect x="14" y="12.5" width="4" height="10" rx="1" fill="#f4f7f2" />
+      <rect x="11" y="15.5" width="10" height="4" rx="1" fill="#f4f7f2" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M16 3 26 7v8c0 7-4.5 11.5-10 14C10.5 26.5 6 22 6 15V7Z" fill="#7aa2f7" stroke="#0c1412" strokeWidth="1.3" />
+      <path d="M16 6.5 22.5 9v6c0 5-3 8.4-6.5 10.4C12.5 23.4 9.5 20 9.5 15V9Z" fill="none" stroke="#d6e4ff" strokeWidth="1.2" opacity="0.8" />
+      <path d="M16 10v9M11.5 14.5h9" stroke="#20304d" strokeWidth="1.6" strokeLinecap="round" />
     </>
   ),
 };
