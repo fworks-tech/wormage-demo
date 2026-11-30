@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { blastFalloff, GameEngine } from '../../src/game/engine';
 import { AI, MOB, WATER_Y, WIND_ACCEL, WEAPONS, WORM, WORLD_W } from '../../src/game/config';
 import { COLS } from '../../src/game/terrain';
-import type { MatchConfig } from '../../src/game/types';
+import type { MatchConfig, Projectile } from '../../src/game/types';
 
 const config = (overrides: Partial<MatchConfig> = {}): MatchConfig => ({
   turnSeconds: 30,
@@ -483,12 +483,14 @@ describe('mob combat', () => {
     mob.y = 300;
     const mobHp = mob.hp;
     const lootCount = engine.loot.length;
-    (engine as any).projectiles = [
+    // Typed seam into the private projectile stepper; fields stay checked.
+    const motion = engine as unknown as { projectiles: Projectile[]; stepProjectiles: (dt: number) => void };
+    motion.projectiles = [
       { id: 101, weapon: 'shotgun', teamId: 0, x: target.x, y: target.y - 13, vx: 0, vy: 0, age: 1, fuse: null, trailTimer: 0 },
       { id: 102, weapon: 'shotgun', teamId: 0, x: mob.x, y: mob.y, vx: 0, vy: 0, age: 1, fuse: null, trailTimer: 0 },
     ];
 
-    (engine as any).stepProjectiles(1 / 60);
+    motion.stepProjectiles(1 / 60);
 
     expect(engine.phase).toBe('gameover');
     expect(mob.hp).toBe(mobHp);

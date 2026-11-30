@@ -111,6 +111,31 @@ function hitAt<TBody extends { x: number; y: number; teamId?: number }>(
 }
 
 /**
+ * First body along a segment, checked at engine-scale (~5 px) substeps with
+ * mob-first precedence only within the same substep. The integrator moves in
+ * ~25 px steps for fast shells, so endpoint-only attribution can credit a mob
+ * the engine would fly past on its way to a worm (or vice versa). Returns the
+ * contact point: scoring must run there, not at the frame endpoint past it.
+ */
+function hitAlong<TBody extends { x: number; y: number; teamId?: number }>(
+  bodies: ReadonlyArray<TBody>,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): { body: TBody; x: number; y: number } | undefined {
+  const length = Math.hypot(toX - fromX, toY - fromY);
+  const steps = Math.max(1, Math.ceil(length / 5));
+  for (let i = 1; i <= steps; i += 1) {
+    const x = fromX + ((toX - fromX) * i) / steps;
+    const y = fromY + ((toY - fromY) * i) / steps;
+    const body = hitAt(bodies, x, y);
+    if (body) return { body, x, y };
+  }
+  return undefined;
+}
+
+/**
  * Forward-simulate a projectile with the exact combat constants so the AI
  * (and the aim preview) never diverge from the real physics.
  */
@@ -139,13 +164,16 @@ export function simulateShot<TBody extends { x: number; y: number; teamId?: numb
     if (fuse !== null && t >= fuse) return { x, y, valid: true };
     vy += PROJECTILE_GRAVITY * def.gravityScale * dt;
     vx += wind * def.windScale * WIND_FACTOR * dt;
+    const px = x;
+    const py = y;
     x += vx * dt;
     y += vy * dt;
     // Match the engine: the first collidable body in the path takes the hit,
-    // checking mobs before worms at the same spot.
-    const hit = hitAt(bodies, x, y);
-    if (hit) {
-      return { x, y, valid: y < WATER_Y - 12, hit };
+    // attributed at engine-scale substeps with mob-first order per substep,
+    // and scored at the contact point rather than the frame endpoint.
+    const contact = hitAlong(bodies, px, py, x, y);
+    if (contact) {
+      return { x: contact.x, y: contact.y, valid: contact.y < WATER_Y - 12, hit: contact.body };
     }
     if (x < 0 || x > WORLD_W || y > WATER_Y) return { x, y, valid: false };
     if (terrain.isSolid(x, y)) {
