@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { blastFalloff, GameEngine } from '../../src/game/engine';
-import { AI, WATER_Y, WIND_ACCEL, WEAPONS, WORM, WORLD_W } from '../../src/game/config';
+import { AI, MOB, WATER_Y, WIND_ACCEL, WEAPONS, WORM, WORLD_W } from '../../src/game/config';
 import { COLS } from '../../src/game/terrain';
 import type { MatchConfig } from '../../src/game/types';
 
@@ -370,6 +370,36 @@ describe('mob layout', () => {
 });
 
 describe('mob combat', () => {
+  test('a nearby mob attacks only when it has clear line of sight', () => {
+    const engine = new GameEngine(config());
+    const mob = engine.mobs[0];
+    engine.mobs.splice(1);
+    const target = engine.teams[0].worms[0];
+    for (const worm of engine.teams.flatMap((team) => team.worms)) {
+      worm.x = 3000;
+      worm.y = 500;
+    }
+    mob.x = 700;
+    mob.y = 300;
+    target.x = mob.x;
+    target.y = mob.y + 30;
+    engine.terrain.mask.fill(0);
+    const cell = WORLD_W / COLS;
+    const barrierRow = Math.floor(((mob.y + target.y) / 2) / cell);
+    const barrierCol = Math.floor(mob.x / cell);
+    engine.terrain.mask[barrierRow * COLS + barrierCol] = 1;
+    const hp = target.hp;
+
+    (engine as any).hostilePhase();
+
+    expect(target.hp).toBe(hp);
+    engine.terrain.mask.fill(0);
+
+    (engine as any).hostilePhase();
+
+    expect(target.hp).toBe(hp - MOB.damage);
+  });
+
   test('a direct bazooka blast does not kill a full-health mob', () => {
     const engine = new GameEngine(config());
     const mob = engine.mobs[0];
