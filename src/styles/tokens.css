@@ -40,7 +40,7 @@
   --wind-spark: #f6df9a;
   --team-a: #f05d8f;
   --team-b: #4ad6d0;
-  --team-c: var(--signal-success);
+  --team-c: #49d85c;
   --team-d: #f4c95d;
   --sky-top: #0a141a;
   --sky-mid: #1d3b47;
@@ -109,6 +109,25 @@
   --arctic-grass: #b1d3ca;
 
   /* Surface tints, scrims, and shadows are tokens too; don't repeat raw rgba() values below. */
+  /* Prototype control states: rest fills, glow rings, and status kit from the design-system sheet. */
+  --primary-fill: #eeae54;
+  --primary-fill-hi: #f5b25a;
+  --ghost-rest-border: #2e5554;
+  --danger-fill: #a14b3c;
+  --danger-outline: #ae493d;
+  --fire-fill: #6e2715;
+  --fire-fill-edge: #45241f;
+  --glow-edge: #32221a;
+  --glow-active: rgba(238, 174, 84, 0.5);
+  --border-bone: #fbf4e2;
+  --success-fill: #658e66;
+  --progress-fill: #355c5b;
+  --progress-track: #1f3437;
+  --slider-left: #46483b;
+  --slider-thumb: #edac50;
+  --spinner-arm: #f3b659;
+  --option-hover: #2d332f;
+
   --surface-menu: #0a1214;
   --surface-menu-mid: #0b0f10;
   --surface-menu-end: #080c0d;
@@ -189,11 +208,12 @@
   --radius-md: 6px;
   --radius-lg: 8px;
   --radius-xl: 10px;
+  --radius-2xl: 16px;
   --radius-full: 50%;
   --radius: var(--radius-md);
 
   /* Depth and overlays. */
-  --shadow-button: 0 6px 0 var(--surface-shadow);
+  --shadow-button: 0 3px 0 var(--surface-shadow-strong);
   --shadow-button-pressed: 0 2px 0 var(--surface-shadow-strong);
   --shadow-fire: 0 6px 0 var(--surface-shadow-strong), inset 0 1px 0 var(--surface-highlight);
   --shadow-active: 0 0 0 1px var(--amber-outline-glow), 0 0 22px var(--amber-shadow-glow);

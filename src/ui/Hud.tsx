@@ -4,7 +4,7 @@ import { RETREAT_SECONDS, WEAPONS, WEAPON_ORDER, windLabel, windTier } from '../
 import type { GameSnapshot, WeaponId } from '../game/types';
 import { readCssColor } from '../game/canvasPalette';
 import { GAMEPLAY_COLOR_TOKENS } from '../game/palette';
-import { pickHudTeams } from './hudTeams';
+import { pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
 import { WeaponIcon } from './WeaponIcon';
 
 interface HudProps {
@@ -69,6 +69,8 @@ export function Hud({
   // Show the active human's ammo on their turn (hotseat); otherwise the player's team.
   // The right panel opposes the displayed team, never the active team (#344).
   const { myTeam, enemy } = pickHudTeams(snapshot);
+  const teamLabel = (t: typeof myTeam) => teamDisplayLabel(snapshot.teams, t);
+  const teamPct = (t: typeof myTeam) => teamHpPercent(t);
   const weapon = WEAPONS[snapshot.weapon];
   const ammo = myTeam?.ammo[snapshot.weapon] ?? 0;
   const timeRatio = snapshot.timeLeft / Math.max(1, snapshot.turnSeconds);
@@ -140,10 +142,9 @@ export function Hud({
           style={{ '--team-accent': myTeam?.accent } as CSSProperties}
         >
           <div className="team-head">
-            <span className="team-dot" aria-hidden />
-            <span className="team-name">{myTeam?.name}</span>
+            <span className="team-name">{teamLabel(myTeam)}</span>
             <span className="team-hp" data-testid="team-0-hp">
-              {myTeam?.hp}
+              {teamPct(myTeam)}
             </span>
           </div>
           <div className="team-bar">
@@ -208,10 +209,9 @@ export function Hud({
             style={{ '--team-accent': enemy?.accent } as CSSProperties}
           >
             <div className="team-head">
-              <span className="team-dot" aria-hidden />
-              <span className="team-name">{enemy?.name}</span>
+              <span className="team-name">{teamLabel(enemy)}</span>
               <span className="team-hp" data-testid="team-1-hp">
-                {enemy?.hp}
+                {teamPct(enemy)}
               </span>
             </div>
             <div className="team-bar">
@@ -414,7 +414,13 @@ export function Hud({
             }}
             onContextMenu={(e) => e.preventDefault()}
           >
-            FIRE
+            <span className="fire-label">
+              <svg className="fire-crosshair" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M10 1v4M10 15v4M1 10h4M15 10h4" stroke="currentColor" strokeWidth="1.6" />
+              </svg>
+              FIRE
+            </span>
             <small>{snapshot.charging ? `${Math.round(snapshot.power * 100)}%` : 'hold'}</small>
           </button>
           <button

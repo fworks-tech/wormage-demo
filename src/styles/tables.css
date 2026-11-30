@@ -93,13 +93,37 @@
 }
 
 .loader {
-  width: 22px;
-  height: 22px;
-  border: 2px solid var(--line);
-  border-top-color: var(--amber);
+  position: relative;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-full);
   display: inline-block;
-  animation: spin 800ms linear infinite;
+}
+
+/* Spinner art lives on ::before so the element mask never clips the count badge. */
+.loader::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: repeating-conic-gradient(var(--spinner-arm) 0 14deg, transparent 14deg 30deg);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 9px), var(--border-bone) calc(100% - 8px));
+  animation: spin 900ms linear infinite;
+}
+
+.loader[data-count]::after {
+  content: attr(data-count);
+  position: absolute;
+  top: -6px;
+  right: -14px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: var(--radius-full);
+  background: var(--border-bone);
+  color: var(--ink);
+  font: 700 var(--font-size-xs) / 22px var(--mono);
+  text-align: center;
 }
 
 @keyframes spin {
@@ -140,6 +164,34 @@
 .range-field input {
   flex: 1;
   accent-color: var(--amber);
+  appearance: none;
+  height: 12px;
+  border-radius: var(--radius-full);
+  background: linear-gradient(
+    90deg,
+    var(--slider-left) 0 var(--slider-fill, 36%),
+    var(--progress-track) var(--slider-fill, 36%) 100%
+  );
+  outline-offset: 4px;
+}
+
+.range-field input::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--slider-thumb);
+  background: var(--slider-thumb);
+  box-shadow: 0 0 12px var(--glow-active);
+}
+
+.range-field input::-moz-range-thumb {
+  width: 18px;
+  height: 30px;
+  border-radius: 9px;
+  border: 1px solid var(--slider-thumb);
+  background: var(--slider-thumb);
+  box-shadow: 0 0 12px var(--glow-active);
 }
 
 .range-field output {
@@ -162,12 +214,24 @@ input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='
 textarea,
 select {
   min-height: 44px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-bone);
+  border-radius: var(--radius-xl);
   background: var(--surface-field);
   color: var(--bone);
   padding: 10px 12px;
-  font: inherit;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+select option {
+  background: var(--surface-field);
+  color: var(--bone);
+}
+
+select option:hover,
+select option:checked {
+  background: var(--option-hover);
+  color: var(--bone);
 }
 
 input::placeholder,
@@ -179,7 +243,14 @@ textarea::placeholder {
 input:hover:not(:disabled),
 textarea:hover:not(:disabled),
 select:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--line) 55%, var(--amber));
+  border-color: var(--amber);
+}
+
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  border-color: var(--spinner-arm);
+  box-shadow: 0 0 16px var(--glow-active);
 }
 
 .switch {

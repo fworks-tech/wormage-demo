@@ -924,7 +924,7 @@ export function GameView({
                 <button type="button" className="ghost-btn" data-testid="btn-restart" onClick={onRestart}>
                   Restart Match
                 </button>
-                <button type="button" className="ghost-btn" onClick={onExit}>
+                <button type="button" className="danger-btn outline" onClick={onExit}>
                   Quit to Menu
                 </button>
               </div>

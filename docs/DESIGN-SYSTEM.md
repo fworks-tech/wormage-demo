@@ -28,12 +28,15 @@ The `/project` landing page and `/demo` entry share this design system. Keep the
 | `.primary-btn` | The one best next action: Start Game, Resume, Play Again | Main menu and pause card |
 | `.ghost-btn` | Safe secondary navigation and utilities | Controls, Settings, pagination, map toggle |
 | `.danger-btn` | Actions that end or discard a match | Restart, Quit to Menu, online Forfeit |
+| `.danger-btn.outline` | Prototype PAUSE "LEAVE": red outline on transparent with red legend | Quit to Menu in the pause card |
+| `.banner-success` | Solid sage-green pill with cream display text | "Match started" status |
 | `.fire-btn` | The in-match fire/charge action only | HUD; do not reuse as a generic CTA |
 | `.panel`, `.overlay-card`, `.table-wrap` | Group related content; use the overlay card for modal flows | Project report, settings, pause |
 | Native `input`, `select`, `textarea` | Settings and text entry | Online match dialog, bug report note |
 | `.badge` | Short status attached to a label | “you” in ranking |
 | `.banner` + state class | Recoverable status or feedback | `.banner-danger` for online errors; `.ai-banner` for opponent activity |
 | `.loader`, `.state-block` | Loading, empty and error states | Ranking and history |
+| `.loader[data-count]` | Segmented spinner with a cream count badge (specimen only) | Status sheet |
 
 Do:
 
@@ -50,6 +53,11 @@ Avoid:
 ```
 
 Use a primary action once per decision point. Keep fire visually distinct because holding/releasing it has gameplay meaning. Danger styling communicates consequence; preserve the existing action and confirmation behavior rather than making it more destructive.
+
+Prototype parity notes (design-system sheet, 8 sections):
+- Team panels are opaque cards with `TEAM X (NAME)` display titles, mono percent on the right, a 10px pill bar in the team accent, outlined rounded-square pips and a solid team-color banner pip with a pointed base for the active worm.
+- Text inputs and selects rest on a bone border with mono type; focus switches the border to amber with an amber glow; select options use the `--option-hover` row fill.
+- Status kit: sage-green filled pill, segmented amber spinner (optional `data-count` cream badge), pill progress with teal fill, and a range slider with an amber rounded thumb, glow, and a two-tone track.
 
 ## Screen rhythm and voice
 

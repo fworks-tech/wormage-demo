@@ -1,4 +1,5 @@
 import { DIFFICULTY, TURN_SECONDS, TEAM_PALETTE, randomTeamName } from '../game/config';
+import type { CSSProperties } from 'react';
 import type { Difficulty, GameSettings, LoadoutId, MapId, ModeId, WindSetting } from '../game/types';
 
 interface GameSettingsFieldsProps {
@@ -108,6 +109,11 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
             value={settings.turnSeconds}
             onChange={(e) => update('turnSeconds', Number(e.target.value))}
             data-testid="input-turn-seconds"
+            style={
+              {
+                '--slider-fill': `${((settings.turnSeconds - TURN_SECONDS.min) / (TURN_SECONDS.max - TURN_SECONDS.min)) * 100}%`,
+              } as CSSProperties
+            }
           />
           <output className="mono">{settings.turnSeconds}s</output>
         </div>
