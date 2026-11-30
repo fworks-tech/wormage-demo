@@ -115,7 +115,7 @@ const RULES = [
   { files: ['src/ui/GameSettingsFields.tsx'], unit: [], e2e: ['tests/player-facing-text.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
   {
     files: ['src/ui/Leaderboard.tsx', 'src/ui/MatchHistory.tsx', 'src/ui/ResultScreen.tsx', 'src/ui/resultLines.ts'],
-    unit: ['tests/unit/resultLines.test.ts'],
+    unit: ['tests/unit/resultLines.test.ts', 'tests/unit/design-system.test.ts'],
     e2e: ['tests/data.spec.ts', 'tests/player-facing-text.spec.ts', 'tests/menu.spec.ts'],
   },
   {
@@ -144,6 +144,11 @@ const RULES = [
     e2e: ['tests/pwa-offline.spec.ts', 'tests/pwa.spec.ts'],
   },
   { dirs: ['infra/'], unit: ['tests/unit/lambdaReplay.test.ts', 'tests/unit/validationParity.test.ts'], e2e: [], infra: true },
+  {
+    files: ['src/ui/OnlineMatchDialog.tsx'],
+    unit: ['tests/unit/design-system.test.ts'],
+    e2e: UI_E2E,
+  },
   // A new screen or component still runs every spec: over-selecting is cheap.
   { dirs: ['src/ui/'], unit: [], e2e: UI_E2E },
   { dirs: ['docs/'], unit: [], e2e: [] },
