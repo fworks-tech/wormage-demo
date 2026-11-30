@@ -43,7 +43,8 @@ test('winning a stage marks it complete and unlocks the next', async ({ page }) 
   expect(profile).toMatchObject({ version: 1, xp: 1250, level: 4, unlocks: ['heavy'], missionProgress: { '1-3': true } });
 
   // Next stage is unlocked in the StageSelect UI.
-  await page.getByTestId('btn-change-setup').click();
+  await page.getByTestId('btn-main-menu').click();
+  await page.getByTestId('btn-play').click();
   await page.getByTestId('btn-stages').click();
   await expect(page.getByTestId('stage-2-3')).toBeEnabled();
   await expect(page.getByTestId('stage-1-3')).toContainText('✓');

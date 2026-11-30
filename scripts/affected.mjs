@@ -13,6 +13,7 @@ const GAME_UNIT = [
   'tests/unit/ai.test.ts',
   'tests/unit/authoritativeInputs.test.ts',
   'tests/unit/cpuNoPlan.test.ts',
+  'tests/unit/design-system.test.ts',
   'tests/unit/engine.test.ts',
   'tests/unit/mines.test.ts',
   'tests/unit/ragdoll.test.ts',
@@ -25,7 +26,26 @@ const GAME_UNIT = [
   'tests/unit/rope.test.ts',
   'tests/unit/wind.test.ts',
 ];
-const GAME_E2E = ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/rope.spec.ts'];
+const GAME_E2E = ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts'];
+const ONLINE_E2E = ['tests/online.spec.ts', 'tests/online-two-browsers.spec.ts'];
+const HUD_E2E = [
+  'tests/combat.spec.ts',
+  'tests/player-facing-text.spec.ts',
+  'tests/jump.spec.ts',
+  'tests/mobile-hud.spec.ts',
+  'tests/hud-layout.spec.ts',
+  'tests/rope.spec.ts',
+];
+const GAMEVIEW_E2E = [
+  ...HUD_E2E,
+  'tests/bug-report.spec.ts',
+  'tests/bug-report-real-capture.spec.ts',
+  'tests/data.spec.ts',
+  'tests/fullscreen.spec.ts',
+  'tests/landscape-gate.spec.ts',
+  'tests/settings.spec.ts',
+  ...ONLINE_E2E,
+];
 const UI_E2E = [
   'tests/bug-report.spec.ts',
   'tests/bug-report-real-capture.spec.ts',
@@ -33,8 +53,10 @@ const UI_E2E = [
   'tests/data.spec.ts',
   'tests/fullscreen.spec.ts',
   'tests/hud-layout.spec.ts',
+  'tests/player-facing-text.spec.ts',
   'tests/jump.spec.ts',
   'tests/landscape-gate.spec.ts',
+  'tests/map-themes.spec.ts',
   'tests/menu.spec.ts',
   'tests/mobile-hud.spec.ts',
   'tests/pwa.spec.ts',
@@ -56,11 +78,10 @@ const FULL_FILES = [
   'playwright.config.ts',
   'src/App.tsx',
   'src/main.tsx',
-  'src/styles.css',
   'src/types.ts',
   'src/game/types.ts',
 ];
-const FULL_DIRS = ['.github/', 'scripts/'];
+const FULL_DIRS = ['.github/', 'scripts/', 'src/styles/'];
 
 const RULES = [
   // config.ts also feeds the HUD, menu, result screen and stored settings.
@@ -71,26 +92,26 @@ const RULES = [
   {
     files: ['src/ui/GameView.tsx'],
     unit: [],
-    e2e: ['tests/combat.spec.ts', 'tests/fullscreen.spec.ts', 'tests/jump.spec.ts', 'tests/landscape-gate.spec.ts', 'tests/mobile-hud.spec.ts', 'tests/hud-layout.spec.ts', 'tests/data.spec.ts', 'tests/rope.spec.ts', 'tests/settings.spec.ts', 'tests/bug-report.spec.ts', 'tests/bug-report-real-capture.spec.ts', 'tests/online.spec.ts', 'tests/online-two-browsers.spec.ts'],
+    e2e: GAMEVIEW_E2E,
   },
   {
     files: ['src/ui/Hud.tsx', 'src/ui/hudTeams.ts'],
     unit: ['tests/unit/hud.test.ts'],
-    e2e: ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/mobile-hud.spec.ts', 'tests/hud-layout.spec.ts', 'tests/rope.spec.ts'],
+    e2e: HUD_E2E,
   },
   {
     files: ['src/ui/fullscreen.ts'],
     unit: ['tests/unit/fullscreen.test.ts', 'tests/unit/manifest.test.ts'],
     e2e: ['tests/fullscreen.spec.ts', 'tests/pwa.spec.ts'],
   },
-  { files: ['src/ui/MainMenu.tsx'], unit: [], e2e: ['tests/data.spec.ts', 'tests/fullscreen.spec.ts', 'tests/menu.spec.ts'] },
+  { files: ['src/ui/MainMenu.tsx'], unit: [], e2e: ['tests/data.spec.ts', 'tests/fullscreen.spec.ts', 'tests/player-facing-text.spec.ts', 'tests/menu.spec.ts'] },
   // Every gameplay spec starts by clicking Start Game on this screen.
   { files: ['src/ui/NewGameMenu.tsx'], unit: [], e2e: UI_E2E },
-  { files: ['src/ui/OptionsPanel.tsx'], unit: [], e2e: ['tests/menu.spec.ts', 'tests/settings.spec.ts'] },
+  { files: ['src/ui/GameSettingsFields.tsx'], unit: [], e2e: ['tests/player-facing-text.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
   {
     files: ['src/ui/Leaderboard.tsx', 'src/ui/MatchHistory.tsx', 'src/ui/ResultScreen.tsx', 'src/ui/resultLines.ts'],
     unit: ['tests/unit/resultLines.test.ts'],
-    e2e: ['tests/data.spec.ts', 'tests/menu.spec.ts'],
+    e2e: ['tests/data.spec.ts', 'tests/player-facing-text.spec.ts', 'tests/menu.spec.ts'],
   },
   {
     files: ['src/state/bindings.ts', 'src/state/storage.ts'],

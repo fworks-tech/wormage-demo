@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { RETREAT_SECONDS, WEAPONS, WEAPON_ORDER, windLabel, windTier } from '../game/config';
 import type { GameSnapshot, WeaponId } from '../game/types';
+import { readCssColor } from '../game/canvasPalette';
+import { GAMEPLAY_COLOR_TOKENS } from '../game/palette';
 import { pickHudTeams } from './hudTeams';
 import { WeaponIcon } from './WeaponIcon';
 
@@ -109,23 +112,21 @@ export function Hud({
     const ctx = c.getContext('2d');
     if (!ctx) return;
     const w = c.width, h = c.height;
-    ctx.fillStyle = '#0b1a20';
-    ctx.fillRect(0, w*0, 0, 0);
     ctx.clearRect(0,0,w,h);
-    ctx.fillStyle = '#0b1a20';
+    ctx.fillStyle = readCssColor('--void-2');
     ctx.fillRect(0,0,w,h);
     const sx = w / 3840, sy = h / 2160;
     for (const t of snapshot.teams) for (const worm of t.worms) {
       if (!worm.alive) continue;
-      ctx.fillStyle = t.accent;
+      ctx.fillStyle = readCssColor(t.accent);
       ctx.fillRect(worm.x*sx-2, worm.y*sy-2, 4, 4);
     }
     for (const l of snapshot.loot) {
-      ctx.fillStyle = l.kind === 'mine' ? '#ff6b5b' : '#ffd166';
+      ctx.fillStyle = readCssColor(l.kind === 'mine' ? GAMEPLAY_COLOR_TOKENS.danger : GAMEPLAY_COLOR_TOKENS.impact);
       ctx.fillRect(l.x*sx-1.5, l.y*sy-1.5, 3, 3);
     }
     for (const m of snapshot.mobs) {
-      ctx.fillStyle = '#9b59b6';
+      ctx.fillStyle = readCssColor(GAMEPLAY_COLOR_TOKENS.mob);
       ctx.fillRect(m.x*sx-2.5, m.y*sy-2.5, 5, 5);
     }
   }, [snapshot, showMinimap]);
@@ -133,9 +134,13 @@ export function Hud({
   return (
     <div className="hud">
       <div className="hud-top">
-        <div className="team-panel" data-testid="team-panel-0">
+        <div
+          className="team-panel"
+          data-testid="team-panel-0"
+          style={{ '--team-accent': myTeam?.accent } as CSSProperties}
+        >
           <div className="team-head">
-            <span className="team-dot" style={{ background: myTeam?.accent }} aria-hidden />
+            <span className="team-dot" aria-hidden />
             <span className="team-name">{myTeam?.name}</span>
             <span className="team-hp" data-testid="team-0-hp">
               {myTeam?.hp}
@@ -144,7 +149,7 @@ export function Hud({
           <div className="team-bar">
             <div
               className="team-bar-fill"
-              style={{ width: `${Math.min(100, ((myTeam?.hp ?? 0) / (myTeam?.maxHp || 1)) * 100)}%`, background: myTeam?.accent }}
+              style={{ width: `${Math.min(100, ((myTeam?.hp ?? 0) / (myTeam?.maxHp || 1)) * 100)}%` }}
             />
           </div>
           <div className="worm-pips">
@@ -153,7 +158,6 @@ export function Hud({
                 key={w.id}
                 className={`pip ${w.alive ? '' : 'pip-dead'} ${w.active ? 'pip-active' : ''}`}
                 title={`${w.name}: ${w.hp} HP`}
-                style={{ borderColor: myTeam.accent, background: w.alive ? `${myTeam.accent}33` : 'transparent' }}
               >
                 {w.alive ? w.name.slice(0, 1) : '×'}
               </span>
@@ -198,9 +202,13 @@ export function Hud({
         </div>
 
         <div className="enemy-block">
-          <div className="team-panel team-panel-enemy" data-testid="team-panel-1">
+          <div
+            className="team-panel team-panel-enemy"
+            data-testid="team-panel-1"
+            style={{ '--team-accent': enemy?.accent } as CSSProperties}
+          >
             <div className="team-head">
-              <span className="team-dot" style={{ background: enemy?.accent }} aria-hidden />
+              <span className="team-dot" aria-hidden />
               <span className="team-name">{enemy?.name}</span>
               <span className="team-hp" data-testid="team-1-hp">
                 {enemy?.hp}
@@ -209,7 +217,7 @@ export function Hud({
             <div className="team-bar">
               <div
                 className="team-bar-fill"
-                style={{ width: `${Math.min(100, ((enemy?.hp ?? 0) / (enemy?.maxHp || 1)) * 100)}%`, background: enemy?.accent }}
+                style={{ width: `${Math.min(100, ((enemy?.hp ?? 0) / (enemy?.maxHp || 1)) * 100)}%` }}
               />
             </div>
             <div className="worm-pips">
@@ -218,7 +226,6 @@ export function Hud({
                   key={w.id}
                   className={`pip ${w.alive ? '' : 'pip-dead'} ${w.active ? 'pip-active' : ''}`}
                   title={`${w.name}: ${w.hp} HP`}
-                  style={{ borderColor: enemy.accent, background: w.alive ? `${enemy.accent}33` : 'transparent' }}
                 >
                   {w.alive ? w.name.slice(0, 1) : '×'}
                 </span>
@@ -426,7 +433,7 @@ export function Hud({
         <button type="button" className="ghost-btn" onClick={() => setShowMinimap((v) => !v)} data-testid="btn-minimap">
           {showMinimap ? 'Hide map' : 'Map'}
         </button>
-        {showMinimap && <canvas ref={minimapRef} width={160} height={90} data-testid="minimap" style={{ border: '1px solid #444' }} />}
+        {showMinimap && <canvas ref={minimapRef} className="minimap-canvas" width={160} height={90} data-testid="minimap" />}
       </div>
       <div className="sr-only" aria-live="polite">
         {snapshot.phase === 'aim'

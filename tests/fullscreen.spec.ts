@@ -99,12 +99,10 @@ test('exiting fullscreen is respected and the pause dialog restores it', async (
 
 test('the project page never asks for fullscreen', async ({ page }) => {
   await page.goto('/project');
-  await page.getByTestId('tab-ranking').click();
-  await expect(page.getByTestId('leaderboard')).toBeVisible();
+  await expect(page.getByTestId('project-landing')).toBeVisible();
   expect(await fullscreenTag(page)).toBeNull();
 
-  // Deploy is a real navigation: fullscreen must wait for Start Game on /demo.
-  await page.getByTestId('tab-briefing').click();
+  // The project page hands off to /demo; fullscreen waits for Start Game.
   await page.getByTestId('btn-play').click();
   await expect(page).toHaveURL(/\/demo$/);
   expect(await fullscreenTag(page)).toBeNull();

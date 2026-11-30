@@ -19,14 +19,14 @@ Wormage is a single-page React app wrapped around a self-contained PixiJS game. 
 └──────────────────────────────────────────────┘
 ```
 
-- `src/game/*` imports nothing from React or the DOM except `document.createElement('canvas')` in `terrain-painter.ts` and `renderer.ts`.
+- `src/game/*` imports nothing from React or the DOM except `document.createElement('canvas')` in `terrain-painter.ts` and `renderer.ts`, plus the CSS-token read in `canvasPalette.ts`, which only rendering boundaries (`renderer`, `terrain-painter`, `sky`) and the HUD consume — the engine itself stays DOM-free. See [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
 - `GameEngine` exposes imperative actions (`setMove`, `aimBy`, `startCharge`, `fire`, `endTurn`) and a `snapshot()` value object.
 - `GameView` owns the only loop. It feeds `dt` to the engine, drains `engine.events` to the renderer and the sound kit, then throttles the React snapshot.
 - React never mutates simulation state directly; HUD buttons call callbacks that delegate to the engine.
 
 ### Routes
 
-Two static routes and no router dependency. `/demo` plays: New Game dialog → match → result. `/project` is the informational menu (briefing, ranking, history, options). `boot()` in `main.tsx` replaces `/` with `/demo`, keeping `?seed=`; `App.tsx` treats any path starting with `/project` as the project page and everything else as the demo. Vercel's existing rewrite serves `index.html` for both. Navigations are real page loads, which is fine for a static SPA; the single-file build only works from `/` and hides the project link.
+Two static routes and no router dependency. `/demo` plays: New Game dialog → match → result. `/project` is the landing-only project page (project report, roadmap, curated updates feed). `boot()` in `main.tsx` replaces `/` with `/demo`, keeping `?seed=`; `App.tsx` treats any path starting with `/project` as the project page and everything else as the demo. Vercel's existing rewrite serves `index.html` for both. Navigations are real page loads, which is fine for a static SPA; the single-file build only works from `/` and hides the project link.
 
 `/demo` also owns fullscreen: the Start Game and Play Again clicks request it, since browsers only grant fullscreen from a user gesture. `/project` never asks, and the pause dialog restores it after a deliberate Esc. See [DECISIONS.md](DECISIONS.md) §16. `public/manifest.webmanifest` installs the origin as a home-screen app that launches `/demo`; the manifest is app-wide (`scope: "/"`), while the Fullscreen API request stays `/demo`-only.
 
@@ -57,7 +57,7 @@ renderer.render(dt, paused);
 The island exists twice, in two classes:
 
 1. **Collision:** `Terrain` (`terrain.ts`) owns the `Uint8Array` bitmask at 4 px resolution (960 × 540 cells), generation, `isSolid`, `groundY` and crater carving. It imports no DOM, so the engine can be constructed in Node.
-2. **Rendering:** `TerrainPainter` (`terrain-painter.ts`) owns the 3840 × 2160 offscreen canvas painted once (gradient soil, grass tufts, pebbles, strata, two floating shelves), cleared below `WATER_Y` so the water layers show through. Pixi samples it as a `Texture`.
+2. **Rendering:** `TerrainPainter` (`terrain-painter.ts`) owns the 3840 × 2160 offscreen canvas painted once (gradient soil, grass tufts, pebbles, strata, two floating shelves), cleared below `WATER_Y` so the water layers show through. Pixi samples it as a `Texture`. Existing map presets keep their seeded collision behavior and select original sky/ground palettes from the shared design tokens.
 
 Both halves read the same surface: `surfaceY` clamps the noise to `[140, WATER_Y - 26]`, the mask is built from it, and nothing below `WATER_Y` is solid. That keeps the ground a worm stands on on the painted ground; the earlier mask clamp alone left the painter drawing the island up to 28 px lower at the map edges. Worms and mobs drown when they reach `WATER_Y`, whether they fell, walked, swung or were placed there.
 
@@ -107,7 +107,7 @@ Because the solver and the game share one integrator, the CPU never "cheats" —
 
 ## 6. Rendering
 
-`ArenaRenderer` builds, in order: sky canvas (gradient, sun, hills, industrial skyline, water reflection), water graphics, terrain sprite, projectile graphics, mob graphics, loot graphics, worms, FX, aim layer, vignette and drifting clouds. `paintSky` also backs the menu backdrop, which adds the static cloud bands the match replaces with drifting ones.
+`ArenaRenderer` builds, in order: sky canvas (gradient, sun, hills, industrial skyline, water reflection), water graphics, terrain sprite, projectile graphics, mob graphics, loot graphics, worms, FX, aim layer, vignette and drifting clouds. `paintSky` also backs the menu backdrop, which adds the static cloud bands the match replaces with drifting ones. The menu backdrop cycles existing map presets and fresh seeds; this is decorative and does not alter match settings.
 
 - Worms are `Graphics` built once per worm, with a redrawn HP bar only when HP or active state changes. The rope is a single line from the chest to the anchor, drawn in the aim layer; the aim preview hides while the worm is attached, and during a CPU turn it stays hidden until the worm stops walking and starts aiming.
 - The active worm holds its selected weapon along the aim angle; the draw switch is exhaustive over `WeaponId`, non-active worms carry a bazooka silhouette, and the sprite hides while the worm hangs from the rope. Airborne shelves are painted by `TerrainPainter` as miniature islands: a soil gradient, clipped strata, a grass cap on the collision ellipse and seeded blades.
@@ -154,7 +154,6 @@ Online matches keep the action log as the source of truth. Version 2 matches sto
 - key bindings (action → `KeyboardEvent.code`) — validated with Zod per action; reserved or corrupt values fall back to the defaults;
 - player identity (id + display name);
 - profile repository (versioned id, name, XP, level, unlocks and mission progress; defaults on corrupt or mismatched data; legacy stage progress migrates on load; reset clears both stores; mission wins update it through `App`; cloud sync not wired yet);
-- last completed result, restored after refresh;
 - mock database + demo network scenario.
 
 ## 10. Testing strategy

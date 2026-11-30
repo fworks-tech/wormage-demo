@@ -15,11 +15,16 @@ test('a docs-only change runs no tests', () => {
 });
 
 test('a narrow UI change runs only the specs that can reach it', () => {
-  expect(selection(['src/ui/OptionsPanel.tsx']).e2e).toEqual(['tests/menu.spec.ts', 'tests/settings.spec.ts']);
+  expect(selection(['src/ui/GameSettingsFields.tsx']).e2e).toEqual([
+    'tests/menu.spec.ts',
+    'tests/player-facing-text.spec.ts',
+    'tests/settings.spec.ts',
+  ]);
   expect(selection(['src/ui/MainMenu.tsx']).e2e).toEqual([
     'tests/data.spec.ts',
     'tests/fullscreen.spec.ts',
     'tests/menu.spec.ts',
+    'tests/player-facing-text.spec.ts',
   ]);
   // Every gameplay spec starts on the /demo landing screen.
   expect(selection(['src/ui/NewGameMenu.tsx']).e2e).toEqual(selection(['src/ui/SomeNewScreen.tsx']).e2e);
@@ -40,6 +45,7 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/authoritativeInputs.test.ts',
     'tests/unit/cpuNoPlan.test.ts',
     'tests/unit/debugLog.test.ts',
+    'tests/unit/design-system.test.ts',
     'tests/unit/engine.test.ts',
     'tests/unit/jump.test.ts',
     'tests/unit/lambdaReplay.test.ts',
@@ -51,7 +57,7 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/rope.test.ts',
     'tests/unit/wind.test.ts',
   ]);
-  expect(result.e2e).toEqual(['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/rope.spec.ts']);
+  expect(result.e2e).toEqual(['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts']);
 });
 
 test('a changed unit test runs itself and a shared fixture runs the unit suite', () => {
@@ -160,7 +166,7 @@ test('browser-only planning forwards project and grep without running Node suite
 test('unmapped sources, shared files and the ci:full label fall back to the full suite', () => {
   expect(selection(['src/unknown.ts']).full).toBe(true);
   expect(selection(['package.json']).full).toBe(true);
-  expect(selection(['src/styles.css']).full).toBe(true);
+  expect(selection(['src/styles/tokens.css']).full).toBe(true);
   expect(selection(['.github/workflows/ci.yml']).full).toBe(true);
   expect(selection(['docs/ARCHITECTURE.md'], ['ci:full']).full).toBe(true);
 });

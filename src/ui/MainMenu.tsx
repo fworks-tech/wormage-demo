@@ -1,208 +1,127 @@
-import { useState } from 'react';
-import { DIFFICULTY, WEAPONS, configKeyFrom, configLabel } from '../game/config';
-import type { GameSettings } from '../game/types';
-import type { PlayerIdentity } from '../state/storage';
-import type { SessionResult } from '../types';
-import { useLeaderboard, useMatchHistory } from '../api/queries';
-import { Leaderboard } from './Leaderboard';
-import { MatchHistory } from './MatchHistory';
-import { OptionsPanel } from './OptionsPanel';
-import { WeaponIcon } from './WeaponIcon';
+import { MenuBackdrop } from './MenuBackdrop';
 
-export type MenuTab = 'briefing' | 'ranking' | 'history' | 'options';
+const ROADMAP = [
+  { id: 'M0', title: 'Rename + ship', status: 'shipped' },
+  { id: 'M1', title: 'Reproducible core', status: 'shipped' },
+  { id: 'M2', title: 'Content pipeline', status: 'shipped' },
+  { id: 'M3', title: 'AWS foundation', status: 'shipped' },
+  { id: 'M4a', title: 'Hotseat', status: 'shipped' },
+  { id: 'M4b', title: 'Authoritative online', status: 'planned' },
+  { id: 'M5', title: 'Campaign + progression', status: 'planned' },
+  { id: 'M6', title: 'Multiplatform', status: 'planned' },
+] as const;
 
-interface MainMenuProps {
-  settings: GameSettings;
-  player: PlayerIdentity;
-  onStart: () => void;
-  onSaveSettings: (settings: GameSettings) => void;
-  lastResult?: SessionResult | null;
-}
-
-const TABS: Array<{ id: MenuTab; label: string }> = [
-  { id: 'briefing', label: 'Briefing' },
-  { id: 'ranking', label: 'Ranking' },
-  { id: 'history', label: 'Match history' },
-  { id: 'options', label: 'Options' },
+const UPDATES = [
+  {
+    label: 'Now',
+    title: 'One Wormage',
+    detail: 'Project page and demo, one shared visual system.',
+  },
+  {
+    label: 'Shipped',
+    title: 'Hotseat joins the arsenal',
+    detail: 'Two players. One device. No server.',
+  },
+  {
+    label: 'Foundation',
+    title: 'Built to replay',
+    detail: 'Fixed-step simulation. Replayable actions. Data-driven content.',
+  },
 ];
 
-export function MainMenu({ settings, player, onStart, onSaveSettings, lastResult }: MainMenuProps) {
-  const [tab, setTab] = useState<MenuTab>('briefing');
-  const [boardPage, setBoardPage] = useState(1);
-  const [historyPage, setHistoryPage] = useState(1);
-
-  const configKey = configKeyFrom(settings);
-  const leaderboard = useLeaderboard(configKey, boardPage, 8);
-  const history = useMatchHistory(player.id, historyPage, 8);
-
-  const go = (next: MenuTab) => {
-    setTab(next);
-    if (next === 'ranking') void leaderboard.refetch();
-    if (next === 'history') void history.refetch();
-  };
-
+export function MainMenu() {
   return (
-    <div className="menu-shell">
+    <div className="menu-shell project-shell" data-testid="project-landing">
+      <MenuBackdrop />
       <header className="menu-top">
-        <div className="wordmark small">
-          <span className="wordmark-mark" aria-hidden>
-            ☠
-          </span>
-          WORMAGE
-        </div>
-        <nav className="tabs" aria-label="Menu sections">
-          {TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className={`tab ${tab === item.id ? 'tab-active' : ''}`}
-              aria-current={tab === item.id ? 'page' : undefined}
-              onClick={() => go(item.id)}
-              data-testid={`tab-${item.id}`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <a className="wordmark small project-brand" href="/project" aria-label="Wormage project home">
+          WORM<span>AGE</span>
+        </a>
+        <nav className="project-nav" aria-label="Project sections">
+          <a href="#report">Project</a>
+          <a href="#roadmap">Roadmap</a>
+          <a href="#updates">Updates</a>
         </nav>
+        <a className="primary-btn project-play" href="/demo">Play demo</a>
       </header>
 
-      <main className="menu-main">
-        {tab === 'briefing' && (
-          <div className="briefing-grid">
-            <section className="hero-copy">
-              <p className="eyebrow">Turn-based artillery · 1v1 vs CPU</p>
-              <h1 className="wordmark">
-                WORM<span>AGE</span>
-              </h1>
-              <p className="lede">
-                Three worms a side. One shrinking island. Curve a rocket over the ridge, read the wind, and erase the
-                ground under their boots before they do it to you.
-              </p>
-              <p className="demo-note" data-testid="demo-note">
-                <strong>Demo build.</strong> This is the first playable version of Wormage. Campaign, progression and
-                online play are on the{' '}
-                <a href="https://github.com/fworks-tech/wormage/milestones" target="_blank" rel="noreferrer">
-                  roadmap
-                </a>
-                .
-              </p>
-              <div className="hero-actions">
-                <button type="button" className="primary-btn big" onClick={onStart} data-testid="btn-play">
-                  Deploy
-                </button>
-                <button type="button" className="ghost-btn" onClick={() => setTab('options')}>
-                  Match options
-                </button>
-              </div>
-              {lastResult && (
-                <p className="last-run mono">
-                  Last drop: {lastResult.score} pts · {lastResult.playerWon ? 'victory' : 'defeat'} ·{' '}
-                  {lastResult.kills} kill{lastResult.kills === 1 ? '' : 's'}
-                </p>
-              )}
-              <dl className="rule-list">
-                <div>
-                  <dt>Turn timer</dt>
-                  <dd>{settings.turnSeconds}s</dd>
-                </div>
-                <div>
-                  <dt>Wind</dt>
-                  <dd>{settings.wind}</dd>
-                </div>
-                <div>
-                  <dt>Enemy</dt>
-                  <dd>{DIFFICULTY[settings.difficulty].label}</dd>
-                </div>
-                <div>
-                  <dt>Board</dt>
-                  <dd>{configLabel(settings)}</dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className="hero-side">
-              <div className="panel controls-panel">
-                <h2>Field manual</h2>
-                <ul className="controls-list">
-                  <li>
-                    <kbd>A</kbd>
-                    <kbd>D</kbd> walk
-                  </li>
-                  <li>
-                    <kbd>W</kbd>
-                    <kbd>S</kbd> aim
-                  </li>
-                  <li>
-                    <kbd>Space</kbd> hold to charge, release to fire
-                  </li>
-                  <li>
-                    <kbd>J</kbd> jump/let go · <kbd>R</kbd> rope · <kbd>1-4</kbd> weapons · <kbd>E</kbd> end turn
-                  </li>
-                  <li>
-                    Drag on the battlefield to aim and fire on touch screens.
-                  </li>
-                </ul>
-              </div>
-
-              <div className="panel arsenal-panel">
-                <h2>Arsenal</h2>
-                <ul>
-                  {Object.values(WEAPONS).map((weapon) => (
-                    <li key={weapon.id}>
-                      <WeaponIcon id={weapon.id} />
-                      <span>
-                        <strong>{weapon.name}</strong>
-                        <small>{weapon.blurb}</small>
-                      </span>
-                      <span className="mono ammo-tag">{weapon.ammo === null ? '∞' : weapon.ammo}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </section>
+      <main className="menu-main project-main">
+        <section className="project-hero" aria-labelledby="project-title">
+          <div>
+            <p className="eyebrow">Turn-based artillery · Built in the open</p>
+            <h1 id="project-title" className="wordmark">WORM<span>AGE</span></h1>
+            <p className="project-lede">Aim true. Bend the wind. Make a mess.</p>
+            <p className="project-intro">
+              Artillery today. Battlefield RPG tomorrow.
+            </p>
+            <div className="hero-actions">
+              <a className="primary-btn big" href="/demo" data-testid="btn-play">Play the demo</a>
+              <a className="ghost-btn" href="#roadmap">Explore the roadmap</a>
+            </div>
           </div>
-        )}
+          <aside className="project-status panel" id="report" data-testid="project-report">
+            <p className="eyebrow">Project report</p>
+            <h2>Skirmish now. More to come.</h2>
+            <p>2–4 teams. Destructible terrain. Four weapons. Wind-driven shots. A fair-playing AI.</p>
+            <dl className="project-facts">
+              <div><dt>Shipped</dt><dd>5 milestones</dd></div>
+              <div><dt>Next up</dt><dd>M4b · Online play</dd></div>
+              <div><dt>Built with</dt><dd>React · TypeScript · PixiJS</dd></div>
+            </dl>
+            <a className="project-text-link" href="https://github.com/fworks-tech/wormage" target="_blank" rel="noreferrer">
+              Explore the source <span aria-hidden>↗</span>
+            </a>
+          </aside>
+        </section>
 
-        {tab === 'ranking' && (
-          <Leaderboard
-            data={leaderboard.data}
-            loading={leaderboard.isFetching}
-            error={leaderboard.isError}
-            onRetry={() => void leaderboard.refetch()}
-            page={boardPage}
-            onPage={setBoardPage}
-            localPlayerId={player.id}
-            configKeyLabel={configLabel(settings)}
-          />
-        )}
+        <section className="project-lower" aria-label="Project progress and updates">
+          <section className="project-section" id="roadmap" data-testid="project-roadmap">
+            <div className="project-section-heading">
+              <div>
+                <p className="eyebrow">The build plan</p>
+                <h2>Roadmap</h2>
+              </div>
+              <a className="project-text-link" href="https://github.com/fworks-tech/wormage/milestones" target="_blank" rel="noreferrer">
+                All milestones <span aria-hidden>↗</span>
+              </a>
+            </div>
+            <ol className="roadmap-list">
+              {ROADMAP.map((item) => (
+                <li key={item.id} data-status={item.status}>
+                  <span className="roadmap-id">{item.id}</span>
+                  <span className="roadmap-title">{item.title}</span>
+                  <span className={`roadmap-status ${item.status === 'shipped' ? 'roadmap-status-shipped' : item.id === 'M4b' ? 'roadmap-status-next' : ''}`}>
+                    {item.status === 'shipped' ? 'Shipped' : item.id === 'M4b' ? 'Next' : 'Planned'}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-        {tab === 'history' && (
-          <MatchHistory
-            data={history.data}
-            loading={history.isFetching}
-            error={history.isError}
-            onRetry={() => void history.refetch()}
-            page={historyPage}
-            onPage={setHistoryPage}
-          />
-        )}
-
-        {tab === 'options' && (
-          <OptionsPanel
-            settings={settings}
-            onSave={(next) => {
-              onSaveSettings(next);
-              void leaderboard.refetch();
-              void history.refetch();
-            }}
-            onClose={() => setTab('briefing')}
-          />
-        )}
+          <section className="project-section updates-section" id="updates" data-testid="project-updates">
+            <div className="project-section-heading">
+              <div>
+                <p className="eyebrow">From the workshop</p>
+                <h2>Latest updates</h2>
+              </div>
+              <span className="curated-note">Curated project notes</span>
+            </div>
+            <ol className="updates-list">
+              {UPDATES.map((update) => (
+                <li key={update.title}>
+                  <p className="update-label">{update.label}</p>
+                  <h3>{update.title}</h3>
+                  <p>{update.detail}</p>
+                </li>
+              ))}
+            </ol>
+          </section>
+        </section>
       </main>
 
-      <footer className="menu-foot">
-        <span>React · TypeScript · PixiJS · TanStack Query · Axios · MSW</span>
-        <span className="mono">v1.0.0</span>
+      <footer className="menu-foot project-foot">
+        <span>Designed, built and battled in the open.</span>
+        <a href="https://github.com/fworks-tech/wormage" target="_blank" rel="noreferrer">GitHub ↗</a>
       </footer>
     </div>
   );

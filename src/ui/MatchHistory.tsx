@@ -1,6 +1,9 @@
 import type { MatchRecord, Paginated } from '../api/types';
 import { formatDuration, Pager } from './Leaderboard';
 
+// shortcut: unmounted since the landing-only /project replaced the tabbed portal;
+// scores still persist via useRegisterMatch, remount when history returns (M4b+).
+
 interface MatchHistoryProps {
   page: number;
   onPage: (page: number) => void;
@@ -20,7 +23,7 @@ export function MatchHistory({ page, onPage, data, loading, error, onRetry }: Ma
   if (error) {
     return (
       <div className="state-block" data-testid="history-error">
-        <p>The archive is unreachable.</p>
+        <p>Could not load match history. Check your connection and try again.</p>
         <button type="button" className="ghost-btn" onClick={onRetry}>
           Try again
         </button>
@@ -32,7 +35,7 @@ export function MatchHistory({ page, onPage, data, loading, error, onRetry }: Ma
     return (
       <div className="state-block" data-testid="history-loading">
         <span className="loader" />
-        <p>Pulling your service record…</p>
+        <p>Loading match history…</p>
       </div>
     );
   }

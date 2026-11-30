@@ -4,7 +4,6 @@ import { DEFAULT_BINDINGS, sanitizeBindings, type Bindings } from './bindings';
 
 const SETTINGS_KEY = 'wormage.settings.v1';
 const BINDINGS_KEY = 'wormage.bindings.v1';
-const LAST_RESULT_KEY = 'wormage.lastResult.v1';
 const PLAYER_KEY = 'wormage.player.v1';
 
 export function loadSettings(): GameSettings {
@@ -40,23 +39,6 @@ export function saveBindings(bindings: Bindings): void {
     localStorage.setItem(BINDINGS_KEY, JSON.stringify(sanitizeBindings(bindings)));
   } catch {
     // storage can be unavailable in private modes; the session still works
-  }
-}
-
-export function loadLastResult<T>(): T | null {
-  try {
-    const raw = localStorage.getItem(LAST_RESULT_KEY);
-    return raw ? (JSON.parse(raw) as T) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function saveLastResult<T>(result: T): void {
-  try {
-    localStorage.setItem(LAST_RESULT_KEY, JSON.stringify(result));
-  } catch {
-    // ignore
   }
 }
 

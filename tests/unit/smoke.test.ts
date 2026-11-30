@@ -20,8 +20,8 @@ test('the smoke set stays limited to five critical player journeys', () => {
   ]);
   expect(tagged.map(({ title }) => title)).toEqual([
     '@smoke pause freezes the turn timer until resumed',
-    '@smoke a finished match is registered once and shows in history and ranking',
-    '@smoke options persist after reload and clamp the timer',
+    '@smoke a finished match is saved and survives a reload',
+    '@smoke match settings persist after reload',
     '@smoke can create and join an online match',
     '@smoke a shot hands the online turn to the other human before the timer',
   ]);

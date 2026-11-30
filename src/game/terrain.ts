@@ -61,12 +61,14 @@ export class Terrain {
   readonly mask = new Uint8Array(COLS * ROWS);
   readonly shelves: ReadonlyArray<Readonly<TerrainShelf>> = SHELVES;
   readonly seed: number;
+  readonly theme: string;
   /** Fired after the mask changes. One listener: the renderer repaints its canvas. */
   onCarve: ((x: number, y: number, radius: number) => void) | null = null;
   private readonly surfaceAt: (x: number) => number;
 
   constructor(seed: number, theme: string = 'island') {
     this.seed = seed >>> 0;
+    this.theme = theme;
     const rng = mulberry32(this.seed);
     const [big, medium, small] = NOISE_POINTS.map((points) => smoothNoise(rng, points));
 

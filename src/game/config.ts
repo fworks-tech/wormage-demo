@@ -1,6 +1,7 @@
 import { configKey } from './types';
 import type { Difficulty, GameSettings, WeaponId, WindSetting } from './types';
 import { WEAPONS as CONTENT_WEAPONS, WEAPON_ORDER as CONTENT_WEAPON_ORDER } from '../content/weapons';
+import { TEAM_COLOR_TOKENS } from './palette';
 
 export const BASE_W = 1280;
 export const BASE_H = 720;
@@ -131,10 +132,10 @@ export const WEAPONS = CONTENT_WEAPONS;
 export const WEAPON_ORDER = CONTENT_WEAPON_ORDER as WeaponId[];
 
 export const TEAM_PALETTE = [
-  { name: 'Ironclad', color: 0xf05d8f, accent: '#f05d8f' },
-  { name: 'Rustbelt', color: 0x4ad6d0, accent: '#4ad6d0' },
-  { name: 'Verdant', color: 0x9ee37d, accent: '#9ee37d' },
-  { name: 'Amber', color: 0xf4c95d, accent: '#f4c95d' },
+  { name: 'Ironclad', color: TEAM_COLOR_TOKENS[0] },
+  { name: 'Rustbelt', color: TEAM_COLOR_TOKENS[1] },
+  { name: 'Verdant', color: TEAM_COLOR_TOKENS[2] },
+  { name: 'Amber', color: TEAM_COLOR_TOKENS[3] },
 ] as const;
 
 /** Pool used by the dice generator for random default team names. */

@@ -6,11 +6,9 @@ import { ResultScreen } from './ui/ResultScreen';
 import { enterDemoFullscreen } from './ui/fullscreen';
 import {
   loadBindings,
-  loadLastResult,
   loadPlayer,
   loadSettings,
   saveBindings,
-  saveLastResult,
   saveSettings,
 } from './state/storage';
 import { useRegisterMatch } from './api/queries';
@@ -34,7 +32,7 @@ export default function App() {
   const [onlineCode, setOnlineCode] = useState<string | null>(null);
   const [onlinePlayerIndex, setOnlinePlayerIndex] = useState(0);
   const [matchKey, setMatchKey] = useState(0);
-  const [result, setResult] = useState<SessionResult | null>(() => loadLastResult<SessionResult>());
+  const [result, setResult] = useState<SessionResult | null>(null);
   const profileRepositoryRef = useRef<LocalStorageProfileRepository | null>(null);
   if (!profileRepositoryRef.current) {
     profileRepositoryRef.current = new LocalStorageProfileRepository();
@@ -97,7 +95,6 @@ export default function App() {
       }
       localStorage.removeItem('wormage.currentStage');
       setResult(withStage);
-      saveLastResult(withStage);
       setScreen('result');
       submitResult(withStage);
     },
@@ -140,13 +137,7 @@ export default function App() {
   if (window.location.pathname.startsWith('/project')) {
     return (
       <div className="app">
-        <MainMenu
-          settings={settings}
-          player={player}
-          lastResult={result}
-          onStart={() => window.location.assign('/demo')}
-          onSaveSettings={handleSaveSettings}
-        />
+        <MainMenu />
       </div>
     );
   }
@@ -199,11 +190,9 @@ export default function App() {
         <ResultScreen
           result={result}
           saving={register.isPending}
-          saved={register.isSuccess}
           saveError={register.isError}
           onRetry={() => result && submitResult(result)}
           onPlayAgain={startMatch}
-          onChangeSetup={() => setScreen('menu')}
           onMenu={() => window.location.assign('/project')}
           nextStage={result.stageId ? nextStage(result.stageId) : null}
           isStage={Boolean(result.stageId)}

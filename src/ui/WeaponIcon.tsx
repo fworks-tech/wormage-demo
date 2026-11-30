@@ -4,8 +4,7 @@ import type { WeaponId } from '../game/types';
 export type WeaponIconId = WeaponId | 'rope';
 
 /**
- * Inline weapon art for the HUD and the briefing arsenal. SVG keeps the cards
- * sharp at every DPR without an asset pipeline.
+ * Inline weapon art for the HUD. SVG keeps icons sharp at every DPR.
  */
 export function WeaponIcon({ id, className = 'weapon-glyph' }: { id: WeaponIconId; className?: string }) {
   return (

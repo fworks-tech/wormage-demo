@@ -288,7 +288,6 @@ export function GameView({
         playerTeam: 0,
         playerWon: engine.winnerTeam === 0,
         score: engine.scoreFor(0),
-        teamScores: engine.teams.map((t) => engine.scoreFor(t.id)),
         teamKills: engine.teams.map((t) => engine.kills[t.id] ?? 0),
         durationSeconds: Math.round(engine.elapsed),
         endReason: engine.endReason ?? 'wipeout',
@@ -877,8 +876,10 @@ export function GameView({
             <div className="overlay-card">
               <p className="eyebrow">Truce</p>
               <h2>Paused</h2>
-              <p className="muted">The clock, wind and fuses are frozen until you resume.</p>
-              <div className="overlay-actions overlay-actions-stacked">
+              <p className="muted">
+                The battle is paused. Clock, wind and fuses are frozen. Catch your breath, commander.
+              </p>
+              <div className="overlay-actions">
                 <button type="button" className="primary-btn" onClick={() => setPause(false)} data-testid="btn-resume">
                   Resume
                 </button>
@@ -919,10 +920,10 @@ export function GameView({
                     Fullscreen
                   </button>
                 )}
-                <button type="button" className="ghost-btn" data-testid="btn-restart" onClick={onRestart}>
+                <button type="button" className="danger-btn" data-testid="btn-restart" onClick={onRestart}>
                   Restart Match
                 </button>
-                <button type="button" className="ghost-btn" onClick={onExit}>
+                <button type="button" className="danger-btn" onClick={onExit}>
                   Quit to Menu
                 </button>
               </div>
@@ -948,12 +949,12 @@ export function GameView({
       )}
 
       {online && (
-        <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', zIndex: 5, display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-          <span style={{ color: '#f4ead7', fontSize: 12, fontWeight: 700 }}>
+        <div className="online-turn-banner">
+          <span>
             {isMyTurn ? 'Your turn' : "Opponent's turn"}
             {onlineMatch.data && ` · ${Math.max(0, Math.ceil((new Date(onlineMatch.data.turnStartedAt).getTime() + onlineMatch.data.turnSeconds * 1000 - Date.now()) / 1000))}s`}
           </span>
-          <button type="button" className="ghost-btn" style={{ fontSize: 11 }} onClick={() => forfeit.mutateAsync({ code: onlineCode!, playerId: playerId! }).then(() => onExit()).catch(() => {})} data-testid="btn-forfeit">
+          <button type="button" className="danger-btn" onClick={() => forfeit.mutateAsync({ code: onlineCode!, playerId: playerId! }).then(() => onExit()).catch(() => {})} data-testid="btn-forfeit">
             Forfeit
           </button>
         </div>
@@ -965,7 +966,7 @@ export function GameView({
             <p className="eyebrow">Pass the device</p>
             <h2>Player {handoff + 1}&apos;s turn</h2>
             <p className="muted">Hand the device to the next commander before you act.</p>
-            <div className="overlay-actions overlay-actions-stacked">
+            <div className="overlay-actions">
               <button
                 type="button"
                 className="primary-btn"

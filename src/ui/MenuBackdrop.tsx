@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react';
 import { WORLD_H, WORLD_W } from '../game/config';
+import type { MapId } from '../game/types';
 import { paintCloudBands, paintSky } from '../game/sky';
 import { Terrain } from '../game/terrain';
 import { TerrainPainter } from '../game/terrain-painter';
 
 const SCENE_MS = 2000;
+const MAP_THEMES: MapId[] = ['island', 'mesa', 'canyon', 'desert', 'arctic'];
 
 /**
- * Decorative arena behind the /demo dialog: sky plus a generated island, no
- * worms or HUD. Two canvases crossfade so the backdrop changes every 2 s.
+ * Decorative arena behind /project and the /demo dialog, with no worms or HUD.
+ * Two canvases crossfade so the backdrop changes every 2 s.
  * `data-scene` carries the current terrain seed for tests.
  */
 export function MenuBackdrop() {
@@ -20,20 +22,23 @@ export function MenuBackdrop() {
     const layers = layersRef.current.filter((canvas): canvas is HTMLCanvasElement => canvas !== null);
     if (!host || layers.length < 2) return;
 
-    const draw = (canvas: HTMLCanvasElement, seed: number) => {
+    const draw = (canvas: HTMLCanvasElement, seed: number, theme: MapId) => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      paintSky(ctx);
+      paintSky(ctx, theme);
       paintCloudBands(ctx);
-      ctx.drawImage(new TerrainPainter(new Terrain(seed)).canvas, 0, 0);
+      ctx.drawImage(new TerrainPainter(new Terrain(seed, theme)).canvas, 0, 0);
       canvas.style.opacity = '1';
     };
     const nextSeed = () => Math.floor(Math.random() * 1_000_000_000);
+    const nextTheme = () => MAP_THEMES[Math.floor(Math.random() * MAP_THEMES.length)];
 
     let seed = nextSeed();
+    let theme = nextTheme();
     let front = 0;
-    draw(layers[front], seed);
+    draw(layers[front], seed, theme);
     host.dataset.scene = String(seed);
+    host.dataset.map = theme;
 
     // A moving backdrop is decoration; hold one composition when motion is unwelcome.
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -41,10 +46,12 @@ export function MenuBackdrop() {
     const timer = window.setInterval(() => {
       const back = 1 - front;
       seed = nextSeed();
-      draw(layers[back], seed);
+      theme = nextTheme();
+      draw(layers[back], seed, theme);
       layers[front].style.opacity = '0';
       front = back;
       host.dataset.scene = String(seed);
+      host.dataset.map = theme;
     }, SCENE_MS);
     return () => window.clearInterval(timer);
   }, []);

@@ -1,0 +1,241 @@
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-dialog);
+  display: grid;
+  place-items: center;
+  background: var(--overlay-scrim);
+  backdrop-filter: blur(7px);
+  padding: 20px;
+}
+
+.pause-overlay--capturing {
+  visibility: hidden;
+}
+
+.rotate-overlay {
+  z-index: var(--z-system);
+}
+
+.bug-report-dialog .dialog-form {
+  display: grid;
+  gap: 8px;
+}
+
+.bug-report-dialog .dialog-form label {
+  display: grid;
+  gap: 4px;
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.bug-report-dialog .dialog-form small {
+  color: var(--muted);
+  font-family: var(--body);
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.report-preview {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+
+.report-preview img {
+  width: 100%;
+  max-height: 240px;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-game);
+}
+
+.report-note {
+  width: 100%;
+  min-height: 84px;
+  resize: vertical;
+  background: var(--surface-field);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-family: inherit;
+  font-size: 13px;
+  color: inherit;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+}
+
+.report-note:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.overlay-card {
+  width: min(420px, 100%);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) transparent;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  padding: 28px;
+  text-align: center;
+  display: grid;
+  gap: 10px;
+}
+
+.overlay-card h2 {
+  font-family: var(--display);
+  font-size: 44px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Themed scrollbars: muted thumb (3:1+ contrast), amber on hover. */
+.overlay-card::-webkit-scrollbar,
+.report-note::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.overlay-card::-webkit-scrollbar-track,
+.report-note::-webkit-scrollbar-track {
+  background: transparent;
+}
+.overlay-card::-webkit-scrollbar-thumb,
+.report-note::-webkit-scrollbar-thumb {
+  background: var(--muted);
+  border-radius: var(--radius-lg);
+  border: 2px solid var(--panel-solid);
+}
+.report-note::-webkit-scrollbar-thumb {
+  border-color: var(--surface-field);
+}
+/* Standard scrollbars (Chrome 121+): hover via scrollbar-color. */
+.overlay-card:hover,
+.report-note:hover {
+  scrollbar-color: var(--amber) transparent;
+}
+.overlay-card::-webkit-scrollbar-thumb:hover,
+.report-note::-webkit-scrollbar-thumb:hover {
+  background: var(--amber);
+}
+.overlay-card::-webkit-scrollbar-corner,
+.report-note::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.overlay-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.overlay-actions > * {
+  width: 100%;
+}
+
+.dialog-form {
+  text-align: left;
+}
+
+.settings-dialog .option-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+}
+
+.settings-dialog .switch {
+  justify-content: flex-start;
+}
+
+.controls-dialog {
+  padding: 22px 24px;
+  gap: 8px;
+  text-align: left;
+}
+
+.controls-dialog .eyebrow,
+.controls-dialog h2,
+.controls-dialog > .muted {
+  text-align: center;
+}
+
+.controls-dialog h2 {
+  font-size: 40px;
+}
+
+.binding-groups {
+  display: grid;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.binding-group h3 {
+  margin: 0 0 2px;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 400;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.binding-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 12px;
+}
+
+.binding-key {
+  min-width: 90px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-white-4);
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--bone);
+  text-align: center;
+}
+
+.binding-key:hover {
+  border-color: var(--amber);
+}
+
+.binding-capture {
+  border-color: var(--amber);
+  color: var(--amber);
+  animation: pulse 900ms ease-in-out infinite;
+}
+
+.controls-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.binding-message {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--amber-border);
+  border-radius: var(--radius-sm);
+  background: var(--amber-wash-strong);
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--amber);
+}
+

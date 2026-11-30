@@ -6,6 +6,8 @@ import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
 import { previewFlight } from './ai';
 import { TerrainPainter } from './terrain-painter';
 import { paintSky } from './sky';
+import { readPixiColor } from './canvasPalette';
+import { GAMEPLAY_COLOR_TOKENS } from './palette';
 
 const FONT_DISPLAY = 'Anton, Impact, sans-serif';
 const FONT_BODY = '"Space Grotesk", system-ui, sans-serif';
@@ -163,16 +165,22 @@ class WormView {
       this.bar.clear();
       this.bar.roundRect(-18, -38, 36, 4, 2).fill({ color: 0x0a0f10, alpha: 0.7 });
       const ratio = Math.max(0, worm.hp / worm.maxHp);
-      const color = ratio > 0.55 ? 0x9ee37d : ratio > 0.25 ? 0xffcf5c : 0xff6b5b;
+      const color = ratio > 0.55
+        ? readPixiColor(GAMEPLAY_COLOR_TOKENS.success)
+        : ratio > 0.25
+          ? readPixiColor(GAMEPLAY_COLOR_TOKENS.warning)
+          : readPixiColor(GAMEPLAY_COLOR_TOKENS.danger);
       this.bar.roundRect(-17, -37, 34 * ratio, 2, 1).fill(color);
       this.hpText.text = `${Math.ceil(worm.hp)}`;
-      this.hpText.style.fill = ratio > 0.25 ? 0xf4ead7 : 0xff9a8f;
+      this.hpText.style.fill = ratio > 0.25
+        ? readPixiColor(GAMEPLAY_COLOR_TOKENS.bone)
+        : readPixiColor(GAMEPLAY_COLOR_TOKENS.damage);
     }
 
     this.marker.clear();
     if (active) {
       const y = -58 + Math.sin(this.bob) * 3;
-      this.marker.moveTo(-6, y).lineTo(6, y).lineTo(0, y + 8).closePath().fill(0xffe08a);
+      this.marker.moveTo(-6, y).lineTo(6, y).lineTo(0, y + 8).closePath().fill(readPixiColor(GAMEPLAY_COLOR_TOKENS.impact));
       this.marker.stroke({ width: 1.5, color: 0x1a1410, alpha: 0.8 });
     }
 
@@ -306,7 +314,7 @@ export class ArenaRenderer {
 
     for (const team of engine.teams) {
       for (const worm of team.worms) {
-        const view = new WormView(worm, team.color, worm.name);
+        const view = new WormView(worm, readPixiColor(team.color), worm.name);
         this.wormViews.set(worm.id, view);
         this.wormLayer.addChild(view.root);
       }
@@ -344,7 +352,7 @@ export class ArenaRenderer {
     canvas.width = WORLD_W;
     canvas.height = WORLD_H;
     const ctx = canvas.getContext('2d');
-    if (ctx) paintSky(ctx);
+    if (ctx) paintSky(ctx, this.engine.terrain.theme);
     const texture = Texture.from(canvas);
     return new Sprite(texture);
   }
@@ -416,8 +424,8 @@ export class ArenaRenderer {
   handleEvent(event: GameEvent): void {
     switch (event.type) {
       case 'fire': {
-        this.burst(event.x, event.y, 12, 0xffd166, 200, 'circle', 0.45);
-        this.burst(event.x, event.y, 6, 0xfff3c4, 260, 'circle', 0.3);
+        this.burst(event.x, event.y, 12, readPixiColor(GAMEPLAY_COLOR_TOKENS.impact), 200, 'circle', 0.45);
+        this.burst(event.x, event.y, 6, readPixiColor(GAMEPLAY_COLOR_TOKENS.bone), 260, 'circle', 0.3);
         this.shake = Math.max(this.shake, 2.5);
         break;
       }
@@ -432,7 +440,7 @@ export class ArenaRenderer {
             life: 0.22,
             maxLife: 0.22,
             size: 1.6,
-            color: 0xffe3b0,
+            color: readPixiColor(GAMEPLAY_COLOR_TOKENS.bone),
             gravity: 0,
             shape: 'circle',
             growth: 0,
@@ -441,7 +449,7 @@ export class ArenaRenderer {
         break;
       }
       case 'impact': {
-        this.burst(event.x, event.y, 6, 0xffc98a, 150, 'circle', 0.3);
+        this.burst(event.x, event.y, 6, readPixiColor(GAMEPLAY_COLOR_TOKENS.impact), 150, 'circle', 0.3);
         break;
       }
       case 'explosion': {
@@ -454,11 +462,11 @@ export class ArenaRenderer {
         // Ring
         this.particles.push({
           x, y, vx: 0, vy: 0, life: 0.4, maxLife: 0.4,
-          size: radius * 0.35, color: 0xff6b5b, gravity: 0, shape: 'ring', growth: radius * 2.2,
+          size: radius * 0.35, color: readPixiColor(GAMEPLAY_COLOR_TOKENS.danger), gravity: 0, shape: 'ring', growth: radius * 2.2,
         });
         // Orange/red sparks
-        this.burst(x, y, 20, 0xff6b5b, 340, 'circle', 0.55);
-        this.burst(x, y, 10, 0xffd166, 240, 'circle', 0.3);
+        this.burst(x, y, 20, readPixiColor(GAMEPLAY_COLOR_TOKENS.danger), 340, 'circle', 0.55);
+        this.burst(x, y, 10, readPixiColor(GAMEPLAY_COLOR_TOKENS.impact), 240, 'circle', 0.3);
         // Dark smoke puffs
         for (let i = 0; i < 12; i += 1) {
           const angle = Math.random() * Math.PI * 2;
@@ -474,13 +482,13 @@ export class ArenaRenderer {
         break;
       }
       case 'hurt': {
-        this.addText(event.x, event.y, `-${event.amount}`, 0xff8f7a);
+        this.addText(event.x, event.y, `-${event.amount}`, readPixiColor(GAMEPLAY_COLOR_TOKENS.damage));
         break;
       }
       case 'death': {
-        this.burst(event.x, event.y - 14, 26, event.color, 240, 'circle', 0.9);
+        this.burst(event.x, event.y - 14, 26, readPixiColor(event.color), 240, 'circle', 0.9);
         this.burst(event.x, event.y - 14, 12, 0x2a2320, 90, 'circle', 1.2);
-        this.addText(event.x, event.y - 40, 'ELIMINATED', 0xffe08a, 14);
+        this.addText(event.x, event.y - 40, 'ELIMINATED', readPixiColor(GAMEPLAY_COLOR_TOKENS.impact), 14);
         break;
       }
       case 'splash': {
@@ -659,7 +667,7 @@ export class ArenaRenderer {
         const active = worm.id === snapshot.activeWormId && !paused;
         const canAct = active && snapshot.phase === 'aim' && !team.isAi;
         const heldWeapon = worm.id === snapshot.activeWormId ? snapshot.weapon : null;
-        view.sync(worm, team.color, active, canAct, paused ? 0 : dt, heldWeapon);
+        view.sync(worm, readPixiColor(team.color), active, canAct, paused ? 0 : dt, heldWeapon);
       }
     }
 
