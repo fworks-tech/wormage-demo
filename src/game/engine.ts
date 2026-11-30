@@ -1489,6 +1489,9 @@ export class GameEngine {
   private stepProjectiles(dt: number): void {
     const survivors: Projectile[] = [];
     for (const p of this.projectiles) {
+      // finish() clears the list when a pellet ends the match mid-step; stop
+      // so a later pellet cannot mutate mob and loot state after the snapshot.
+      if (this.phase === 'gameover') break;
       const def = WEAPONS[p.weapon];
       const drops = def.kind === 'drop';
       p.age += dt;
@@ -1634,12 +1637,20 @@ export class GameEngine {
     ];
   }
 
+  /** Every live mob: shotgun pellets collide far beyond melee range. */
+  private aiMobBlockers() {
+    return this.mobs
+      .filter((m) => m.alive)
+      .map((m) => ({ id: `mob-${m.id}`, teamId: -1, x: m.x, y: m.y, hp: m.hp }));
+  }
+
   /** Run the planner from the worm's current spot. */
   private buildAiPlan(worm: Worm): AiTurnPlan | null {
     return planAiTurn({
       terrain: this.terrain,
       worm: { id: worm.id, teamId: worm.teamId, x: worm.x, y: worm.y, hp: worm.hp },
       worms: this.aiScopeWorms(worm),
+      mobBlockers: this.aiMobBlockers(),
       ammo: { ...this.teams[this.activeTeam].ammo },
       wind: this.wind,
       timeLeft: this.timeLeft,
@@ -1655,6 +1666,7 @@ export class GameEngine {
       terrain: this.terrain,
       shooter: { id: worm.id, teamId: worm.teamId, x: worm.x, y: worm.y, hp: worm.hp },
       worms: this.aiScopeWorms(worm),
+      mobBlockers: this.aiMobBlockers(),
       weapon,
       angle: worm.aimAngle,
       power: Math.max(0.12, this.power),

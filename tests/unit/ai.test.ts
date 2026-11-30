@@ -538,6 +538,57 @@ test('simulated shots pass through mobs but stop at worms', () => {
   expect(simBodies([shooter, mob, foe], shooter)).toEqual([foe]);
 });
 
+test('shotgun simulation sees mob blockers beyond melee range', () => {
+  const shooter = { id: 'a', teamId: 0, x: 400, y: 500 };
+  // 82 px out: beyond the 60 px melee targeting scope, inside pellet range.
+  const mob = { id: 'mob-1', teamId: -1, x: 482, y: 487, hp: 60 };
+  const args = {
+    terrain: terrain(),
+    shooter,
+    worms: [shooter],
+    weapon: 'shotgun' as const,
+    angle: 0,
+    power: 1,
+    wind: 0,
+  };
+  expect(isUsefulAiShot(args)).toBe(false);
+  expect(isUsefulAiShot({ ...args, mobBlockers: [mob] })).toBe(true);
+});
+
+test('a pellet overlapping a mob and an ally scores only the mob', () => {
+  const shooter = { id: 'a', teamId: 0, x: 400, y: 500 };
+  const mob = { id: 'mob-1', teamId: -1, x: 450, y: 487, hp: 60 };
+  const ally = { id: 'c', teamId: 0, x: 450, y: 500 };
+  // The pellet stops on the mob like the engine does, so the overlapped ally
+  // takes no damage and the shot stays useful.
+  expect(isUsefulAiShot({
+    terrain: terrain(),
+    shooter,
+    worms: [shooter, mob, ally],
+    weapon: 'shotgun',
+    angle: 0,
+    power: 1,
+    wind: 0,
+  })).toBe(true);
+});
+
+test('a pellet that kills a mob exposes the ally behind it', () => {
+  const shooter = { id: 'a', teamId: 0, x: 400, y: 500 };
+  const mob = { id: 'mob-1', teamId: -1, x: 440, y: 487, hp: 20 };
+  const ally = { id: 'c', teamId: 0, x: 490, y: 500 };
+  // The first pellet kills the 20 hp mob, so the second reaches the ally and
+  // the friendly-fire veto must reject the shot.
+  expect(isUsefulAiShot({
+    terrain: terrain(),
+    shooter,
+    worms: [shooter, mob, ally],
+    weapon: 'shotgun',
+    angle: 0,
+    power: 1,
+    wind: 0,
+  })).toBe(false);
+});
+
 test('shotgun pellets directly damage a mob at close range', () => {
   const config: MatchConfig = {
     turnSeconds: 20,

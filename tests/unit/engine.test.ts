@@ -469,6 +469,31 @@ describe('mob combat', () => {
 
     expect(engine.loot.find((item) => item.id === 9999)?.armed).toBe(false);
   });
+
+  test('a later shotgun pellet cannot hit after the match ends', () => {
+    const engine = new GameEngine(config());
+    const foeTeam = engine.teams[1];
+    for (const w of foeTeam.worms) { w.alive = false; w.hp = 0; }
+    const target = foeTeam.worms[0];
+    target.alive = true;
+    target.hp = 1;
+    for (const m of engine.mobs) { m.x = 3000; m.y = 500; }
+    const mob = engine.mobs[0];
+    mob.x = Math.min(target.x + 200, 3600);
+    mob.y = 300;
+    const mobHp = mob.hp;
+    const lootCount = engine.loot.length;
+    (engine as any).projectiles = [
+      { id: 101, weapon: 'shotgun', teamId: 0, x: target.x, y: target.y - 13, vx: 0, vy: 0, age: 1, fuse: null, trailTimer: 0 },
+      { id: 102, weapon: 'shotgun', teamId: 0, x: mob.x, y: mob.y, vx: 0, vy: 0, age: 1, fuse: null, trailTimer: 0 },
+    ];
+
+    (engine as any).stepProjectiles(1 / 60);
+
+    expect(engine.phase).toBe('gameover');
+    expect(mob.hp).toBe(mobHp);
+    expect(engine.loot.length).toBe(lootCount);
+  });
 });
 
 describe('mob terrain physics', () => {

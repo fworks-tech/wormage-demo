@@ -66,6 +66,8 @@ export interface AiTurnInput {
   worm: AiWorm;
   /** Alive worms only, including the actor. */
   worms: AiWorm[];
+  /** Live mobs beyond melee range: shotgun collision blockers. */
+  mobBlockers?: AiWorm[];
   ammo: Record<WeaponId, number>;
   wind: number;
   timeLeft: number;
@@ -76,10 +78,12 @@ export interface AiTurnInput {
   mines?: { x: number; y: number }[];
 }
 
-interface SimResult {
+interface SimResult<TBody = { x: number; y: number; teamId?: number }> {
   x: number;
   y: number;
   valid: boolean;
+  /** The first collidable body on the path, mobs before worms like the engine. */
+  hit?: TBody;
 }
 
 interface Candidate {
@@ -90,10 +94,27 @@ interface Candidate {
 }
 
 /**
+ * First body touching a point, mobs before worms. Mirrors the engine's
+ * per-substep victim order so simulation and scoring pick the same body.
+ */
+function hitAt<TBody extends { x: number; y: number; teamId?: number }>(
+  bodies: ReadonlyArray<TBody>,
+  x: number,
+  y: number,
+): TBody | undefined {
+  const mob = bodies.find((b) => b.teamId === -1 && Math.hypot(b.x - x, b.y - y) < MOB.radius);
+  if (mob) return mob;
+  return bodies.find((b) =>
+    b.teamId !== -1 &&
+    Math.hypot(b.x - x, b.y - 13 - y) < 14 + WORM.radius * 0.4,
+  );
+}
+
+/**
  * Forward-simulate a projectile with the exact combat constants so the AI
  * (and the aim preview) never diverge from the real physics.
  */
-export function simulateShot(
+export function simulateShot<TBody extends { x: number; y: number; teamId?: number }>(
   terrain: ShotTerrain,
   startX: number,
   startY: number,
@@ -103,8 +124,8 @@ export function simulateShot(
   wind: number,
   fuse: number | null = null,
   bounces = false,
-  bodies: ReadonlyArray<{ x: number; y: number; teamId?: number }> = [],
-): SimResult {
+  bodies: ReadonlyArray<TBody> = [],
+): SimResult<TBody> {
   const def = WEAPONS[weapon];
   const speed = def.speedMin + (def.speedMax - def.speedMin) * power;
 
@@ -120,12 +141,11 @@ export function simulateShot(
     vx += wind * def.windScale * WIND_FACTOR * dt;
     x += vx * dt;
     y += vy * dt;
-    // Match the engine: the first collidable body in the path takes the hit.
-    if (bodies.some((b) =>
-      Math.hypot(b.x - x, (b.teamId === -1 ? b.y : b.y - 13) - y) <
-      (b.teamId === -1 ? MOB.radius : 14 + WORM.radius * 0.4),
-    )) {
-      return { x, y, valid: y < WATER_Y - 12 };
+    // Match the engine: the first collidable body in the path takes the hit,
+    // checking mobs before worms at the same spot.
+    const hit = hitAt(bodies, x, y);
+    if (hit) {
+      return { x, y, valid: y < WATER_Y - 12, hit };
     }
     if (x < 0 || x > WORLD_W || y > WATER_Y) return { x, y, valid: false };
     if (terrain.isSolid(x, y)) {
@@ -187,6 +207,8 @@ export interface AiShotCheck {
   terrain: AiTerrain;
   shooter: AiWorm;
   worms: AiWorm[];
+  /** Live mobs beyond melee range: shotgun blockers, not targeting preferences. */
+  mobBlockers?: AiWorm[];
   weapon: WeaponId;
   angle: number;
   power: number;
@@ -195,6 +217,11 @@ export interface AiShotCheck {
   retreatX?: number | null;
 }
 
+/** Shotgun pellets collide with every live mob; other weapons keep the melee scope. */
+function shotgunScope(worms: AiWorm[], blockers: AiWorm[], weapon: WeaponId): AiWorm[] {
+  if (weapon !== 'shotgun') return worms;
+  return [...worms, ...blockers.filter((b) => !worms.some((w) => w.id === b.id))];
+}
 /** Shared pellet-volley scoring: simulates each shotgun pellet (or the single shell) and sums damage. */
 function scoreVolleyShot(args: {
   terrain: AiTerrain;
@@ -217,6 +244,7 @@ function scoreVolleyShot(args: {
   let allyDamage = 0;
   let validPellets = 0;
   let scoredPellets = 0;
+  let aliveBodies = bodies;
   for (const spread of spreads) {
     const impact = simulateShot(
       terrain,
@@ -228,14 +256,21 @@ function scoreVolleyShot(args: {
       wind,
       def.fuse,
       def.bounces,
-      bodies,
+      aliveBodies,
     );
     if (!impact.valid) continue;
     validPellets += 1;
-    allyDamage += collateral(impact.x, impact.y, weapon, shooter, scoringWorms).ally;
-    const pelletScore = damageScore(impact.x, impact.y, weapon, shooter, scoringWorms, revengeFocus, scoredPellets === 0);
+    // A shotgun pellet is consumed by the body it hits, so only that body
+    // scores; terrain hits and explosives keep area scoring.
+    const victims = weapon === 'shotgun' && impact.hit ? [impact.hit] : scoringWorms;
+    allyDamage += collateral(impact.x, impact.y, weapon, shooter, victims).ally;
+    const pelletScore = damageScore(impact.x, impact.y, weapon, shooter, victims, revengeFocus, scoredPellets === 0, scoringWorms);
     if (pelletScore > 0) scoredPellets += 1;
     score += pelletScore;
+    // A pellet that kills its blocker opens the path for the next one.
+    if (weapon === 'shotgun' && impact.hit && (impact.hit.hp ?? Infinity) <= def.damage) {
+      aliveBodies = aliveBodies.filter((b) => b !== impact.hit);
+    }
   }
   return { score, allyDamage, validPellets };
 }
@@ -245,6 +280,7 @@ export function isUsefulAiShot({
   terrain,
   shooter,
   worms,
+  mobBlockers = [],
   weapon,
   angle,
   power,
@@ -264,6 +300,7 @@ export function isUsefulAiShot({
     }
     return damageScore(blast.x, blast.y, weapon, shooter, escapeWorms, revengeFocus) > 0;
   }
+  const scope = shotgunScope(worms, mobBlockers, weapon);
   const volley = scoreVolleyShot({
     terrain,
     weapon,
@@ -272,9 +309,9 @@ export function isUsefulAiShot({
     angle,
     power,
     wind,
-    bodies: simBodies(worms, shooter, weapon),
+    bodies: simBodies(scope, shooter, weapon),
     shooter,
-    scoringWorms: worms,
+    scoringWorms: scope,
     revengeFocus,
   });
   return volley.validPellets > 0 && (!AI.friendlyFireVeto || volley.allyDamage <= AI.friendlyFireTolerance) && volley.score > 0;
@@ -350,7 +387,7 @@ export function planAiShot(
  * enemies is weighed against damage to allies and the shooter.
  */
 export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
-  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [] } = input;
+  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [] } = input;
   const enemies = worms.filter((w) => w.teamId !== worm.teamId);
   if (enemies.length === 0) return null;
 
@@ -382,7 +419,7 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
       candidate =
         def.kind === 'drop'
           ? planDrop(terrain, weapon, pos, worm, worms, enemies, revengeFocus)
-          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus);
+          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus, mobBlockers);
     }
       if (!candidate) continue;
       // Prefer a short walk when two plans do the same damage.
@@ -415,6 +452,7 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     terrain,
     shooter: firingWorm,
     worms: scoringWorms,
+    mobBlockers,
     weapon: plan.weapon,
     angle: plan.angle,
     power: plan.power,
@@ -517,6 +555,7 @@ function planProjectile(
   enemies: AiWorm[],
   wind: number,
   revengeFocus: { x: number; y: number } | null = null,
+  blockers: AiWorm[] = [],
 ): Candidate | null {
   const target = enemies.reduce((nearest, enemy) => {
     const d = Math.hypot(enemy.x - pos.x, enemy.y - pos.y);
@@ -530,9 +569,10 @@ function planProjectile(
     ? [0.08, 0.14, 0.22, 0.5, 0.75, 1.0, 1.22, 1.42]
     : [0.22, 0.5, 0.75, 1.0, 1.22, 1.42];
   const retreatX = chooseRetreat(terrain, pos, enemies, null, 0, RETREAT_SECONDS) ?? pos.x;
-  const bodies = simBodies(worms, worm, weapon);
+  const scope = shotgunScope(worms, blockers, weapon);
+  const bodies = simBodies(scope, worm, weapon);
   const firingWorm = { ...worm, x: pos.x, y: pos.y };
-  const scoringWorms = worms.map((w) => w.id === worm.id ? firingWorm : w);
+  const scoringWorms = scope.map((w) => w.id === worm.id ? firingWorm : w);
   let best: Candidate | null = null;
   const evaluateShot = (angle: number, power: number, allowFriendlyFire: boolean): number | null => {
     const volley = scoreVolleyShot({
@@ -671,13 +711,17 @@ function damageScore(
   worms: AiWorm[],
   revengeFocus: { x: number; y: number } | null = null,
   includeBonuses = true,
+  contextWorms?: AiWorm[],
 ): number {
   const def = WEAPONS[weapon];
   let enemy = 0;
   let ally = 0;
   let self = 0;
 
-  const enemies = worms.filter((w) => w.teamId !== shooter.teamId);
+  // Bonus context stays wide (who is a threat, who to focus) even when only
+  // one body takes damage, e.g. a shotgun pellet consumed by its hit.
+  const scope = contextWorms ?? worms;
+  const enemies = scope.filter((w) => w.teamId !== shooter.teamId);
   // Focus fire: prefer the lowest-HP enemy when HP is known.
   let focusTarget: AiWorm | null = null;
   if (enemies.some((w) => typeof w.hp === 'number')) {
@@ -696,7 +740,7 @@ function damageScore(
   let nearestEnemy: AiWorm | null = focusTarget;
   let nearestDist = focusTarget ? blastDist(focusTarget, x, y) : Infinity;
 
-  const allies = worms.filter((w) => w.teamId === shooter.teamId);
+  const allies = scope.filter((w) => w.teamId === shooter.teamId);
 
   for (const w of worms) {
     const distance = blastDist(w, x, y);
