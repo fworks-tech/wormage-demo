@@ -284,6 +284,23 @@ test('AI picks a weapon and a firing spot whose real shot lands on the enemy', (
   expect(impactOf(turn!, 900)).toBeLessThan(70);
 });
 
+test('AI prefers the two-pellet shotgun over the bazooka at close range', () => {
+  const worm = { id: 'a', teamId: 0, x: 400, y: 500 };
+  const target = { id: 'b', teamId: 1, x: 550, y: 500 };
+  const turn = planAiTurn({
+    terrain: terrain(),
+    worm,
+    worms: [worm, target],
+    ammo: { ...ammo, grenade: 0, dynamite: 0, medkit: 0, shield: 0 },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+
+  expect(turn?.weapon).toBe('shotgun');
+});
+
 test('AI aims at an enemy on its left, not away from it', () => {
   const turn = plan(900, 200);
   expect(turn).not.toBeNull();
@@ -297,7 +314,18 @@ test('AI retreats away from the enemy after firing', () => {
 });
 
 test('AI drops dynamite at point-blank only when it can escape the blast', () => {
-  const turn = plan(400, 440);
+  const worm = { id: 'a', teamId: 0, x: 400, y: 500 };
+  const target = { id: 'b', teamId: 1, x: 440, y: 500 };
+  const turn = planAiTurn({
+    terrain: terrain(),
+    worm,
+    worms: [worm, target],
+    ammo: { ...ammo, shotgun: 0 },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
   expect(turn).not.toBeNull();
   expect(turn!.weapon).toBe('dynamite');
   expect(Math.abs(turn!.retreatX - turn!.fireX)).toBeGreaterThan(
@@ -506,9 +534,55 @@ test('simulated shots pass through mobs but stop at worms', () => {
   const shooter = { id: 'a', teamId: 0, x: 0, y: 500 };
   const mob = { id: 'mob-1', teamId: -1, x: 700, y: 500 };
   const foe = { id: 'b', teamId: 1, x: 900, y: 500 };
-  // The shooter never blocks its own muzzle; mobs take blast damage but never
-  // stop a projectile (stepProjectiles only collides with real worms).
+  // Non-shotgun projectiles pass through mobs; real worms still block them.
   expect(simBodies([shooter, mob, foe], shooter)).toEqual([foe]);
+});
+
+test('shotgun pellets directly damage a mob at close range', () => {
+  const config: MatchConfig = {
+    turnSeconds: 20,
+    wind: 'off',
+    difficulty: 'rookie',
+    seed: 42,
+    wormsPerTeam: 1,
+    map: 'island',
+    mode: 'deathmatch',
+    loadout: 'default',
+    hotseat: false,
+    teamCount: 2,
+  };
+  const engine = new GameEngine(config);
+  engine.mobs.splice(0);
+  const shooter = engine.teams[0].worms[0];
+  const ground = engine.terrain.groundY(1500, 0, 2000) ?? 500;
+  shooter.x = 1500;
+  shooter.y = ground - 10;
+  shooter.vx = 0;
+  shooter.vy = 0;
+  shooter.onGround = true;
+  shooter.aimAngle = -0.1;
+  engine.activeTeam = 0;
+  engine.activeWormId = shooter.id;
+  engine.selectWeapon('shotgun');
+  engine.mobs.push({
+    id: 1,
+    x: shooter.x + 60,
+    y: ground - 18,
+    vy: 0,
+    hp: 60,
+    maxHp: 60,
+    damage: 5,
+    speed: 160,
+    radius: 18,
+    alive: true,
+    moveDir: 0,
+    moveLeft: 0,
+  });
+
+  engine.fire();
+  for (let i = 0; i < 30; i += 1) engine.update(1 / 60);
+
+  expect(engine.mobs[0].hp).toBeLessThan(60);
 });
 
 test('the CPU shoots an adjacent mob instead of idling (report 1654c9da)', () => {  const config: MatchConfig = {
