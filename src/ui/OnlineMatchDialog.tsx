@@ -149,7 +149,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
           </ul>
           {match.status === 'ready' && match.winnerTeam == null && (
             <>
-              <p className="muted" data-testid="online-ready-msg">Both players connected.</p>
+              <p className="banner banner-success" data-testid="online-ready-msg">Both players connected.</p>
               {onStart && (
                 <button type="button" className="primary-btn" onClick={() => {
                   const idx = match.players.findIndex((p) => p.playerId === player.id);
