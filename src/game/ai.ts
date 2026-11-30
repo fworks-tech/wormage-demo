@@ -195,6 +195,51 @@ export interface AiShotCheck {
   retreatX?: number | null;
 }
 
+/** Shared pellet-volley scoring: simulates each shotgun pellet (or the single shell) and sums damage. */
+function scoreVolleyShot(args: {
+  terrain: AiTerrain;
+  weapon: WeaponId;
+  originX: number;
+  originY: number;
+  angle: number;
+  power: number;
+  wind: number;
+  bodies: AiWorm[];
+  shooter: AiWorm;
+  scoringWorms: AiWorm[];
+  revengeFocus?: { x: number; y: number } | null;
+}): { score: number; allyDamage: number; validPellets: number } {
+  const { terrain, weapon, originX, originY, angle, power, wind, bodies, shooter, scoringWorms } = args;
+  const { revengeFocus = null } = args;
+  const def = WEAPONS[weapon];
+  const spreads = weapon === 'shotgun' ? [0, SHOTGUN.spread] : [0];
+  let score = 0;
+  let allyDamage = 0;
+  let validPellets = 0;
+  let scoredPellets = 0;
+  for (const spread of spreads) {
+    const impact = simulateShot(
+      terrain,
+      originX + Math.cos(angle) * 18,
+      originY - 14 + Math.sin(angle) * 18,
+      angle + spread,
+      power,
+      weapon,
+      wind,
+      def.fuse,
+      def.bounces,
+      bodies,
+    );
+    if (!impact.valid) continue;
+    validPellets += 1;
+    allyDamage += collateral(impact.x, impact.y, weapon, shooter, scoringWorms).ally;
+    const pelletScore = damageScore(impact.x, impact.y, weapon, shooter, scoringWorms, revengeFocus, scoredPellets === 0);
+    if (pelletScore > 0) scoredPellets += 1;
+    score += pelletScore;
+  }
+  return { score, allyDamage, validPellets };
+}
+
 /** True when the final shot can damage an enemy without breaking the friendly-fire veto. */
 export function isUsefulAiShot({
   terrain,
@@ -209,43 +254,30 @@ export function isUsefulAiShot({
 }: AiShotCheck): boolean {
   const def = WEAPONS[weapon];
   if (def.kind === 'utility') return true;
-  let scoringWorms = worms;
   if (def.kind === 'drop') {
     if (retreatX === null) return false;
     const escapeWorms = dropEscapeWorms(terrain, shooter, worms, retreatX);
     if (!escapeWorms) return false;
-    scoringWorms = escapeWorms;
+    const blast = { x: shooter.x, y: shooter.y - 8 };
+    if (AI.friendlyFireVeto && collateral(blast.x, blast.y, weapon, shooter, escapeWorms).ally > AI.friendlyFireTolerance) {
+      return false;
+    }
+    return damageScore(blast.x, blast.y, weapon, shooter, escapeWorms, revengeFocus) > 0;
   }
-  const bodies = simBodies(worms, shooter, weapon);
-  const spreads = weapon === 'shotgun' ? [0, SHOTGUN.spread] : [0];
-  let score = 0;
-  let allyDamage = 0;
-  let validPellets = 0;
-  let scoredPellets = 0;
-  for (const spread of spreads) {
-    const impact = def.kind === 'drop'
-      ? { x: shooter.x, y: shooter.y - 8, valid: true }
-      : simulateShot(
-          terrain,
-          shooter.x + Math.cos(angle) * 18,
-          shooter.y - 14 + Math.sin(angle) * 18,
-          angle + spread,
-          power,
-          weapon,
-          wind,
-          def.fuse,
-          def.bounces,
-          bodies,
-        );
-    if (!impact.valid) continue;
-    validPellets += 1;
-    const coll = collateral(impact.x, impact.y, weapon, shooter, scoringWorms);
-    allyDamage += coll.ally;
-    const pelletScore = damageScore(impact.x, impact.y, weapon, shooter, scoringWorms, revengeFocus, scoredPellets === 0);
-    if (pelletScore > 0) scoredPellets += 1;
-    score += pelletScore;
-  }
-  return validPellets > 0 && (!AI.friendlyFireVeto || allyDamage <= AI.friendlyFireTolerance) && score > 0;
+  const volley = scoreVolleyShot({
+    terrain,
+    weapon,
+    originX: shooter.x,
+    originY: shooter.y,
+    angle,
+    power,
+    wind,
+    bodies: simBodies(worms, shooter, weapon),
+    shooter,
+    scoringWorms: worms,
+    revengeFocus,
+  });
+  return volley.validPellets > 0 && (!AI.friendlyFireVeto || volley.allyDamage <= AI.friendlyFireTolerance) && volley.score > 0;
 }
 
 /**
@@ -486,7 +518,6 @@ function planProjectile(
   wind: number,
   revengeFocus: { x: number; y: number } | null = null,
 ): Candidate | null {
-  const def = WEAPONS[weapon];
   const target = enemies.reduce((nearest, enemy) => {
     const d = Math.hypot(enemy.x - pos.x, enemy.y - pos.y);
     return d < nearest.d ? { enemy, d } : nearest;
@@ -503,37 +534,24 @@ function planProjectile(
   const firingWorm = { ...worm, x: pos.x, y: pos.y };
   const scoringWorms = worms.map((w) => w.id === worm.id ? firingWorm : w);
   let best: Candidate | null = null;
-  const spreadAngles = weapon === 'shotgun' ? [0, SHOTGUN.spread] : [0];
   const evaluateShot = (angle: number, power: number, allowFriendlyFire: boolean): number | null => {
-    let score = 0;
-    let allyDamage = 0;
-    let validPellets = 0;
-    let scoredPellets = 0;
-    for (const spread of spreadAngles) {
-      const result = simulateShot(
-        terrain,
-        pos.x + Math.cos(angle) * 18,
-        pos.y - 14 + Math.sin(angle) * 18,
-        angle + spread,
-        power,
-        weapon,
-        wind,
-        def.fuse,
-        def.bounces,
-        bodies,
-      );
-      if (!result.valid) continue;
-      validPellets += 1;
-      const coll = collateral(result.x, result.y, weapon, firingWorm, scoringWorms);
-      allyDamage += coll.ally;
-      const pelletScore = damageScore(result.x, result.y, weapon, firingWorm, scoringWorms, revengeFocus, scoredPellets === 0);
-      if (pelletScore > 0) scoredPellets += 1;
-      score += pelletScore;
-    }
-    if (validPellets === 0 || (!allowFriendlyFire && AI.friendlyFireVeto && allyDamage > AI.friendlyFireTolerance)) {
+    const volley = scoreVolleyShot({
+      terrain,
+      weapon,
+      originX: pos.x,
+      originY: pos.y,
+      angle,
+      power,
+      wind,
+      bodies,
+      shooter: firingWorm,
+      scoringWorms,
+      revengeFocus,
+    });
+    if (volley.validPellets === 0 || (!allowFriendlyFire && AI.friendlyFireVeto && volley.allyDamage > AI.friendlyFireTolerance)) {
       return null;
     }
-    return score > 0 ? score : null;
+    return volley.score > 0 ? volley.score : null;
   };
 
   for (const offset of offsets) {
