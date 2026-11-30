@@ -11,6 +11,7 @@ import {
   PROJECTILE_GRAVITY,
   RETREAT_SECONDS,
   ROPE,
+  SHOTGUN,
   TEAM_PALETTE,
   WATER_Y,
   WEAPONS,
@@ -714,7 +715,7 @@ export class GameEngine {
       if (this.weapon === 'shotgun') {
         this.events.push({ type: 'shotgun', x: muzzleX, y: muzzleY, angle });
         // Second shell with a slight spread (two-shot, like Worms).
-        const spread = 0.08;
+        const spread = SHOTGUN.spread;
         const speed2 = speed;
         this.projectiles.push({
           id: (this.projectileId += 1),
@@ -1509,6 +1510,28 @@ export class GameEngine {
       for (let i = 0; i < steps; i += 1) {
         const nx = p.x + p.vx * sdt;
         const ny = p.y + p.vy * sdt;
+
+        const mobVictim =
+          p.weapon === 'shotgun'
+            ? this.mobs.find((m) => m.alive && Math.hypot(m.x - nx, m.y - ny) < m.radius)
+            : undefined;
+        if (mobVictim) {
+          mobVictim.hp = Math.max(0, mobVictim.hp - def.damage);
+          this.logDebug('combat.mobHurt', 'Mob hurt by shotgun', {
+            mobId: mobVictim.id,
+            amount: def.damage,
+            remainingHp: Math.round(mobVictim.hp),
+            eventType: 'shotgun',
+          }, 'system', `mob-${mobVictim.id}`);
+          if (mobVictim.hp <= 0) {
+            mobVictim.alive = false;
+            this.logDebug('combat.mobDeath', 'Mob killed by shotgun', { mobId: mobVictim.id, eventType: 'shotgun' }, 'system', `mob-${mobVictim.id}`);
+            this.loot.push({ id: ++this.lootId, x: mobVictim.x, y: mobVictim.y - 12, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
+          }
+          this.events.push({ type: 'impact', x: nx, y: ny });
+          consumed = true;
+          break;
+        }
 
         const victim = drops
           ? undefined

@@ -88,6 +88,8 @@ Aim at terrain, then press `R` or the Rope card to attach. A/D swings, W/S reels
 
 Current loadout: bazooka 42 dmg / 48 px, grenade 52 / 54 with 3 s fuse, shotgun 24 / 12 (flat, 0.34 s life), dynamite 78 / 78 with a 2.2 s fuse (a drop weapon).
 
+The shotgun fires two pellets; the second uses `SHOTGUN.spread` (0.08 rad). Each direct hit deals 24 damage to a worm or mob.
+
 Damage falloff: `max(0.22, 1 - distance / (radius + 11))`. A worm on the edge still takes 22%.
 
 ## Difficulty
