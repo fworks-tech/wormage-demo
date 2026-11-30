@@ -23,6 +23,8 @@ import type { WeaponId } from './types';
 /** The slice of Terrain a ballistic simulation needs. */
 export interface ShotTerrain {
   isSolid(x: number, y: number): boolean;
+  /** Sea level for the map; validity and bounds derive from it. */
+  waterY: number;
 }
 
 /** The slice of Terrain a movement plan needs. */
@@ -173,11 +175,11 @@ export function simulateShot<TBody extends { x: number; y: number; teamId?: numb
     // and scored at the contact point rather than the frame endpoint.
     const contact = hitAlong(bodies, px, py, x, y);
     if (contact) {
-      return { x: contact.x, y: contact.y, valid: contact.y < WATER_Y - 12, hit: contact.body };
+      return { x: contact.x, y: contact.y, valid: contact.y < terrain.waterY - 12, hit: contact.body };
     }
-    if (x < 0 || x > WORLD_W || y > WATER_Y) return { x, y, valid: false };
+    if (x < 0 || x > WORLD_W || y > terrain.waterY) return { x, y, valid: false };
     if (terrain.isSolid(x, y)) {
-      if (!bounces) return { x, y, valid: y < WATER_Y - 12 };
+      if (!bounces) return { x, y, valid: y < terrain.waterY - 12 };
       if (terrain.isSolid(x - vx * dt, y)) {
         vx = -vx * BOUNCE.x;
       } else if (terrain.isSolid(x, y - vy * dt)) {
@@ -558,14 +560,14 @@ export function firingPositions(
   for (const rawX of xs) {
     if (rawX < 20 || rawX > WORLD_W - 20) continue;
     const x = Math.round(rawX / 4) * 4;
-    const top = terrain.groundY(x, scanTop, WATER_Y - scanTop);
-    if (top === null || top > WATER_Y - 30) continue;
+    const top = terrain.groundY(x, scanTop, terrain.waterY - scanTop);
+    if (top === null || top > terrain.waterY - 30) continue;
     // A shelf above the worm is not the ground it walks on; keep the surface
     // below its feet when the column at the top is an overhang.
     let ground = top;
     if (top < worm.y - 8) {
-      const under = terrain.groundY(x, worm.y - 18, WATER_Y - (worm.y - 18));
-      if (under !== null && under >= worm.y - 8 && under <= WATER_Y - 30) ground = under;
+      const under = terrain.groundY(x, worm.y - 18, terrain.waterY - (worm.y - 18));
+      if (under !== null && under >= worm.y - 8 && under <= terrain.waterY - 30) ground = under;
     }
     // Walkable ground only: no water, no cliff above reach, no damaging drop.
     if (worm.y - ground > maxClimb || ground - worm.y > WORM.fallSafePx) continue;
@@ -693,7 +695,7 @@ function dropEscapeWorms(
   retreatX: number,
 ): AiWorm[] | null {
   const retreatY = terrain.groundY(retreatX, shooter.y - 80, 200);
-  if (retreatY === null || retreatY > WATER_Y - 30 || Math.abs(retreatY - shooter.y) > 120) return null;
+  if (retreatY === null || retreatY > terrain.waterY - 30 || Math.abs(retreatY - shooter.y) > 120) return null;
   return worms.map((w) => w.id === shooter.id ? { ...w, x: retreatX, y: retreatY } : w);
 }
 
@@ -833,7 +835,7 @@ export function chooseRetreat(
   for (let offset = -reach; offset <= reach; offset += 24) {
     const x = Math.round(Math.min(WORLD_W - 20, Math.max(20, from.x + offset)) / 4) * 4;
     const ground = terrain.groundY(x, from.y - 80, 200);
-    if (ground === null || ground > WATER_Y - 30 || Math.abs(ground - from.y) > 120) continue;
+    if (ground === null || ground > terrain.waterY - 30 || Math.abs(ground - from.y) > 120) continue;
 
     const blastDistance = blast ? Math.hypot(x - blast.x, ground - 13 - blast.y) : Infinity;
     if (blastDistance < minBlastDistance) continue;
@@ -842,7 +844,7 @@ export function chooseRetreat(
     const enemyDistance = enemies.length
       ? Math.min(...enemies.map((e) => Math.hypot(x - e.x, ground - 13 - e.y)))
       : 0;
-    const highGround = (WATER_Y - ground) * 0.06;
+    const highGround = (terrain.waterY - ground) * 0.06;
     const score = Math.min(enemyDistance, 420) + (blast ? Math.min(blastDistance, 320) * 0.5 : 0) + highGround;
 
     if (score > bestScore) {
@@ -866,7 +868,7 @@ function walkablePath(terrain: AiTerrain, from: { x: number; y: number }, toX: n
     // shortcut: a ledge counts as blocked rather than measuring the fall, so
     // the AI may skip a safe drop-down retreat; revisit with a real walk sim.
     const ground = terrain.groundY(x, y - 18, 260);
-    if (ground === null || ground > WATER_Y - 30) return false;
+    if (ground === null || ground > terrain.waterY - 30) return false;
     if (terrain.isSolid(x, ground - 12)) return false;
     y = ground;
   }

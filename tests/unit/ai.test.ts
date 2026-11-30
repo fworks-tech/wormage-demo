@@ -12,7 +12,7 @@ import {
   simBodies,
   simulateShot,
 } from '../../src/game/ai';
-import { AIM, DIFFICULTY, JUMP_REACH, RETREAT_SECONDS, ROPE, WEAPONS, WORM } from '../../src/game/config';
+import { AIM, DIFFICULTY, JUMP_REACH, RETREAT_SECONDS, ROPE, WATER_Y, WEAPONS, WORM } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { Terrain } from '../../src/game/terrain';
 import type { MatchConfig } from '../../src/game/types';
@@ -76,6 +76,7 @@ test('AI firing positions never require more than one jump', () => {
       const start = Math.max(top, Math.ceil(fromY / 4) * 4);
       return start <= fromY + maxDown ? start : null;
     },
+    waterY: WATER_Y,
   };
   const positions = firingPositions(ledge, { id: 'a', teamId: 0, x: 400, y: 500 }, 400);
 
@@ -94,6 +95,7 @@ test('AI firing positions keep the ground under a shelf', () => {
       if (fromY <= 500 && fromY + maxDown >= 500) return 500;
       return null;
     },
+    waterY: WATER_Y,
   };
   const positions = firingPositions(shelf, { id: 'a', teamId: 0, x: 400, y: 500 }, 0, ROPE.range);
 
@@ -109,6 +111,7 @@ test('rope reach expands AI firing positions to high ledges', () => {
       const start = Math.max(top, Math.ceil(fromY / 4) * 4);
       return start <= fromY + maxDown ? start : null;
     },
+    waterY: WATER_Y,
   };
   const positions = firingPositions(ledge, { id: 'a', teamId: 0, x: 400, y: 500 }, 400, ROPE.range);
 
@@ -121,6 +124,7 @@ test('the AI finds a rope anchor above a ledge it cannot jump', () => {
     isSolid: (_x: number, y: number) => y >= 500 || _x >= 520,
     groundY: (_x: number, fromY: number, maxDown = 260) =>
       fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+    waterY: WATER_Y,
   };
 
   const plan = planRopeClimb(wall, { id: 'a', teamId: 0, x: 400, y: 500 }, 520, 420);
@@ -132,13 +136,14 @@ test('the AI finds a rope anchor above a ledge it cannot jump', () => {
 });
 
 test('the AI finds no rope anchor in open air or beyond range', () => {
-  const open = { isSolid: () => false, groundY: () => null };
+  const open = { isSolid: () => false, groundY: () => null, waterY: WATER_Y };
   expect(planRopeClimb(open, { id: 'a', teamId: 0, x: 400, y: 500 }, 520, 420)).toBeNull();
 
   const farWall = {
     isSolid: (x: number, y: number) => y >= 500 || x >= 900,
     groundY: (_x: number, fromY: number, maxDown = 260) =>
       fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+    waterY: WATER_Y,
   };
   expect(planRopeClimb(farWall, { id: 'a', teamId: 0, x: 400, y: 500 }, 900, 420)).toBeNull();
 });
@@ -165,6 +170,7 @@ const walled = (...walls: Array<[number, number]>) => ({
   isSolid: (x: number, y: number) => y >= 500 || walls.some(([from, to]) => x >= from && x <= to),
   groundY: (_x: number, fromY: number, maxDown = 260) =>
     fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+  waterY: WATER_Y,
 });
 
 const enemy = { id: 'b', teamId: 1, x: 440, y: 500 };

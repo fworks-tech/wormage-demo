@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import type { AiTerrain } from '../../src/game/ai';
+import { WATER_Y } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { terrain } from './terrainFixture';
 
@@ -16,6 +17,7 @@ const blockedWall: AiTerrain = {
     if (x >= 480 && x <= 500) return fromY <= 420 && fromY + maxDown >= 420 ? 420 : null;
     return fromY <= 500 && fromY + maxDown >= 500 ? 500 : null;
   },
+  waterY: WATER_Y,
 };
 
 // Regression test for #298: when planAiTurn returned null the CPU ended its
@@ -89,6 +91,7 @@ test('CPU without a plan jumps a crater instead of standing still', () => {
       if (x > 430 && x < 500) return null;
       return fromY <= 500 && fromY + maxDown >= 500 ? 500 : null;
     },
+    waterY: WATER_Y,
   };
   Object.assign(engine.terrain, crater);
   engine.endTurn();

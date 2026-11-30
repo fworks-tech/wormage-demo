@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { WORLD_H, WORLD_W } from '../game/config';
+import { WORLD_H, WORLD_W, waterYFor } from '../game/config';
 import type { MapId } from '../game/types';
 import { paintCloudBands, paintSky } from '../game/sky';
 import { Terrain } from '../game/terrain';
@@ -25,7 +25,7 @@ export function MenuBackdrop() {
     const draw = (canvas: HTMLCanvasElement, seed: number, theme: MapId) => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      paintSky(ctx, theme);
+      paintSky(ctx, theme, waterYFor(theme));
       paintCloudBands(ctx);
       ctx.drawImage(new TerrainPainter(new Terrain(seed, theme)).canvas, 0, 0);
       canvas.style.opacity = '1';

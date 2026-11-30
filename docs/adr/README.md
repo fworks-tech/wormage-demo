@@ -17,6 +17,7 @@ Status values: **Proposed** (under discussion), **Accepted** (the direction), **
 | [0009](0009-pwa-service-worker-scope.md) | One root service worker, owned by the PWA in production | Accepted |
 | [0010](0010-cloud-profile-identity.md) | Cloud profile sync reuses the anonymous player identity | Accepted |
 | [0011](0011-github-bug-report-issues.md) | Best-effort GitHub issues from stored bug reports | Accepted |
+| [0012](0012-per-map-sea-level-caverns.md) | Per-map sea level with a drained cavern band | Accepted |
 
 ## Template
 
