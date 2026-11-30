@@ -589,6 +589,25 @@ test('a pellet that kills a mob exposes the ally behind it', () => {
   })).toBe(false);
 });
 
+test('hit attribution follows path order at engine substeps', () => {
+  const shooter = { id: 'a', teamId: 0, x: 400, y: 500 };
+  const ally = { id: 'c', teamId: 0, x: 466, y: 500 };
+  const mob = { id: 'mob-1', teamId: -1, x: 480, y: 487, hp: 60 };
+  // The ally stands 14 px ahead of the mob on the pellet path. Endpoint-only
+  // attribution sees both at the same sample and credits the mob; the engine
+  // stops on the ally first, so the shot must be vetoed.
+  expect(isUsefulAiShot({
+    terrain: terrain(),
+    shooter,
+    worms: [shooter, ally],
+    mobBlockers: [mob],
+    weapon: 'shotgun',
+    angle: 0,
+    power: 1,
+    wind: 0,
+  })).toBe(false);
+});
+
 test('shotgun pellets directly damage a mob at close range', () => {
   const config: MatchConfig = {
     turnSeconds: 20,

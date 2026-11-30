@@ -111,6 +111,32 @@ function hitAt<TBody extends { x: number; y: number; teamId?: number }>(
 }
 
 /**
+ * First body along a segment, checked at engine-scale (~5 px) substeps with
+ * mob-first precedence only within the same substep. The integrator moves in
+ * ~25 px steps for fast shells, so endpoint-only attribution can credit a mob
+ * the engine would fly past on its way to a worm (or vice versa).
+ */
+function hitAlong<TBody extends { x: number; y: number; teamId?: number }>(
+  bodies: ReadonlyArray<TBody>,
+  fromX: number,
+  fromY: number,
+  toX: number,
+  toY: number,
+): TBody | undefined {
+  const length = Math.hypot(toX - fromX, toY - fromY);
+  const steps = Math.max(1, Math.ceil(length / 5));
+  for (let i = 1; i <= steps; i += 1) {
+    const hit = hitAt(
+      bodies,
+      fromX + ((toX - fromX) * i) / steps,
+      fromY + ((toY - fromY) * i) / steps,
+    );
+    if (hit) return hit;
+  }
+  return undefined;
+}
+
+/**
  * Forward-simulate a projectile with the exact combat constants so the AI
  * (and the aim preview) never diverge from the real physics.
  */
@@ -139,11 +165,13 @@ export function simulateShot<TBody extends { x: number; y: number; teamId?: numb
     if (fuse !== null && t >= fuse) return { x, y, valid: true };
     vy += PROJECTILE_GRAVITY * def.gravityScale * dt;
     vx += wind * def.windScale * WIND_FACTOR * dt;
+    const px = x;
+    const py = y;
     x += vx * dt;
     y += vy * dt;
     // Match the engine: the first collidable body in the path takes the hit,
-    // checking mobs before worms at the same spot.
-    const hit = hitAt(bodies, x, y);
+    // attributed at engine-scale substeps with mob-first order per substep.
+    const hit = hitAlong(bodies, px, py, x, y);
     if (hit) {
       return { x, y, valid: y < WATER_Y - 12, hit };
     }
