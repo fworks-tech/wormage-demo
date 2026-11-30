@@ -36,6 +36,8 @@ export function ResultScreen({
   const hotseat = Boolean(result.config.hotseat);
   const won = result.playerWon;
   const outcome = hotseat ? (result.winnerTeam === null ? 'draw' : 'win') : won ? 'win' : 'loss';
+  // Local alias so the length guard below narrows the array for the whole block.
+  const standings = result.standings;
 
   return (
     <div className="result-shell">
@@ -61,16 +63,16 @@ export function ResultScreen({
           {resultLine(result)}
         </p>
 
-        {result.standings && result.standings.length > 0 && (
+        {standings && standings.length > 0 && (
           <div className="standings" data-testid="result-standings">
             <p className="standings-title">Final standings</p>
-            {result.standings.map((t) => (
+            {standings.map((t) => (
               <div
                 key={t.id}
                 className="standings-row"
                 style={{ '--team-accent': t.accent } as CSSProperties}
               >
-                <span className="team-name">{teamDisplayLabel(result.standings!, t)}</span>
+                <span className="team-name">{teamDisplayLabel(standings, t)}</span>
                 <span className="team-hp">{teamHpPercent(t)}</span>
                 <div className="team-bar">
                   <div
