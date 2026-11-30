@@ -134,7 +134,9 @@ html:fullscreen {
   text-decoration: line-through;
 }
 
-/* Prototype active worm: solid team-color banner with a pointed base. */
+/* Prototype active worm: solid team-color banner with a pointed base.
+   shortcut: one shield banner for every team; the sheet varies hex vs shield
+   per team — revisit if teams ever need distinct pip geometry. */
 .pip-active {
   background: var(--team-accent);
   border-color: var(--team-accent);

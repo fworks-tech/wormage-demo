@@ -36,6 +36,7 @@ The `/project` landing page and `/demo` entry share this design system. Keep the
 | `.badge` | Short status attached to a label | “you” in ranking |
 | `.banner` + state class | Recoverable status or feedback | `.banner-danger` for online errors; `.ai-banner` for opponent activity |
 | `.loader`, `.state-block` | Loading, empty and error states | Ranking and history |
+| `.loader[data-count]` | Segmented spinner with a cream count badge (specimen only) | Status sheet |
 
 Do:
 

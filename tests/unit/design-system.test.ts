@@ -68,6 +68,7 @@ describe('design system source of truth', () => {
     expect(ruleBody('.ghost-btn')).toContain('var(--ghost-rest-border)');
     expect(ruleBody('.danger-btn')).toContain('var(--danger-fill)');
     expect(ruleBody('.fire-btn')).toContain('var(--fire-fill)');
+    expect(ruleBody('.fire-label')).toContain('flex');
     expect(ruleBody('.primary-btn:hover:not(:disabled)')).toContain('var(--spinner-arm)');
     // Team: solid panel, pill bar, banner active pip.
     expect(ruleBody('.team-panel')).toContain('var(--panel-solid)');

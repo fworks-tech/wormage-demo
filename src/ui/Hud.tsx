@@ -414,7 +414,13 @@ export function Hud({
             }}
             onContextMenu={(e) => e.preventDefault()}
           >
-            FIRE
+            <span className="fire-label">
+              <svg className="fire-crosshair" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+                <path d="M10 1v4M10 15v4M1 10h4M15 10h4" stroke="currentColor" strokeWidth="1.6" />
+              </svg>
+              FIRE
+            </span>
             <small>{snapshot.charging ? `${Math.round(snapshot.power * 100)}%` : 'hold'}</small>
           </button>
           <button
