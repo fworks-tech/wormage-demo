@@ -6,7 +6,7 @@ A turn-based artillery duel in the browser: two to four teams of three worms, on
 
 **Live demo:** [wormage.flabs.tech](https://wormage.flabs.tech).
 
-<img width="1917" height="1078" alt="image" src="https://github.com/user-attachments/assets/1c5caf5b-48c6-48a4-8bba-58374fc7b452" />
+<img width="1917" height="1078" alt="image" src="https://github.com/fworks-tech/wormage-demo/blob/main/docs/screenshots/design-system-gameplay.png" />
 
 ## Why an artillery game
 
