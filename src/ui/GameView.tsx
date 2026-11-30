@@ -398,7 +398,8 @@ export function GameView({
                 submittedTurnRef.current = engine.turn;
                 syncRetryAtRef.current = 0;
               }
-              sound.play('fire');
+              // Drop weapons are placed at the worm's feet — no launch sound.
+              if (WEAPONS[event.weapon].kind !== 'drop') sound.play('fire');
               break;
             case 'explosion':
               sound.play('boom');
