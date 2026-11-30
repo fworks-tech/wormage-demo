@@ -91,7 +91,7 @@ These are screenshots captured from the running local game, not concept mockups:
 
 The touch layout keeps the world visible above the 44px control dock; the pause card keeps Resume first and destructive actions last.
 
-![Wormage match result](screenshots/player-facing-copy-result.png)
+![Wormage match result](screenshots/player-facing-text-result.png)
 
 ![Wormage touch HUD in portrait](screenshots/design-system-gameplay-mobile.png)
 
