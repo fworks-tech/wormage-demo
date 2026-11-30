@@ -34,9 +34,10 @@ The `/project` landing page and `/demo` entry share this design system. Keep the
 | `.panel`, `.overlay-card`, `.table-wrap` | Group related content; use the overlay card for modal flows | Project report, settings, pause |
 | Native `input`, `select`, `textarea` | Settings and text entry | Online match dialog, bug report note |
 | `.badge` | Short status attached to a label | “you” in ranking |
-| `.banner` + state class | Recoverable status or feedback | `.banner-danger` for online errors; `.ai-banner` for opponent activity |
+| `.banner` + state class | Recoverable status or feedback | `.banner-danger` for online errors; `.banner-success` for the lobby ready pill; `.ai-banner` for opponent activity |
 | `.loader`, `.state-block` | Loading, empty and error states | Ranking and history |
 | `.loader[data-count]` | Segmented spinner with a cream count badge (specimen only) | Status sheet |
+| `.standings` | Final team table reusing team identity (title, percent, pill bar) | Match result screen |
 
 Do:
 

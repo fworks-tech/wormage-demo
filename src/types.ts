@@ -1,4 +1,4 @@
-import type { EndReason } from './game/types';
+import type { EndReason, TeamSnapshot } from './game/types';
 
 export interface SessionConfig {
   turnSeconds: number;
@@ -22,6 +22,8 @@ export interface SessionResult {
   endReason: EndReason;
   kills: number;
   teamKills?: number[];
+  /** Final team table for the result standings, in roster order. */
+  standings?: TeamSnapshot[];
   config: SessionConfig;
   recordedAt: string;
   /** Stage id when this match was played as a stage, if any. */

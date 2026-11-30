@@ -1,6 +1,8 @@
+import type { CSSProperties } from 'react';
 import type { SessionResult } from '../types';
 import type { Stage } from '../state/stages';
 import { resultLine } from './resultLines';
+import { teamDisplayLabel, teamHpPercent } from './hudTeams';
 
 interface ResultScreenProps {
   result: SessionResult;
@@ -58,6 +60,28 @@ export function ResultScreen({
         <p className="result-line" data-testid="result-line">
           {resultLine(result)}
         </p>
+
+        {result.standings && result.standings.length > 0 && (
+          <div className="standings" data-testid="result-standings">
+            <p className="standings-title">Final standings</p>
+            {result.standings.map((t) => (
+              <div
+                key={t.id}
+                className="standings-row"
+                style={{ '--team-accent': t.accent } as CSSProperties}
+              >
+                <span className="team-name">{teamDisplayLabel(result.standings!, t)}</span>
+                <span className="team-hp">{teamHpPercent(t)}</span>
+                <div className="team-bar">
+                  <div
+                    className="team-bar-fill"
+                    style={{ width: `${Math.min(100, (t.hp / (t.maxHp || 1)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {(saving || saveError) && (
           <div className={`save-state ${saveError ? 'save-error' : ''}`} data-testid="save-state">
