@@ -21,7 +21,7 @@ import {
   worldClamp,
 } from './config';
 import { cssColorVariable } from './palette';
-import { Terrain, mulberry32 } from './terrain';
+import { Terrain, COLS, mulberry32 } from './terrain';
 import { clampAngle, isUsefulAiShot, mirrorAngle, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
@@ -916,11 +916,14 @@ export class GameEngine {
     }, 'system');
     for (const mob of this.mobs) {
       if (!mob.alive) continue;
-      let best: { w: Worm; d: number } | null = null;
+      let best: { w: Worm; d: number; canAttack: boolean } | null = null;
       for (const t of this.teams) for (const w of t.worms) {
         if (!w.alive) continue;
         const d = Math.hypot(w.x - mob.x, w.y - mob.y);
-        if (!best || d < best.d) best = { w, d };
+        const canAttack = d <= MOB.attackRange && this.mobHasLineOfSight(mob, w, d);
+        if (!best || (canAttack && !best.canAttack) || (canAttack === best.canAttack && d < best.d)) {
+          best = { w, d, canAttack };
+        }
       }
       if (!best) {
         mob.moveDir = 0;
@@ -931,7 +934,7 @@ export class GameEngine {
       const dx = best.w.x - mob.x;
       const dy = best.w.y - mob.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const attacked = dist <= MOB.attackRange;
+      const attacked = best.canAttack;
       mob.moveDir = attacked ? 0 : dx >= 0 ? 1 : -1;
       mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, dist);
       if (attacked) {
@@ -971,6 +974,39 @@ export class GameEngine {
     }
     this.captureDebugSnapshot('mob.phase');
     this.checkWipeout();
+  }
+
+  private mobHasLineOfSight(mob: Mob, worm: Worm, distance: number): boolean {
+    if (distance <= 0) return true;
+    const cell = WORLD_W / COLS;
+    const dx = worm.x - mob.x;
+    const dy = worm.y - mob.y;
+    let cx = Math.floor(mob.x / cell);
+    let cy = Math.floor(mob.y / cell);
+    const endCx = Math.floor(worm.x / cell);
+    const endCy = Math.floor(worm.y / cell);
+    if (cx === endCx && cy === endCy) return true;
+    const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+    const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+    const tDeltaX = stepX !== 0 ? cell / Math.abs(dx) : Infinity;
+    const tDeltaY = stepY !== 0 ? cell / Math.abs(dy) : Infinity;
+    const nextX = stepX > 0 ? (cx + 1) * cell : cx * cell;
+    const nextY = stepY > 0 ? (cy + 1) * cell : cy * cell;
+    let tMaxX = stepX !== 0 ? (nextX - mob.x) / dx : Infinity;
+    let tMaxY = stepY !== 0 ? (nextY - mob.y) / dy : Infinity;
+    // Walk every crossed cell so a corner graze cannot slip between samples.
+    for (let guard = 0; guard < 512; guard += 1) {
+      if (tMaxX < tMaxY) {
+        cx += stepX;
+        tMaxX += tDeltaX;
+      } else {
+        cy += stepY;
+        tMaxY += tDeltaY;
+      }
+      if (cx === endCx && cy === endCy) return true;
+      if (this.terrain.isSolid(cx * cell + cell / 2, cy * cell + cell / 2)) return false;
+    }
+    return true;
   }
 
   private finishTurn(): void {
