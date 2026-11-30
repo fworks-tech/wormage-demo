@@ -12,7 +12,7 @@ import {
   simBodies,
   simulateShot,
 } from '../../src/game/ai';
-import { AIM, DIFFICULTY, JUMP_REACH, RETREAT_SECONDS, ROPE, WATER_Y, WEAPONS, WORM } from '../../src/game/config';
+import { AI, AIM, DIFFICULTY, JUMP_REACH, RETREAT_SECONDS, ROPE, WATER_Y, WEAPONS, WORM } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { Terrain } from '../../src/game/terrain';
 import type { MatchConfig } from '../../src/game/types';
@@ -738,4 +738,34 @@ test('the CPU shoots an adjacent mob instead of idling (report 1654c9da)', () =>
   }
 
   expect(engine.mobs[0].hp).toBeLessThan(60);
+});
+
+test('planning stays under the sim budget across maps and seeds', () => {
+  // Analytic worst case today is ~5034 sims; the budget must stay unreachable
+  // so the meter cannot change any plan. Future actions must fit under it.
+  let max = 0;
+  for (const map of ['island', 'canyon'] as const) {
+    for (const seed of [4242, 321884985, 777]) {
+      const ground = new Terrain(seed, map);
+      const at = (x: number) => ({ y: ground.groundY(x, 120, ground.waterY - 120) ?? 500 });
+      const worm = { id: 'a', teamId: 0, x: 400, y: at(400).y, hp: 100 };
+      const enemy = { id: 'b', teamId: 1, x: 900, y: at(900).y, hp: 100 };
+      const report = { sims: 0 };
+      const turn = planAiTurn({
+        terrain: ground,
+        worm,
+        worms: [worm, enemy],
+        ammo: { ...ammo },
+        wind: 5,
+        timeLeft: 45,
+        difficulty: { angleError: 0, powerError: 0 },
+        rng: () => 0.5,
+        report,
+      });
+      max = Math.max(max, report.sims);
+      expect(turn?.kind).toBe('attack');
+    }
+  }
+  expect(max).toBeGreaterThan(0);
+  expect(max).toBeLessThan(AI.planSimBudget);
 });
