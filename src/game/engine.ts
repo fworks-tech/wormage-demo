@@ -21,7 +21,7 @@ import {
   worldClamp,
 } from './config';
 import { cssColorVariable } from './palette';
-import { Terrain, mulberry32 } from './terrain';
+import { Terrain, COLS, mulberry32 } from './terrain';
 import { clampAngle, isUsefulAiShot, mirrorAngle, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
@@ -977,15 +977,34 @@ export class GameEngine {
   }
 
   private mobHasLineOfSight(mob: Mob, worm: Worm, distance: number): boolean {
-    const steps = Math.ceil(distance);
-    for (let i = 1; i < steps; i += 1) {
-      const progress = i / steps;
-      if (this.terrain.isSolid(
-        mob.x + (worm.x - mob.x) * progress,
-        mob.y + (worm.y - mob.y) * progress,
-      )) {
-        return false;
+    if (distance <= 0) return true;
+    const cell = WORLD_W / COLS;
+    const dx = worm.x - mob.x;
+    const dy = worm.y - mob.y;
+    let cx = Math.floor(mob.x / cell);
+    let cy = Math.floor(mob.y / cell);
+    const endCx = Math.floor(worm.x / cell);
+    const endCy = Math.floor(worm.y / cell);
+    if (cx === endCx && cy === endCy) return true;
+    const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+    const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+    const tDeltaX = stepX !== 0 ? cell / Math.abs(dx) : Infinity;
+    const tDeltaY = stepY !== 0 ? cell / Math.abs(dy) : Infinity;
+    const nextX = stepX > 0 ? (cx + 1) * cell : cx * cell;
+    const nextY = stepY > 0 ? (cy + 1) * cell : cy * cell;
+    let tMaxX = stepX !== 0 ? (nextX - mob.x) / dx : Infinity;
+    let tMaxY = stepY !== 0 ? (nextY - mob.y) / dy : Infinity;
+    // Walk every crossed cell so a corner graze cannot slip between samples.
+    for (let guard = 0; guard < 512; guard += 1) {
+      if (tMaxX < tMaxY) {
+        cx += stepX;
+        tMaxX += tDeltaX;
+      } else {
+        cy += stepY;
+        tMaxY += tDeltaY;
       }
+      if (cx === endCx && cy === endCy) return true;
+      if (this.terrain.isSolid(cx * cell + cell / 2, cy * cell + cell / 2)) return false;
     }
     return true;
   }

@@ -400,6 +400,36 @@ describe('mob combat', () => {
     expect(target.hp).toBe(hp - MOB.damage);
   });
 
+  test('a diagonal bite cannot graze through a cell corner', () => {
+    const engine = new GameEngine(config());
+    const mob = engine.mobs[0];
+    engine.mobs.splice(1);
+    const target = engine.teams[0].worms[0];
+    for (const worm of engine.teams.flatMap((team) => team.worms)) {
+      worm.x = 3000;
+      worm.y = 500;
+    }
+    mob.x = 700;
+    mob.y = 300.1;
+    target.x = 720;
+    target.y = 320.1;
+    engine.terrain.mask.fill(0);
+    const cell = WORLD_W / COLS;
+    const barrierCol = Math.floor(708 / cell);
+    const barrierRow = Math.floor(312 / cell);
+    engine.terrain.mask[barrierRow * COLS + barrierCol] = 1;
+    const hp = target.hp;
+
+    (engine as any).hostilePhase();
+
+    expect(target.hp).toBe(hp);
+    engine.terrain.mask.fill(0);
+
+    (engine as any).hostilePhase();
+
+    expect(target.hp).toBe(hp - MOB.damage);
+  });
+
   test('a direct bazooka blast does not kill a full-health mob', () => {
     const engine = new GameEngine(config());
     const mob = engine.mobs[0];
