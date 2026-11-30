@@ -52,8 +52,8 @@ export function simBodies(worms: AiWorm[], shooter: AiWorm, weapon?: WeaponId): 
   return worms.filter((w) => w.id !== shooter.id && (w.teamId >= 0 || (weapon === 'shotgun' && w.teamId === -1)));
 }
 
-/** What the CPU decided to do this turn. Only attacks exist so far; rope, pickup and explore arrive in later branches. */
-export type AiActionKind = 'attack';
+/** What the CPU decided to do this turn. Rope, pickup and explore arrive in later branches. */
+export type AiActionKind = 'attack' | 'rope' | 'pickup' | 'explore';
 
 export interface AiTurnPlan {
   kind: AiActionKind;
@@ -487,8 +487,11 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
       if (!candidate) continue;
       // Prefer a short walk when two plans do the same damage.
       candidate.score -= (Math.abs(pos.x - worm.x) / WORM.walkSpeed) * 0.4;
+      // A rope ascent costs time and can fail: only take one when it unlocks better damage.
+      const kind: AiActionKind = needsRope(worm.y, pos.y) ? 'rope' : 'attack';
+      if (kind === 'rope') candidate.score -= AI.ropeAscentCost;
       if (!best || candidate.score > best.score) {
-        best = { ...candidate, weapon, fireX: pos.x, fireY: pos.y };
+        best = { ...candidate, kind, weapon, fireX: pos.x, fireY: pos.y };
       }
     }
   }
@@ -539,6 +542,11 @@ export interface RopeClimbPlan {
   anchorX: number;
   anchorY: number;
   length: number;
+}
+
+/** True when the firing spot sits above jump reach and needs a rope ascent. */
+export function needsRope(fromY: number, toY: number): boolean {
+  return fromY - toY > JUMP_REACH;
 }
 
 /**

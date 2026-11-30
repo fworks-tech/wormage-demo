@@ -164,3 +164,10 @@ Mobs share the worm damage model: `blastFalloff` scales explosion damage by dist
 
 **Why:** new action kinds must not blow the planning cost that #212 watches. Counting from the start makes the ceiling enforceable before the actions exist.
 **Cost:** a counter threaded through the planner and one more field on the plan. The limit itself is a judgment call and will need retuning once rope/pickup/explore land.
+
+## 24. Rope ascents are scored, not just reachable
+
+Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.ropeAscentCost` discount, so flat ground wins damage ties and rope only wins when it unlocks a better shot. The cap (2 ropes, 4 s window) and the climbing itself are untouched.
+
+**Why:** reachability without cost made the CPU rope for marginal gains. A small constant next to weapon damage (24-78) keeps genuine unlocks winning while ties stay on the ground.
+**Cost:** the constant is a judgment call; a future branch should replace the flat discount with a measured success rate once rope outcomes are logged.

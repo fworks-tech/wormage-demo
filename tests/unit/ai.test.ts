@@ -5,6 +5,7 @@ import {
   clampAngle,
   firingPositions,
   isUsefulAiShot,
+  needsRope,
   planAiShot,
   planAiTurn,
   planRopeClimb,
@@ -768,4 +769,70 @@ test('planning stays under the sim budget across maps and seeds', () => {
   }
   expect(max).toBeGreaterThan(0);
   expect(max).toBeLessThan(AI.planSimBudget);
+});
+
+test('needsRope trips only above jump reach', () => {
+  expect(needsRope(500, 500)).toBe(false);
+  expect(needsRope(500, 500 - JUMP_REACH)).toBe(false);
+  expect(needsRope(500, 500 - JUMP_REACH - 1)).toBe(true);
+});
+
+test('the CPU takes a rope ascent only when it unlocks the shot', () => {
+  // Blocks: a step field the planner can only answer from block tops.
+  const blocks: Array<[number, number, number]> = [[750, 770, 340], [550, 590, 380], [1100, 1140, 340]];
+  const steps = {
+    isSolid: (x: number, y: number) => {
+      if (y >= 500) return true;
+      return blocks.some(([x0, x1, top]) => x >= x0 && x <= x1 && y >= top);
+    },
+    groundY: (x: number, fromY: number, maxDown = 260) => {
+      const tops = [500];
+      for (const [x0, x1, top] of blocks) if (x >= x0 && x <= x1) tops.push(top);
+      const top = Math.min(...tops);
+      return fromY <= top && fromY + maxDown >= top ? top : null;
+    },
+    waterY: WATER_Y,
+  };
+  const ammo = { bazooka: Infinity, grenade: 0, shotgun: 0, dynamite: 0, medkit: 0, shield: 0 };
+  const worm = { id: 'a', teamId: 0, x: 1500, y: 500, hp: 100 };
+  // The block-top steep lob reaches an enemy no ground arc can match.
+  const farEnemy = { id: 'b', teamId: 1, x: 850, y: 460, hp: 100 };
+  const ropePlan = planAiTurn({
+    terrain: steps,
+    worm,
+    worms: [worm, farEnemy],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(ropePlan?.kind).toBe('rope');
+  expect(ropePlan?.fireX).toBe(1100);
+
+  // A pit whose sky the ground can lob into just as well: the rope discount
+  // keeps the flat shot. Verified during development: with the cost at 0 the
+  // same setup picks the rope spot at (380, 300) instead.
+  const pit = {
+    isSolid: (x: number, y: number) =>
+      y >= 500 || (((x >= 370 && x <= 390) || (x >= 470 && x <= 490)) && y >= 300),
+    groundY: (x: number, fromY: number, maxDown = 260) => {
+      const top = (x >= 370 && x <= 390) || (x >= 470 && x <= 490) ? 300 : 500;
+      return fromY <= top && fromY + maxDown >= top ? top : null;
+    },
+    waterY: WATER_Y,
+  };
+  const pitWorm = { id: 'a', teamId: 0, x: 430, y: 500, hp: 100 };
+  const skyEnemy = { id: 'b', teamId: 1, x: 430, y: 200, hp: 100 };
+  const flatPlan = planAiTurn({
+    terrain: pit,
+    worm: pitWorm,
+    worms: [pitWorm, skyEnemy],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(flatPlan?.kind).toBe('attack');
 });
