@@ -920,10 +920,10 @@ export function GameView({
                     Fullscreen
                   </button>
                 )}
-                <button type="button" className="danger-btn" data-testid="btn-restart" onClick={onRestart}>
+                <button type="button" className="ghost-btn" data-testid="btn-restart" onClick={onRestart}>
                   Restart Match
                 </button>
-                <button type="button" className="danger-btn" onClick={onExit}>
+                <button type="button" className="ghost-btn" onClick={onExit}>
                   Quit to Menu
                 </button>
               </div>
