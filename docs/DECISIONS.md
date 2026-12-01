@@ -178,3 +178,10 @@ Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.r
 
 **Why:** crates should pull a worm with no good shot, never outrank a real hit. Gating on damage plus a small bonus keeps the contest honest without a second planning pass.
 **Cost:** a weak shot is still fired after the detour, and collection needs the walk to pass within pickup radius; exact-zero-damage turns still fall back to walking at the enemy.
+
+## 26. Exploration targets the subsoil entries under the same weak-shot gate
+
+`planAiTurn` scores shaft-mouth proximity (value 5, 200 px radius) through the same `proximityBonus` falloff as pickups, gated on the same weak-attack threshold. The larger contributor picks the detour kind (`pickup` on ties). The engine passes `terrain.shafts` as mouth positions, so island (no shafts) never explores.
+
+**Why:** one gate and one falloff keep three action kinds comparable without a second planning pass, and the mouth bonus only spends the shared sim-free budget (no `simulateShot` involved).
+**Cost:** mouth-seeking only positions the worm at the entry; descending the shaft is still up to walking, falling and the rope logic, which later branches can score as a follow-up.
