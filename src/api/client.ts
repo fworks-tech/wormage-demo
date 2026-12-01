@@ -11,6 +11,7 @@ import {
   createOnlineMatch,
   joinOnlineMatch,
   getOnlineMatch,
+  isEngineMismatchOnlineMatch,
   isLegacyOnlineMatch,
   submitOnlineAction,
   forfeitOnlineMatch,
@@ -145,6 +146,9 @@ const localAdapter: AxiosAdapter = async (config) => {
     if (isLegacyOnlineMatch(code)) {
       throw new AxiosError('legacy online match is no longer supported', 'ERR_BAD_REQUEST', config, null, respond(config, 410, { message: 'legacy online match is no longer supported' }));
     }
+    if (isEngineMismatchOnlineMatch(code)) {
+      throw new AxiosError('engine version mismatch', 'ERR_BAD_REQUEST', config, null, respond(config, 409, { message: 'engine version mismatch: match uses different rules' }));
+    }
     const match = getOnlineMatch(code);
     if (!match) {
       throw new AxiosError('not found', 'ERR_BAD_REQUEST', config, null, respond(config, 404, { message: 'match not found' }));
@@ -160,6 +164,9 @@ const localAdapter: AxiosAdapter = async (config) => {
     const code = decodeURIComponent(onlineReplay[1]);
     if (isLegacyOnlineMatch(code)) {
       throw new AxiosError('legacy online match is no longer supported', 'ERR_BAD_REQUEST', config, null, respond(config, 410, { message: 'legacy online match is no longer supported' }));
+    }
+    if (isEngineMismatchOnlineMatch(code)) {
+      throw new AxiosError('engine version mismatch', 'ERR_BAD_REQUEST', config, null, respond(config, 409, { message: 'engine version mismatch: match uses different rules' }));
     }
     const match = getOnlineMatch(code);
     if (!match) {

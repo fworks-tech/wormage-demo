@@ -4,6 +4,7 @@ import { ArenaRenderer } from '../game/renderer';
 import { flushDebugLog } from '../api/debugLog';
 import { SoundKit } from '../game/audio';
 import { AIM, FIXED_DT, WEAPONS } from '../game/config';
+import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import { MOVEMENT_ALIASES, type Bindings, type MovementAliasAction } from '../state/bindings';
 import type { SessionResult } from '../types';
@@ -35,6 +36,7 @@ const TERMINAL_ONLINE_ERRORS = new Set([
   'release had no effect',
   'unknown weapon',
   'shot not found',
+  'engine version mismatch: match uses different rules',
 ]);
 
 function onlineErrorMessage(error: unknown): string | null {
@@ -116,6 +118,15 @@ export function GameView({
   const refetchOnlineMatch = onlineMatch.refetch;
   const onlineMatchRef = useRef(onlineMatch);
   useEffect(() => { onlineMatchRef.current = onlineMatch; }, [onlineMatch]);
+  const engineMismatch =
+    !!online &&
+    ((onlineMatch.data?.engineVersion != null && onlineMatch.data.engineVersion !== ENGINE_VERSION) ||
+      onlineErrorMessage(onlineMatch.error) === 'engine version mismatch: match uses different rules');
+  const engineMismatchRef = useRef(engineMismatch);
+  useEffect(() => { engineMismatchRef.current = engineMismatch; }, [engineMismatch]);
+  useEffect(() => {
+    if (engineMismatch) setError('This match was created with a different game version and can no longer be played.');
+  }, [engineMismatch]);
   const cleanupRef = useRef<(() => void) | null>(null);
   const submitAction = useSubmitOnlineAction();
   const forfeit = useForfeitOnlineMatch();
@@ -729,10 +740,12 @@ export function GameView({
   // Online: submit local commit actions to server.
   useEffect(() => {
     if (!online || !onlineCode || !playerId || !engineRef.current) return;
+    if (engineMismatch) return;
     const engine = engineRef.current;
     const syncTurn = () => {
       // The engine advances after a resolved shot without recording an input.
       // Ask the server to simulate to now; it rejects a projectile still in flight.
+      if (engineMismatchRef.current) return;
       if (!pendingShotRef.current || !fireSubmittedRef.current) return;
       if (engine.phase !== 'gameover' && engine.turn <= submittedTurnRef.current) return;
       const now = performance.now();
@@ -768,6 +781,7 @@ export function GameView({
       if (flushingCommitsRef.current) return;
       flushingCommitsRef.current = true;
       void (async () => {
+        if (engineMismatchRef.current) return;
         if (performance.now() < commitRetryAtRef.current) return;
         const log = engine.log;
         const count = lastLocalActionCountRef.current;

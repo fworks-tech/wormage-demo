@@ -65,7 +65,7 @@ export class Terrain {
   readonly theme: string;
   /** Sea level for this map; everything gameplay reads about water derives from it. */
   readonly waterY: number;
-  /** Surface-shaft x positions, used by tests and (later) the exploration scorer. */
+  /** Surface entry mouth x positions (sloped ramps, not pits); spawns keep clear of them. */
   readonly shafts: ReadonlyArray<number> = [];
   /**
    * Circles carved during generation (tunnels, shafts). The painter replays
@@ -138,34 +138,114 @@ export class Terrain {
     }
   }
 
+  /** Lowest center that keeps the whole circle below the local surface. */
+  private belowSurface(x: number, y: number, radius: number): number {
+    let center = y;
+    for (let dx = -radius; dx <= radius; dx += 4) {
+      const halfHeight = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+      center = Math.max(center, this.surfaceAt(x + dx) + halfHeight + 8);
+    }
+    return center;
+  }
+
   /**
-   * Carve two tunnel levels above the water line plus surface shafts.
-   * Returns the shaft x positions so spawns can keep clear of the openings.
+   * Organic subsoil in the Worms spirit: two tall tunnel levels with winding
+   * walls, wider interior halls, and sloped walk-in ramps instead of vertical
+   * shafts — nobody should take fall damage just for entering a hole.
+   * Returns the ramp mouth x positions so spawns keep clear of the openings.
    */
   private carveCaverns(waterY: number): number[] {
     const rng = mulberry32((this.seed ^ 0x9e3779b9) >>> 0);
     const levels = [waterY - 130, waterY - 235].filter((level) => level > 300);
-    const phase = rng() * Math.PI * 2;
+    const phase1 = rng() * Math.PI * 2;
+    const phase2 = rng() * Math.PI * 2;
     const cut = (x: number, y: number, radius: number) => {
       this.carve(x, y, radius);
       this.generationCuts.push({ x, y, radius });
     };
+    const shafts: number[] = [];
+    // Walk-in trench: an open cut from the surface down to the deepest tunnel
+    // floor. Its mouth funnels in gradually, and it meets the tunnel floor in
+    // small steps instead of dropping through the roof into the cave.
+    const deepest = levels.length > 0 ? Math.max(...levels) + 28 : waterY - 90;
+    const mouths: Array<{ x: number; dir: 1 | -1 }> = [];
+    for (let i = 0; i < 2; i += 1) {
+      // One entry per side, ramps heading outward: two ramps that cross carve
+      // into each other and open a pit in the first steps.
+      const lo = i === 0 ? 0.28 : 0.58;
+      const hi = i === 0 ? 0.42 : 0.72;
+      const mouthX = Math.round((WORLD_W * (lo + (hi - lo) * rng())) / 4) * 4;
+      mouths.push({ x: mouthX, dir: i === 0 ? -1 : 1 });
+    }
+    interface RampStep { x: number; center: number; radius: number; bottom: number; phase: number }
+    interface RampInfo { clearBottom: number; localBottom: number; phase: number }
+    const ramps: RampStep[][] = [];
+    for (const { x: mouthX, dir } of mouths) {
+      const steps: RampStep[] = [];
+      let x = mouthX;
+      let y = this.surfaceAt(mouthX) + 2;
+      let guard = 0;
+      while (y < deepest && guard++ < 400) {
+        const radius = Math.min(18, 12 + guard * 0.8);
+        steps.push({ x, center: y - (radius - 6), radius, bottom: y + 6, phase: -1 });
+        x += dir * 7;
+        y += 3.8;
+        if (x < 40 || x > WORLD_W - 40) break;
+      }
+      // The last few steps raise the tunnel floor to meet the ramp floor,
+      // about (2 * radius + 8) / 8 = <=8px per column — never a fall.
+      const from = Math.max(0, steps.length - 8);
+      for (let j = from; j < steps.length; j += 1) steps[j].phase = (j - from + 1) / (steps.length - from);
+      ramps.push(steps);
+      shafts.push(mouthX);
+    }
+    const rampAt = (x: number): RampInfo | null => {
+      let clearBottom = -Infinity;
+      let nearest: RampStep | null = null;
+      // Adjacent ramp circles widen the floor sideways. Clear the deepest of
+      // them within carve range, but merge to the local step's floor.
+      for (const steps of ramps) for (const step of steps) {
+        if (Math.abs(step.x - x) > 30) continue;
+        clearBottom = Math.max(clearBottom, step.bottom);
+        if (!nearest || Math.abs(step.x - x) < Math.abs(nearest.x - x)) nearest = step;
+      }
+      return nearest === null ? null : { clearBottom, localBottom: nearest.bottom, phase: nearest.phase };
+    };
+    /** Tunnel center that respects the ramp floor and merges into it in steps. */
+    const tunnelCenter = (x: number, natural: number, radius: number): number => {
+      const ramp = rampAt(x);
+      if (!ramp) return natural;
+      const from = Math.max(natural, ramp.clearBottom + radius + 8);
+      const merged = ramp.localBottom - radius;
+      return ramp.phase < 0 ? from : from + (merged - from) * ramp.phase;
+    };
+
     for (const level of levels) {
-      for (let x = 40; x <= WORLD_W - 40; x += 8) {
-        const y = level + Math.sin(x * 0.004 + phase) * 28;
-        cut(x, y, 15);
+      // Tall winding tunnels: varying radius plus a second harmonic sway, so
+      // worms hop inside and 36px-tall mobs walk without clipping the roof.
+      for (let x = 40; x <= WORLD_W - 40; x += 7) {
+        const y = level + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
+        const radius = 20 + rng() * 8;
+        // Keep the tunnel roof below the ramp floor, then raise its floor to
+        // meet the ramp over the last few steps of the descent.
+        cut(x, this.belowSurface(x, tunnelCenter(x, y, radius), radius), radius);
+      }
+      // Interior halls: overlapping chambers along the level, Worms-style saloons.
+      const halls = 1 + Math.floor(rng() * 2);
+      for (let h = 0; h < halls; h += 1) {
+        const hx = 300 + rng() * (WORLD_W - 600);
+        const hy = level + (rng() - 0.5) * 30;
+        for (let k = -2; k <= 2; k += 1) {
+          const radius = 20 + rng() * 8;
+          const cy = hy + Math.sin(k * 1.2) * 8;
+          const cx = hx + k * 30;
+          cut(cx, this.belowSurface(cx, tunnelCenter(cx, cy, radius), radius), radius);
+        }
       }
     }
-    const shafts: number[] = [];
-    // Reach past the deepest tunnel floor (center + sway + carve radius +
-    // shaft radius) so every shaft opens into every tunnel level.
-    const deepest = levels.length > 0 ? Math.max(...levels) + 60 : waterY - 90;
-    for (let i = 0; i < 2; i += 1) {
-      const x = Math.round((WORLD_W * (0.3 + 0.4 * rng())) / 4) * 4;
-      const top = this.surfaceAt(x) + 4;
-      // Open column from just under the surface to below the lowest tunnel.
-      for (let y = top; y <= deepest; y += 8) cut(x, y, 12);
-      shafts.push(x);
+
+    for (const steps of ramps) {
+      for (const step of steps) cut(step.x, step.center, step.radius);
     }
     return shafts;
   }

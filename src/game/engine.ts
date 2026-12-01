@@ -787,7 +787,10 @@ export class GameEngine {
           for (const t of this.teams) for (const w of t.worms) {
             if (!w.alive) continue;
             const dx = w.x - item.x; const dy = w.y - item.y;
-            if (Math.hypot(dx, dy) <= 80) item.armed = true;
+            // Proximity fuse with line of sight: a worm in a tunnel below
+            // must not set off a mine on the surface through solid rock.
+            // The chest (not the feet grazing the floor) is the seen point.
+            if (Math.hypot(dx, dy) <= 80 && this.losClear(item.x, item.y, w.x, w.y - 12)) item.armed = true;
           }
         }
         if (item.armed) {
@@ -986,15 +989,15 @@ export class GameEngine {
     this.checkWipeout();
   }
 
-  private mobHasLineOfSight(mob: Mob, worm: Worm, distance: number): boolean {
-    if (distance <= 0) return true;
+  /** Voxel line of sight: true when no rock cell lies between two points. */
+  private losClear(ax: number, ay: number, bx: number, by: number): boolean {
     const cell = WORLD_W / COLS;
-    const dx = worm.x - mob.x;
-    const dy = worm.y - mob.y;
-    let cx = Math.floor(mob.x / cell);
-    let cy = Math.floor(mob.y / cell);
-    const endCx = Math.floor(worm.x / cell);
-    const endCy = Math.floor(worm.y / cell);
+    const dx = bx - ax;
+    const dy = by - ay;
+    let cx = Math.floor(ax / cell);
+    let cy = Math.floor(ay / cell);
+    const endCx = Math.floor(bx / cell);
+    const endCy = Math.floor(by / cell);
     if (cx === endCx && cy === endCy) return true;
     const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
     const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
@@ -1002,8 +1005,8 @@ export class GameEngine {
     const tDeltaY = stepY !== 0 ? cell / Math.abs(dy) : Infinity;
     const nextX = stepX > 0 ? (cx + 1) * cell : cx * cell;
     const nextY = stepY > 0 ? (cy + 1) * cell : cy * cell;
-    let tMaxX = stepX !== 0 ? (nextX - mob.x) / dx : Infinity;
-    let tMaxY = stepY !== 0 ? (nextY - mob.y) / dy : Infinity;
+    let tMaxX = stepX !== 0 ? (nextX - ax) / dx : Infinity;
+    let tMaxY = stepY !== 0 ? (nextY - ay) / dy : Infinity;
     // Walk every crossed cell so a corner graze cannot slip between samples.
     for (let guard = 0; guard < 512; guard += 1) {
       if (tMaxX < tMaxY) {
@@ -1017,6 +1020,11 @@ export class GameEngine {
       if (this.terrain.isSolid(cx * cell + cell / 2, cy * cell + cell / 2)) return false;
     }
     return true;
+  }
+
+  private mobHasLineOfSight(mob: Mob, worm: Worm, distance: number): boolean {
+    if (distance <= 0) return true;
+    return this.losClear(mob.x, mob.y, worm.x, worm.y);
   }
 
   private finishTurn(): void {
@@ -1303,6 +1311,14 @@ export class GameEngine {
     }
   }
 
+  /** Headroom a mob needs to stand on a floor: its full body in open air. */
+  private mobFits(x: number, floor: number): boolean {
+    for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
+      if (this.terrain.isSolid(x, floor - dy)) return false;
+    }
+    return true;
+  }
+
   private walkMob(mob: Mob, dt: number): void {
     const support = this.terrain.groundY(mob.x, Math.max(0, mob.y - MOB.groundProbe), MOB.supportRange);
     if (support === null || Math.abs(mob.y + mob.radius - support) > MOB.groundTolerance) return;
@@ -1318,11 +1334,16 @@ export class GameEngine {
       }
       const currentGround = this.terrain.groundY(mob.x, Math.max(0, mob.y - MOB.groundProbe), MOB.supportRange);
       // Include the allowed upward step so groundY finds the ledge top, not a point inside its wall.
-      const nextGround = this.terrain.groundY(
-        nx,
-        Math.max(0, mob.y - MOB.groundProbe - MOB.maxGroundStep),
-        MOB.supportRange + MOB.maxGroundStep,
-      );
+      const scanStart = Math.max(0, mob.y - MOB.groundProbe - MOB.maxGroundStep);
+      let nextGround: number | null;
+      if (this.terrain.isSolid(nx, scanStart)) {
+        // The scan would start inside a tunnel roof and mistake ceiling rock
+        // for the floor: rescan from the mob's own (open) level instead.
+        const below = this.terrain.groundY(nx, mob.y, MOB.supportRange + MOB.maxGroundStep);
+        nextGround = below !== null && this.mobFits(nx, below) ? below : null;
+      } else {
+        nextGround = this.terrain.groundY(nx, scanStart, MOB.supportRange + MOB.maxGroundStep);
+      }
       if (currentGround === null || nextGround === null || Math.abs(nextGround - currentGround) > MOB.maxGroundStep) {
         mob.moveLeft = 0;
         break;

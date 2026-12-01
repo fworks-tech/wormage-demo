@@ -28,18 +28,81 @@ test('island generation is unchanged: classic water, no shafts', () => {
   expect(terrain.shafts).toHaveLength(0);
 });
 
-test('cavern shafts connect the surface to the subsoil', () => {
+test('tunnel and hall cuts never open a hole to the sky', () => {
+  for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
+    for (const seed of [SEED, 777, 1]) {
+      const terrain = new Terrain(seed, map);
+      for (const cut of terrain.generationCuts) {
+        // Entry trenches are deliberately open to the sky and use radius <= 18.
+        if (cut.radius < 20) continue;
+        for (let dx = -cut.radius; dx <= cut.radius; dx += 4) {
+          const x = cut.x + dx;
+          const top = cut.y - Math.sqrt(Math.max(0, cut.radius * cut.radius - dx * dx));
+          expect(
+            top,
+            `${map} seed ${seed} cut at (${Math.round(x)},${Math.round(top)}) stays below the surface`,
+          ).toBeGreaterThan(terrain.surfaceY(x));
+        }
+      }
+    }
+  }
+}, 20000);
+
+test('cavern entries are walkable ramps, not pits', () => {
   const terrain = new Terrain(SEED, 'canyon');
   expect(terrain.shafts).toHaveLength(2);
-  const deepest = terrain.waterY - 235 + 40;
-  for (const shaftX of terrain.shafts) {
-    // Mouth open just under the surface, column open past the lowest tunnel.
-    expect(terrain.isSolid(shaftX, terrain.surfaceY(shaftX) + 10)).toBe(false);
-    expect(terrain.isSolid(shaftX, deepest)).toBe(false);
-    // The first solid below the surface is the cavern floor, far down.
-    const floor = terrain.groundY(shaftX, 0, terrain.waterY);
-    expect(floor).not.toBeNull();
-    expect(floor!).toBeGreaterThan(terrain.surfaceY(shaftX) + 100);
+  for (const mouthX of terrain.shafts) {
+    // Mouth breaks the surface: some air within a step below it.
+    const top = Math.round(terrain.surfaceY(mouthX));
+    let open = false;
+    for (let y = top; y <= top + 12; y += 2) open = open || !terrain.isSolid(mouthX, y);
+    expect(open).toBe(true);
+    // No vertical pit at the mouth column: the air run below the opening
+    // stays short (the sky and the funnel above do not count).
+    let run = 0;
+    let maxRun = 0;
+    for (let y = top; y < terrain.waterY; y += 4) {
+      run = terrain.isSolid(mouthX, y) ? 0 : run + 4;
+      maxRun = Math.max(maxRun, run);
+    }
+    expect(maxRun).toBeLessThan(150);
+    // A worm can walk down from the mouth to the tunnels in small steps.
+    // Arriving inside a tunnel band (open ground, no floor in reach) counts:
+    // the max-step bound already proves nobody fell to get there. The envelope
+    // covers the full carved air (sway 38 + radius 28, plus cell margin).
+    const bands = [terrain.waterY - 130, terrain.waterY - 235];
+    const inBand = (y: number) => bands.some((b) => Math.abs(y - b) <= 66);
+    let reached = false;
+    let maxStep = 0;
+    for (const dir of [1, -1]) {
+      let x = mouthX;
+      let y = Math.round(terrain.surfaceY(mouthX));
+      let dirMax = 0;
+      let dirReached = false;
+      for (let step = 0; step < 600; step += 1) {
+        const nx = x + dir * 4;
+        const ground = terrain.groundY(nx, y - 18, 60);
+        if (ground === null) {
+          if (inBand(y)) dirReached = true;
+          break;
+        }
+        if (Math.abs(ground - y) > 12) break;
+        dirMax = Math.max(dirMax, Math.abs(ground - y));
+        x = nx;
+        y = ground;
+        if (inBand(y)) {
+          dirReached = true;
+          break;
+        }
+      }
+      if (dirReached) {
+        reached = true;
+        maxStep = dirMax;
+        break;
+      }
+    }
+    expect(maxStep).toBeLessThanOrEqual(12);
+    expect(reached).toBe(true);
   }
   // Control: the same columns on island never go deep.
   const island = new Terrain(SEED, 'island');
@@ -92,7 +155,8 @@ test('every shaft reaches both tunnel bands', () => {
   for (const shaftX of terrain.shafts) {
     const air: Array<[number, number]> = [];
     const seen = new Set<number>();
-    const queue: Array<[number, number]> = [[Math.round(shaftX), Math.round(terrain.surfaceY(shaftX)) + 8]];
+    // Start inside the mouth scoop (first carve circle always covers this).
+    const queue: Array<[number, number]> = [[shaftX, terrain.surfaceY(shaftX) + 2]];
     while (queue.length > 0) {
       const [x, y] = queue.pop()!;
       if (x < 0 || x >= 3840 || y < 0 || y >= terrain.waterY) continue;

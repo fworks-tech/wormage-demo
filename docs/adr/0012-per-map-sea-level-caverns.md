@@ -19,12 +19,17 @@ map strategically different.
 Water level becomes data: `WATER_BY_MAP` in `config.ts` with `waterYFor(map)`.
 Island keeps 668 so existing seeds, fixtures and replays stay pixel-stable;
 mesa, desert, arctic and canyon drain progressively deeper. `Terrain` stores
-its own `waterY`, exposes its surface-shaft x positions, and carves a cavern
-band above the water line (reached by shafts from the surface) for every map
-except island, which keeps classic generation. All consumers (terrain mask,
-painter, renderer, sky, engine drowning/loot/spawns, AI validity and
-reachability) read the per-map level from the terrain instead of the constant.
+its own `waterY`, exposes its surface-entry mouth x positions, and carves a
+cavern system above the water line for every map except island, which keeps
+classic generation. All consumers (terrain mask, painter, renderer, sky, engine
+drowning/loot/spawns, AI validity and reachability) read the per-map level from
+the terrain instead of the constant.
 `WATER_Y` stays exported as the island default for tests and fallbacks.
+
+The caverns are walkable, not pits: two tunnel levels with winding walls and
+wider interior halls, reached by sloped open trenches from the surface (no
+vertical shafts, no entry falls). Ramps are gentle enough to stroll down, and
+tunnels tall enough to walk and hop in.
 
 ## Alternatives considered
 
@@ -44,11 +49,17 @@ judgment calls and will need playtesting; any future map needs a water entry.
 
 ## Accepted limits (review 2026-11-30)
 
-Non-island generation is unversioned: an action log recorded on one build can
-reconstruct different subsoil on another, so cross-version replays of cavern
-maps are unsupported. Island generation is untouched and stays the stable,
-replay-safe map. A generator version pin belongs with the online protocol work
-(#18), not this branch.
+Non-island generation changed the simulation rules, so `ENGINE_VERSION` was
+bumped to 5. Online action submission, replay, get, join and forfeit reject a
+match recorded under another engine version with HTTP 409 instead of
+reconstructing or advancing it under different geometry; the client also blocks
+display and submission when the match version differs. Existing v4 matches stay
+archived but cannot be resumed. Engine deploys are forward-only while matches
+of the current version exist: rolling back the Lambda to v4 cannot protect v5
+records already in the store. Island generation is untouched and stays the
+stable, replay-safe map. The infra deploy workflow also triggers on
+`src/game/**` and `src/content/**` because the Lambda rebuilds its engine bundle
+from those sources. Follow-up (#386) covers a general replay-schema version.
 
 Sea levels clamp into small worlds (`clampWaterY`): the `?mapSize=1` debug
 arena keeps visible water instead of drowning the map off-screen.
