@@ -62,11 +62,11 @@ export function paintCloudBands(ctx: CanvasRenderingContext2D): void {
  * Paints the arena sky, sun, distant hills, skyline and water into a
  * world-sized context. Shared by the match renderer and the menu backdrop.
  */
-export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island'): void {
+export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island', waterY = WATER_Y): void {
   ctx.save();
   const palette = MAP_SCENE_TOKENS[theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
 
-  const sky = ctx.createLinearGradient(0, 0, 0, WATER_Y);
+  const sky = ctx.createLinearGradient(0, 0, 0, waterY);
   sky.addColorStop(0, readCssColor(palette.sky[0]));
   sky.addColorStop(0.38, readCssColor(palette.sky[1]));
   sky.addColorStop(0.7, readCssColor(palette.sky[2]));
@@ -119,23 +119,23 @@ export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island'): void 
   ctx.restore();
 
   // Water body and subtle sunset reflections.
-  const water = ctx.createLinearGradient(0, WATER_Y, 0, WORLD_H);
+  const water = ctx.createLinearGradient(0, waterY, 0, WORLD_H);
   water.addColorStop(0, readCssColor('--water-top'));
   water.addColorStop(0.4, readCssColor('--water-mid'));
   water.addColorStop(1, readCssColor('--water-deep'));
   ctx.fillStyle = water;
-  ctx.fillRect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y);
+  ctx.fillRect(0, waterY, WORLD_W, WORLD_H - waterY);
 
   const reflection = ctx.createLinearGradient(690, 0, 1110, 0);
   reflection.addColorStop(0, 'transparent');
   reflection.addColorStop(0.5, readCssColor('--sun-reflection'));
   reflection.addColorStop(1, 'transparent');
   ctx.fillStyle = reflection;
-  ctx.fillRect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y);
+  ctx.fillRect(0, waterY, WORLD_W, WORLD_H - waterY);
 
   ctx.globalAlpha = 0.5;
   for (let i = 0; i < 26; i += 1) {
-    const y = WATER_Y + 6 + i * 2.2;
+    const y = waterY + 6 + i * 2.2;
     ctx.strokeStyle = i % 3 === 0 ? readCssColor('--water-spark') : readCssColor('--water-glint');
     ctx.lineWidth = 1;
     ctx.beginPath();

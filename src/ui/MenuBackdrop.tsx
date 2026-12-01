@@ -25,9 +25,10 @@ export function MenuBackdrop() {
     const draw = (canvas: HTMLCanvasElement, seed: number, theme: MapId) => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
-      paintSky(ctx, theme);
+      const ground = new Terrain(seed, theme);
+      paintSky(ctx, theme, ground.waterY);
       paintCloudBands(ctx);
-      ctx.drawImage(new TerrainPainter(new Terrain(seed, theme)).canvas, 0, 0);
+      ctx.drawImage(new TerrainPainter(ground).canvas, 0, 0);
       canvas.style.opacity = '1';
     };
     const nextSeed = () => Math.floor(Math.random() * 1_000_000_000);

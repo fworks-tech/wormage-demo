@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { AIM, BASE_H, BASE_W, WATER_Y, WEAPONS, WORM, WORLD_H, WORLD_W, windLabel } from './config';
+import { AIM, BASE_H, BASE_W, WEAPONS, WORM, WORLD_H, WORLD_W, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -352,7 +352,7 @@ export class ArenaRenderer {
     canvas.width = WORLD_W;
     canvas.height = WORLD_H;
     const ctx = canvas.getContext('2d');
-    if (ctx) paintSky(ctx, this.engine.terrain.theme);
+    if (ctx) paintSky(ctx, this.engine.terrain.theme, this.engine.terrain.waterY);
     const texture = Texture.from(canvas);
     return new Sprite(texture);
   }
@@ -936,10 +936,11 @@ export class ArenaRenderer {
   }
 
   private drawWater(): void {
+    const waterY = this.engine.terrain.waterY;
     this.water.clear();
-    this.water.rect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y).fill({ color: 0x0a1c22, alpha: 0.55 });
+    this.water.rect(0, waterY, WORLD_W, WORLD_H - waterY).fill({ color: 0x0a1c22, alpha: 0.55 });
     for (let i = 0; i < 4; i += 1) {
-      const y = WATER_Y + 5 + i * 10;
+      const y = waterY + 5 + i * 10;
       this.water
         .moveTo(0, y)
         .lineTo(WORLD_W, y)
@@ -947,8 +948,8 @@ export class ArenaRenderer {
     }
     const phase = this.time * 0.8;
     this.water
-      .moveTo(0, WATER_Y + 2)
-      .lineTo(WORLD_W, WATER_Y + 2)
+      .moveTo(0, waterY + 2)
+      .lineTo(WORLD_W, waterY + 2)
       .stroke({ width: 2, color: 0x9fd8d0, alpha: 0.2 + Math.sin(phase) * 0.04 });
   }
 

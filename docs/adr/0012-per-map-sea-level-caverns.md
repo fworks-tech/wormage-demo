@@ -1,0 +1,54 @@
+# 0012. Per-map sea level with a drained cavern band
+
+- **Status:** Accepted
+- **Date:** 2026-11-30
+- **Supersedes:** none
+
+## Context
+
+The arena is 3840x2160 but `WATER_Y = 668` is a single global constant, so only
+the top ~25% is playable land and everything below is water by construction.
+The old cave pass carved circles at 75-95% of world height, deep inside the
+drowned zone where the mask is always empty: pure no-op code. Map choice is
+cosmetic and the subsoil is wasted. The CPU plan (deeper decision-making,
+exploration) needs reachable underground space, and per-map water makes each
+map strategically different.
+
+## Decision
+
+Water level becomes data: `WATER_BY_MAP` in `config.ts` with `waterYFor(map)`.
+Island keeps 668 so existing seeds, fixtures and replays stay pixel-stable;
+mesa, desert, arctic and canyon drain progressively deeper. `Terrain` stores
+its own `waterY`, exposes its surface-shaft x positions, and carves a cavern
+band above the water line (reached by shafts from the surface) for every map
+except island, which keeps classic generation. All consumers (terrain mask,
+painter, renderer, sky, engine drowning/loot/spawns, AI validity and
+reachability) read the per-map level from the terrain instead of the constant.
+`WATER_Y` stays exported as the island default for tests and fallbacks.
+
+## Alternatives considered
+
+- **One lower global water line** — same 52-site refactor, but every map
+  changes at once and all island fixtures break. Rejected.
+- **Caverns below the water line with swimming** — a new locomotion system,
+  camera, drowning and AI-reachability rewrite. Rejected; out of scope.
+- **Caverns on island too** — changes classic-map masks and breaks recorded
+  replays. Rejected; island is the stable competitive map.
+
+## Consequences
+
+Map choice becomes strategic (canyon has deep walls and caverns, island stays
+classic). Cavern shafts are public data so the future exploration scorer can
+target them. Per-map tuning lives in one table. Cost: initial water values are
+judgment calls and will need playtesting; any future map needs a water entry.
+
+## Accepted limits (review 2026-11-30)
+
+Non-island generation is unversioned: an action log recorded on one build can
+reconstruct different subsoil on another, so cross-version replays of cavern
+maps are unsupported. Island generation is untouched and stays the stable,
+replay-safe map. A generator version pin belongs with the online protocol work
+(#18), not this branch.
+
+Sea levels clamp into small worlds (`clampWaterY`): the `?mapSize=1` debug
+arena keeps visible water instead of drowning the map off-screen.

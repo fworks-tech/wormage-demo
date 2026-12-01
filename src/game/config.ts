@@ -1,5 +1,5 @@
 import { configKey } from './types';
-import type { Difficulty, GameSettings, WeaponId, WindSetting } from './types';
+import type { Difficulty, GameSettings, MapId, WeaponId, WindSetting } from './types';
 import { WEAPONS as CONTENT_WEAPONS, WEAPON_ORDER as CONTENT_WEAPON_ORDER } from '../content/weapons';
 import { TEAM_COLOR_TOKENS } from './palette';
 
@@ -10,6 +10,37 @@ export const WORLD_SCALE = scaleParam === '1' ? 1 : 3;
 export const WORLD_W = BASE_W * WORLD_SCALE;
 export const WORLD_H = BASE_H * WORLD_SCALE;
 export const WATER_Y = 668;
+
+/**
+ * Sea level per map. Island keeps the classic 668 so existing seeds, fixtures
+ * and replays stay stable; other maps drain deeper for more vertical play.
+ * shortcut: values are judgment calls, retune after playtesting cavern maps.
+ */
+export const WATER_BY_MAP: Record<MapId, number> = {
+  island: 668,
+  mesa: 780,
+  desert: 880,
+  arctic: 720,
+  canyon: 1150,
+};
+
+/** Sea level for a map, defaulting to the classic island line. */
+export function waterYFor(map?: MapId): number {
+  // hasOwnProperty, not lookup-then-fallback: inherited keys like
+  // 'constructor' resolve to functions, which ?? would let through as NaN.
+  if (typeof map === 'string' && Object.prototype.hasOwnProperty.call(WATER_BY_MAP, map)) {
+    return WATER_BY_MAP[map as MapId];
+  }
+  return WATER_BY_MAP.island;
+}
+
+/**
+ * Clamp a sea level into the world so the small debug arena (?mapSize=1,
+ * WORLD_H 720) keeps visible water instead of drowning the map off-screen.
+ */
+export function clampWaterY(level: number, worldH = WORLD_H): number {
+  return Math.min(level, worldH - 48);
+}
 
 export const GRAVITY = 780;
 export const PROJECTILE_GRAVITY = 520;

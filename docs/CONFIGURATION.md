@@ -19,7 +19,8 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `BASE_W` / `BASE_H` | 1280 × 720 | px | renderer scale reference |
 | `WORLD_SCALE` | 3 | × | world size multiplier; `?mapSize=1` selects the 1× debug arena |
 | `WORLD_W` / `WORLD_H` | 3840 × 2160 | px | default logical arena; renderer camera pans through it |
-| `WATER_Y` | 668 | px | below this worms and mobs drown, projectiles splash |
+| `WATER_Y` | 668 | px | classic island sea level; below this worms and mobs drown, projectiles splash |
+| `WATER_BY_MAP` / `waterYFor` | island 668, mesa 780, desert 880, arctic 720, canyon 1150 | px | per-map sea level; the terrain, painter, renderer, sky, engine and AI all read the map's level |
 | `GRAVITY` | 780 | px/s² | worms and mobs |
 | `PROJECTILE_GRAVITY` | 520 | px/s² | multiplied by the weapon's `gravityScale` |
 | `MOB.speed` | 160 | px/s | engine-owned walking speed |
@@ -101,7 +102,7 @@ Damage falloff: `max(0.22, 1 - distance / (radius + 11))`. A worm on the edge st
 - Turn timer: 20–90 s in 5 s steps (`TURN_SECONDS`), default 45.
 - After firing, the shooter may walk for up to 3 s (`RETREAT_SECONDS`) before the turn passes.
 - Teams: 2–4 per match, 3 worms each, 100 HP. Palette: Ironclad, Rustbelt, Verdant, Amber (editable names, dice generator); team colors and map palettes live in the design tokens in `src/styles/tokens.css`.
-- Maps: Island, Mesa, Canyon, Desert and Arctic use seeded procedural terrain; each map keeps its existing geometry rules and selects its original sky/ground palette from the shared CSS tokens.
+- Maps: Island, Mesa, Canyon, Desert and Arctic use seeded procedural terrain; each map keeps its existing geometry rules and selects its original sky/ground palette from the shared CSS tokens. Sea level is per map (canyon drains deepest); every map except island carves a playable cavern band with two surface shafts, and spawns keep clear of the shaft mouths.
 - Scoring: `kills × 100 + surviving HP + 150 win bonus + max(0, 420 - elapsed)`.
 - End reasons: `wipeout`, `surrender` (the result screen also understands `time` for fixture data).
 

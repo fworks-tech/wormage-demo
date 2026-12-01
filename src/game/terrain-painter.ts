@@ -1,4 +1,4 @@
-import { WATER_Y, WORLD_H, WORLD_W } from './config';
+import { WORLD_H, WORLD_W } from './config';
 import { cosmeticRng, Terrain } from './terrain';
 import { readCssColor } from './canvasPalette';
 import { MAP_SCENE_TOKENS } from './palette';
@@ -107,12 +107,20 @@ export class TerrainPainter {
       ctx.stroke();
     }
 
-    // The island meets the water at WATER_Y: clear the canvas below it so the
-    // sky's water and the renderer's water layer show through. Opaque fill:
+    // Constructor-time carves (caverns, shafts) never pass through onCarve,
+    // which attaches only after painting. Replay them here or tunnels paint
+    // as solid dirt while collision treats them as open. The island meets the
+    // water at the terrain sea level: clear the canvas below it so the sky's
+    // water and the renderer's water layer show through. Opaque fill:
     // destination-out erases by source alpha, and the pebble fills are translucent.
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#000';
-    ctx.fillRect(0, WATER_Y, WORLD_W, WORLD_H - WATER_Y);
+    for (const cut of this.terrain.generationCuts) {
+      ctx.beginPath();
+      ctx.arc(cut.x, cut.y, cut.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillRect(0, this.terrain.waterY, WORLD_W, WORLD_H - this.terrain.waterY);
     ctx.globalCompositeOperation = 'source-over';
   }
 

@@ -13,7 +13,6 @@ import {
   ROPE,
   SHOTGUN,
   TEAM_PALETTE,
-  WATER_Y,
   WEAPONS,
   WIND_ACCEL,
   WIND_FACTOR,
@@ -169,8 +168,13 @@ export class GameEngine {
         ? WORLD_W - margin - (config.wormsPerTeam - 1) * spacing
         : bandStart + 40;
       for (let i = 0; i < config.wormsPerTeam; i += 1) {
-        const x = Math.round(spawnStart + i * spacing);
-        const y = this.terrain.groundY(x, 120, WATER_Y - 120) ?? 470;
+        let x = Math.round(spawnStart + i * spacing);
+        // A shaft mouth would drop the spawn into the caverns; step aside.
+        for (const nudge of [48, -48, 96, -96]) {
+          if (this.clearOfShafts(x)) break;
+          x = Math.round(spawnStart + i * spacing + nudge);
+        }
+        const y = this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
         worms.push({
           id: `t${teamIndex}-w${i}`,
           name: WORM_NAMES[teamIndex % WORM_NAMES.length][i % WORM_NAMES[teamIndex % WORM_NAMES.length].length],
@@ -228,7 +232,7 @@ export class GameEngine {
       turnSeconds: config.turnSeconds,
       wind: config.wind,
       difficulty: config.difficulty,
-      waterLevel: WATER_Y,
+      waterLevel: this.terrain.waterY,
     }, 'system');
     this.beginTurn(true);
     this.captureDebugSnapshot('match.start');
@@ -318,7 +322,7 @@ export class GameEngine {
     for (const team of this.teams) {
       for (const worm of team.worms) {
         if (!worm.alive || worm.onGround) continue;
-        const ground = this.terrain.groundY(worm.x, worm.y - 6, Math.max(0, WATER_Y - worm.y));
+        const ground = this.terrain.groundY(worm.x, worm.y - 6, Math.max(0, this.terrain.waterY - worm.y));
         if (ground !== null) worm.y = ground;
         worm.vx = 0;
         worm.vy = 0;
@@ -744,14 +748,19 @@ export class GameEngine {
     this.finish(survivors.length === 1 ? survivors[0].id : null, 'surrender');
   }
 
+  /** Shaft mouths swallow spawns into the caverns; keep the openings clear. */
+  private clearOfShafts(x: number, minDist = 48): boolean {
+    return this.terrain.shafts.every((s) => Math.abs(s - x) >= minDist);
+  }
+
   private spawnLoot(): void {
     const rng = this.rng;
-    const ground = (x: number) => this.terrain.groundY(x, 120, WATER_Y - 120) ?? 470;
+    const ground = (x: number) => this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
     // Keep loot clear of worm spawn bands so mines cannot arm on turn 1.
     const clearX = (minDist: number) => {
       for (let tries = 0; tries < 40; tries += 1) {
         const x = 200 + rng() * (WORLD_W - 400);
-        if (this.teams.every((t) => t.worms.every((w) => Math.abs(w.x - x) >= minDist))) return x;
+        if (this.clearOfShafts(x) && this.teams.every((t) => t.worms.every((w) => Math.abs(w.x - x) >= minDist))) return x;
       }
       return 200 + rng() * (WORLD_W - 400);
     };
@@ -837,9 +846,9 @@ export class GameEngine {
         break;
       }
       item.y = nextY;
-      if (item.y > WATER_Y - LOOT.radius) {
+      if (item.y > this.terrain.waterY - LOOT.radius) {
         // Rest on the water surface instead of sinking.
-        item.y = WATER_Y - LOOT.radius;
+        item.y = this.terrain.waterY - LOOT.radius;
         item.vy = 0;
         item.vx *= LOOT.friction;
         if (Math.abs(item.vx) < 4) item.vx = 0;
@@ -866,7 +875,7 @@ export class GameEngine {
 
   private spawnMobs(): void {
     const rng = this.rng;
-    const ground = (x: number) => this.terrain.groundY(x, 120, WATER_Y - 120) ?? 470;
+    const ground = (x: number) => this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
     const teamSize = this.config.wormsPerTeam ?? 3;
     const count = teamSize * 4;
     const center = WORLD_W / 2;
@@ -876,7 +885,7 @@ export class GameEngine {
         const clearOfWorms = this.teams.every((t) => t.worms.every((w) => Math.abs(w.x - candidate) >= 60));
         const clearOfMobs = this.mobs.every((m) => Math.abs(m.x - candidate) >= 48);
         const clearOfMines = this.loot.every((item) => item.kind !== 'mine' || Math.abs(item.x - candidate) >= 48);
-        return clearOfWorms && clearOfMobs && clearOfMines;
+        return clearOfWorms && clearOfMobs && clearOfMines && this.clearOfShafts(candidate);
       };
       for (let tries = 0; tries < 40; tries += 1) {
         const cand = center + (rng() - 0.5) * 1200;
@@ -1224,7 +1233,7 @@ export class GameEngine {
     const chestY = rope.anchorY + Math.cos(rope.angle) * rope.length;
     const nextY = chestY + 14;
 
-    if (nextY > WATER_Y) {
+    if (nextY > this.terrain.waterY) {
       worm.x = chestX;
       worm.y = nextY;
       this.drown(worm);
@@ -1259,7 +1268,7 @@ export class GameEngine {
       const ground = this.terrain.groundY(
         mob.x,
         Math.max(0, feet - MOB.groundProbe),
-        Math.max(0, WATER_Y - feet + MOB.groundProbe),
+        Math.max(0, this.terrain.waterY - feet + MOB.groundProbe),
       );
       if (ground !== null && feet >= ground - MOB.groundTolerance) {
         mob.y = ground - mob.radius;
@@ -1283,7 +1292,7 @@ export class GameEngine {
             break;
           }
           mob.y = nextY;
-          if (nextFeet >= WATER_Y) {
+          if (nextFeet >= this.terrain.waterY) {
             mob.alive = false;
             this.logDebug('mob.death', 'Mob drowned', { mobId: mob.id }, 'mob', `mob-${mob.id}`);
             break;
@@ -1402,6 +1411,20 @@ export class GameEngine {
           }
         }
         const nextY = worm.y + dy / steps;
+        if (dy < 0 && this.terrain.isSolid(worm.x, nextY - 24)) {
+          // Rising head-first into rock bonks: back the feet out below the
+          // ceiling and keep falling. The landing branch below would plant the
+          // feet inside the ceiling with onGround set, then walk the worm up
+          // through it.
+          let airY = nextY - 24;
+          let guard = 0;
+          while (guard++ < 64 && this.terrain.isSolid(worm.x, airY)) airY += 1;
+          // Only take the corrected pose when the feet land in open space: a
+          // body taller than the gap holds position instead of clipping the floor.
+          if (!this.terrain.isSolid(worm.x, airY) && !this.terrain.isSolid(worm.x, airY + 24)) worm.y = airY + 24;
+          worm.vy = 0;
+          break;
+        }
         const hit = this.terrain.isSolid(worm.x, nextY);
         if (hit) {
           const landing = this.terrain.groundY(worm.x, nextY - Math.abs(dy / steps) - 6, 18);
@@ -1433,7 +1456,7 @@ export class GameEngine {
           worm.vy = 0;
         }
         if (stepDelta > 0) worm.fallDistance += stepDelta;
-        if (worm.y > WATER_Y) {
+        if (worm.y > this.terrain.waterY) {
           this.drown(worm);
           return;
         }
@@ -1451,16 +1474,16 @@ export class GameEngine {
     }
     // Walking and rope swings can reach the water without the falling branch
     // seeing it; the water is the one place a worm dies on contact.
-    if (worm.y >= WATER_Y) this.drown(worm);
+    if (worm.y >= this.terrain.waterY) this.drown(worm);
   }
 
   private drown(worm: Worm): void {
     if (!worm.alive) return;
-    worm.y = WATER_Y;
+    worm.y = this.terrain.waterY;
     worm.rope = null;
     worm.hp = 0;
     worm.alive = false;
-    this.events.push({ type: 'splash', x: worm.x, y: WATER_Y });
+    this.events.push({ type: 'splash', x: worm.x, y: this.terrain.waterY });
     this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color });
     this.checkWipeout();
   }
@@ -1587,12 +1610,8 @@ export class GameEngine {
         p.x = nx;
         p.y = ny;
 
-        if (p.x < -60 || p.x > WORLD_W + 60 || p.y > WATER_Y) {
-          this.events.push({ type: 'splash', x: Math.max(0, Math.min(WORLD_W, p.x)), y: WATER_Y });
-          consumed = true;
-          break;
-        }
-        if (p.y > 760) {
+        if (p.x < -60 || p.x > WORLD_W + 60 || p.y > this.terrain.waterY) {
+          this.events.push({ type: 'splash', x: Math.max(0, Math.min(WORLD_W, p.x)), y: this.terrain.waterY });
           consumed = true;
           break;
         }
@@ -1880,7 +1899,7 @@ export class GameEngine {
     // Keep the selected weapon visible while the CPU moves into firing position.
     this.weapon = plan.weapon;
     const distance = plan.fireX - worm.x;
-    const planGround = this.terrain.groundY(plan.fireX, Math.max(0, worm.y - ROPE.range - 12), WATER_Y);
+    const planGround = this.terrain.groundY(plan.fireX, Math.max(0, worm.y - ROPE.range - 12), this.terrain.waterY);
     const planInReach = planGround !== null && worm.y - planGround <= JUMP_REACH;
     const planTarget = planGround ?? plan.fireY;
 
@@ -2090,7 +2109,7 @@ export class GameEngine {
       ropeAttached: Boolean(active?.rope),
       loot: this.loot.filter(l=>l.x>=0).map(l=>({x:l.x,y:l.y,kind:l.kind,armed:l.armed,fuse:l.fuse})),
       mobs: this.mobs.filter(m=>m.alive).map(m=>({x:m.x,y:m.y,hp:m.hp})),
-      waterLevel: WATER_Y,
+      waterLevel: this.terrain.waterY,
       revengeByTeam: { ...this.revengeFocusByTeam },
       fuseLeft: this.projectiles.reduce<number | null>((soonest, p) => {
         if (p.fuse === null) return soonest;

@@ -1,4 +1,5 @@
-import { WATER_Y, WORLD_H, WORLD_W } from './config';
+import { WORLD_H, WORLD_W, clampWaterY, waterYFor } from './config';
+import type { MapId } from './types';
 
 const CELL = 4;
 export const COLS = Math.ceil(WORLD_W / CELL);
@@ -62,6 +63,16 @@ export class Terrain {
   readonly shelves: ReadonlyArray<Readonly<TerrainShelf>> = SHELVES;
   readonly seed: number;
   readonly theme: string;
+  /** Sea level for this map; everything gameplay reads about water derives from it. */
+  readonly waterY: number;
+  /** Surface-shaft x positions, used by tests and (later) the exploration scorer. */
+  readonly shafts: ReadonlyArray<number> = [];
+  /**
+   * Circles carved during generation (tunnels, shafts). The painter replays
+   * them because onCarve attaches only after construction; runtime carves go
+   * through onCarve instead and never land here.
+   */
+  readonly generationCuts: Array<{ x: number; y: number; radius: number }> = [];
   /** Fired after the mask changes. One listener: the renderer repaints its canvas. */
   onCarve: ((x: number, y: number, radius: number) => void) | null = null;
   private readonly surfaceAt: (x: number) => number;
@@ -69,6 +80,8 @@ export class Terrain {
   constructor(seed: number, theme: string = 'island') {
     this.seed = seed >>> 0;
     this.theme = theme;
+    const waterY = clampWaterY(waterYFor(theme as MapId));
+    this.waterY = waterY;
     const rng = mulberry32(this.seed);
     const [big, medium, small] = NOISE_POINTS.map((points) => smoothNoise(rng, points));
 
@@ -93,13 +106,13 @@ export class Terrain {
       // collision surface: at the map edges the raw height passes the water
       // line, and the painter used to draw the island below the sand the worm
       // stands on.
-      return Math.max(140, Math.min(WATER_Y - 26, raw));
+      return Math.max(140, Math.min(waterY - 26, raw));
     };
 
     // Nothing below the water line is solid: the painter erases that area, so
     // a solid seabed let worms stand on ground that was never drawn (and never
     // drown) after a blast opened a path to it.
-    const waterRow = Math.floor(WATER_Y / CELL);
+    const waterRow = Math.floor(waterY / CELL);
     for (let cx = 0; cx < COLS; cx += 1) {
       const x = cx * CELL + CELL / 2;
       const startRow = Math.floor(this.surfaceAt(x) / CELL);
@@ -118,24 +131,43 @@ export class Terrain {
       }
     }
 
-    // Subsolo: carve caves below the surface.
-    const caveRng = mulberry32(this.seed ^ 0x9e3779b9);
-    const caveCount = Math.floor(6 + caveRng() * 8);
-    for (let i = 0; i < caveCount; i += 1) {
-      const cx = Math.floor(caveRng() * COLS);
-      const cy = Math.floor((0.75 + caveRng() * 0.2) * ROWS);
-      const r = 3 + Math.floor(caveRng() * 4);
-      const r2 = r * r;
-      for (let dy = -r; dy <= r; dy += 1) {
-        for (let dx = -r; dx <= r; dx += 1) {
-          if (dx * dx + dy * dy > r2) continue;
-          const x = cx + dx;
-          const y = cy + dy;
-          if (x < 0 || y < 0 || x >= COLS || y >= ROWS) continue;
-          this.mask[y * COLS + x] = 0;
-        }
+    // Playable subsoil: tunnels above the water line, reached by shafts from
+    // the surface. Island keeps classic generation so old seeds never shift.
+    if (theme !== 'island') {
+      (this as { shafts: ReadonlyArray<number> }).shafts = this.carveCaverns(waterY);
+    }
+  }
+
+  /**
+   * Carve two tunnel levels above the water line plus surface shafts.
+   * Returns the shaft x positions so spawns can keep clear of the openings.
+   */
+  private carveCaverns(waterY: number): number[] {
+    const rng = mulberry32((this.seed ^ 0x9e3779b9) >>> 0);
+    const levels = [waterY - 130, waterY - 235].filter((level) => level > 300);
+    const phase = rng() * Math.PI * 2;
+    const cut = (x: number, y: number, radius: number) => {
+      this.carve(x, y, radius);
+      this.generationCuts.push({ x, y, radius });
+    };
+    for (const level of levels) {
+      for (let x = 40; x <= WORLD_W - 40; x += 8) {
+        const y = level + Math.sin(x * 0.004 + phase) * 28;
+        cut(x, y, 15);
       }
     }
+    const shafts: number[] = [];
+    // Reach past the deepest tunnel floor (center + sway + carve radius +
+    // shaft radius) so every shaft opens into every tunnel level.
+    const deepest = levels.length > 0 ? Math.max(...levels) + 60 : waterY - 90;
+    for (let i = 0; i < 2; i += 1) {
+      const x = Math.round((WORLD_W * (0.3 + 0.4 * rng())) / 4) * 4;
+      const top = this.surfaceAt(x) + 4;
+      // Open column from just under the surface to below the lowest tunnel.
+      for (let y = top; y <= deepest; y += 8) cut(x, y, 12);
+      shafts.push(x);
+    }
+    return shafts;
   }
 
   surfaceY(x: number): number {
@@ -165,8 +197,8 @@ export class Terrain {
   randomGroundX(rng: () => number, minX: number, maxX: number): { x: number; y: number } {
     for (let i = 0; i < 60; i += 1) {
       const x = minX + rng() * (maxX - minX);
-      const y = this.groundY(x, 120, WATER_Y - 120);
-      if (y !== null && y < WATER_Y - 40) return { x, y };
+      const y = this.groundY(x, 120, this.waterY - 120);
+      if (y !== null && y < this.waterY - 40) return { x, y };
     }
     return { x: (minX + maxX) / 2, y: 480 };
   }

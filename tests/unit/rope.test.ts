@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
-import { ROPE } from '../../src/game/config';
+import { ROPE, WATER_Y } from '../../src/game/config';
 import type { AiTerrain } from '../../src/game/ai';
 import type { MatchConfig, Worm } from '../../src/game/types';
 import { openTerrain } from './terrainFixture';
@@ -27,6 +27,7 @@ const wall = (wallX: number) => {
     isSolid: (x: number, y: number) => y >= 500 || (state.solid && x >= wallX),
     groundY: (_x: number, fromY: number, maxDown = 260) =>
       fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+    waterY: WATER_Y,
   };
 };
 
@@ -35,6 +36,7 @@ const ceiling = {
   isSolid: (x: number, y: number) => y >= 500 || (x >= 300 && x <= 500 && y <= 300),
   groundY: (_x: number, fromY: number, maxDown = 260) =>
     fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+  waterY: WATER_Y,
 };
 
 const setup = (t: AiTerrain = wall(520)) => {
