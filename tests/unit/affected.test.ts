@@ -47,6 +47,7 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/cavernSoak.test.ts',
     'tests/unit/cpuNoPlan.test.ts',
     'tests/unit/debugLog.test.ts',
+    'tests/unit/debugOverlay.test.ts',
     'tests/unit/design-system.test.ts',
     'tests/unit/engine.test.ts',
     'tests/unit/jump.test.ts',

@@ -61,3 +61,20 @@ test('a player 2 hotseat win uses the victory treatment', async ({ page }) => {
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('result-screen')).toHaveClass(/result-card-win/);
 });
+
+test('debug overlay shows the CPU decision only with ?debug=1', async ({ page }) => {
+  await page.goto('/demo?seed=4242&debug=1');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('arena').locator('canvas').waitFor();
+  await expect(page.getByTestId('ai-decision-overlay')).toHaveCount(0);
+  // End the human turn so the CPU plans and logs its decision.
+  await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { endTurn: () => void } } }).__WORMAGE__.engine.endTurn());
+  await expect(page.getByTestId('ai-decision-overlay')).toBeVisible({ timeout: 30_000 });
+
+  await page.goto('/demo?seed=4242');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('arena').locator('canvas').waitFor();
+  await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { endTurn: () => void } } }).__WORMAGE__.engine.endTurn());
+  await page.waitForTimeout(3000);
+  await expect(page.getByTestId('ai-decision-overlay')).toHaveCount(0);
+});

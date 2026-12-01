@@ -15,6 +15,8 @@ const GAME_UNIT = [
   'tests/unit/caveAwareness.test.ts',
   'tests/unit/cavernSoak.test.ts',
   'tests/unit/cpuNoPlan.test.ts',
+  'tests/unit/debugLog.test.ts',
+  'tests/unit/debugOverlay.test.ts',
   'tests/unit/design-system.test.ts',
   'tests/unit/engine.test.ts',
   'tests/unit/mines.test.ts',
