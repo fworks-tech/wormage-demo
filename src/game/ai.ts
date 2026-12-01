@@ -82,6 +82,8 @@ export interface AiTurnInput {
   /** Recent hurt position on our team; null when no revenge is active. */
   revengeFocus?: { x: number; y: number } | null;
   mines?: { x: number; y: number }[];
+  /** Collectable crates on the map; mines are never scored as pickups. */
+  pickups?: Array<{ x: number; y: number; kind: 'ammo' | 'secret' }>;
   /** Filled with the projectile simulations planning consumed, when provided. */
   report?: { sims: number };
 }
@@ -442,7 +444,7 @@ export function planAiShot(
  * enemies is weighed against damage to allies and the shooter.
  */
 export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
-  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [] } = input;
+  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [], pickups = [] } = input;
   const budget: PlanBudget = { used: 0, limit: AI.planSimBudget };
   const report = () => {
     if (input.report) input.report.sims = budget.used;
@@ -460,6 +462,7 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
 
   let best: (Candidate & { weapon: WeaponId; fireX: number; fireY: number }) | null = null;
 
+  const scored: Array<{ attack: number; kind: AiActionKind; weapon: WeaponId; fireX: number; fireY: number; candidate: Candidate }> = [];
   for (const weapon of WEAPON_ORDER) {
     const def = WEAPONS[weapon];
     if (def.ammo !== null && ammo[weapon] <= 0) continue;
@@ -490,9 +493,24 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
       // A rope ascent costs time and can fail: only take one when it unlocks better damage.
       const kind: AiActionKind = needsRope(worm.y, pos.y) ? 'rope' : 'attack';
       if (kind === 'rope') candidate.score -= AI.ropeAscentCost;
-      if (!best || candidate.score > best.score) {
-        best = { ...candidate, kind, weapon, fireX: pos.x, fireY: pos.y };
+      scored.push({ attack: candidate.score, kind, weapon, fireX: pos.x, fireY: pos.y, candidate });
+    }
+  }
+
+  // Crates only divert the CPU when no good shot exists; a real hit always wins.
+  const detour = scored.length > 0 && Math.max(...scored.map((s) => s.attack)) < AI.pickupDamageThreshold;
+  for (const s of scored) {
+    let score = s.attack;
+    let kind = s.kind;
+    if (detour) {
+      const bonus = pickupValue(terrain, worm, { x: s.fireX, y: s.fireY }, pickups);
+      if (bonus > 0) {
+        score += bonus;
+        kind = 'pickup';
       }
+    }
+    if (!best || score > best.score) {
+      best = { ...s.candidate, score, kind, weapon: s.weapon, fireX: s.fireX, fireY: s.fireY };
     }
   }
 
@@ -547,6 +565,29 @@ export interface RopeClimbPlan {
 /** True when the firing spot sits above jump reach and needs a rope ascent. */
 export function needsRope(fromY: number, toY: number): boolean {
   return fromY - toY > JUMP_REACH;
+}
+
+/**
+ * Crate value of firing from `pos`: near ammo/secrets the worm grabs on the
+ * way in. Only walkable spots count, so the CPU never dives into water or
+ * through walls for a crate.
+ */
+export function pickupValue(
+  terrain: AiTerrain,
+  from: { x: number; y: number },
+  pos: { x: number; y: number },
+  pickups: Array<{ x: number; y: number; kind: 'ammo' | 'secret' }>,
+): number {
+  if (pickups.length === 0) return 0;
+  if (!walkablePath(terrain, from, pos.x)) return 0;
+  let value = 0;
+  for (const item of pickups) {
+    const worth = item.kind === 'secret' ? AI.pickupSecretValue : AI.pickupAmmoValue;
+    const d = Math.hypot(item.x - pos.x, item.y - pos.y);
+    if (d >= AI.pickupRadius) continue;
+    value += worth * (1 - d / AI.pickupRadius);
+  }
+  return value;
 }
 
 /**

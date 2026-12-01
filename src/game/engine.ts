@@ -1677,6 +1677,7 @@ export class GameEngine {
       rng: this.rng,
       revengeFocus: this.revengeFocusByTeam[this.activeTeam] ?? null,
       mines: this.loot.filter(l=>l.kind==='mine' && l.x>=0).map(l=>({x:l.x,y:l.y})),
+      pickups: this.loot.filter((l) => l.x >= 0 && l.kind !== 'mine').map((l) => ({ x: l.x, y: l.y, kind: l.kind as 'ammo' | 'secret' })),
     });
   }
 

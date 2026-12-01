@@ -171,3 +171,10 @@ Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.r
 
 **Why:** reachability without cost made the CPU rope for marginal gains. A small constant next to weapon damage (24-78) keeps genuine unlocks winning while ties stay on the ground.
 **Cost:** the constant is a judgment call; a future branch should replace the flat discount with a measured success rate once rope outcomes are logged.
+
+## 25. Pickups divert the CPU only when its shots are weak
+
+`planAiTurn` scores a crate bonus (ammo 4, secret 6, linear falloff to 150 px, walkable path required) only when the best attack scores below `AI.pickupDamageThreshold` (15, under a direct shotgun pellet). The winning detour plans with kind `'pickup'` but still fires its weak shot after moving, so the engine flow is untouched; mines are never pickups.
+
+**Why:** crates should pull a worm with no good shot, never outrank a real hit. Gating on damage plus a small bonus keeps the contest honest without a second planning pass.
+**Cost:** a weak shot is still fired after the detour, and collection needs the walk to pass within pickup radius; exact-zero-damage turns still fall back to walking at the enemy.

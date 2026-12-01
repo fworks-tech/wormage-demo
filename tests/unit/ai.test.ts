@@ -6,6 +6,7 @@ import {
   firingPositions,
   isUsefulAiShot,
   needsRope,
+  pickupValue,
   planAiShot,
   planAiTurn,
   planRopeClimb,
@@ -835,4 +836,88 @@ test('the CPU takes a rope ascent only when it unlocks the shot', () => {
     rng: () => 0.5,
   });
   expect(flatPlan?.kind).toBe('attack');
+});
+
+test('pickup value falls with distance and ignores blocked paths', () => {
+  const flat = terrain();
+  const from = { x: 400, y: 500 };
+  expect(pickupValue(flat, from, { x: 400, y: 500 }, [])).toBe(0);
+  const near = pickupValue(flat, from, { x: 400, y: 500 }, [{ x: 400, y: 500, kind: 'ammo' }]);
+  const far = pickupValue(flat, from, { x: 500, y: 500 }, [{ x: 400, y: 500, kind: 'ammo' }]);
+  expect(near).toBeGreaterThan(far);
+  expect(far).toBeGreaterThan(0);
+  expect(pickupValue(flat, from, { x: 400, y: 500 }, [{ x: 1000, y: 500, kind: 'ammo' }])).toBe(0);
+  const secret = pickupValue(flat, from, { x: 400, y: 500 }, [{ x: 400, y: 500, kind: 'secret' }]);
+  expect(secret).toBeGreaterThan(near);
+
+  // A gap in the ground breaks the walk there: no detour across it.
+  const gap = {
+    isSolid: (x: number, y: number) => y >= 500,
+    groundY: (x: number, fromY: number, maxDown = 260) =>
+      x >= 400 && x <= 600 ? null : fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+    waterY: WATER_Y,
+  };
+  expect(pickupValue(gap, { x: 0, y: 500 }, { x: 1000, y: 500 }, [{ x: 1000, y: 500, kind: 'ammo' }])).toBe(0);
+});
+
+test('the CPU detours to a crate when it has no good shot', () => {
+  // One block between the worm and a distant enemy: arcs only splash.
+  const blocks: Array<[number, number, number]> = [[1200, 1260, 410]];
+  const field = {
+    isSolid: (x: number, y: number) => {
+      if (y >= 500) return true;
+      return blocks.some(([x0, x1, top]) => x >= x0 && x <= x1 && y >= top);
+    },
+    groundY: (x: number, fromY: number, maxDown = 260) => {
+      const tops = [500];
+      for (const [x0, x1, top] of blocks) if (x >= x0 && x <= x1) tops.push(top);
+      const top = Math.min(...tops);
+      return fromY <= top && fromY + maxDown >= top ? top : null;
+    },
+    waterY: WATER_Y,
+  };
+  const ammo = { bazooka: Infinity, grenade: 0, shotgun: 0, dynamite: 0, medkit: 0, shield: 0 };
+  const worm = { id: 'a', teamId: 0, x: 500, y: 500, hp: 100 };
+  const enemy = { id: 'b', teamId: 1, x: 1250, y: 500, hp: 100 };
+  const secret = [{ x: 560, y: 500, kind: 'secret' as const }];
+  const pickupPlan = planAiTurn({
+    terrain: field,
+    worm,
+    worms: [worm, enemy],
+    ammo: { ...ammo },
+    pickups: secret,
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(pickupPlan?.kind).toBe('pickup');
+  expect(pickupPlan?.fireX).toBe(600);
+
+  // Same field, no crates: the weak splash stays an attack, not a detour.
+  const attackPlan = planAiTurn({
+    terrain: field,
+    worm,
+    worms: [worm, enemy],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(attackPlan?.kind).toBe('attack');
+
+  // Same field, crate out of reach: no detour either.
+  const farPlan = planAiTurn({
+    terrain: field,
+    worm,
+    worms: [worm, enemy],
+    ammo: { ...ammo },
+    pickups: [{ x: 2000, y: 500, kind: 'secret' as const }],
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(farPlan?.kind).toBe('attack');
 });

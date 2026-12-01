@@ -75,6 +75,16 @@ export const AI = {
   /** Turns before revenge state clears. */
   revengeDecayTurns: 2,
   /**
+   * Pickups only divert the CPU when its best attack scores below this.
+   * A direct shotgun pellet deals 24, so crates never outrank a real hit.
+   */
+  pickupDamageThreshold: 15,
+  /** Pickup bonus radius: crates further than this from a firing spot score nothing. */
+  pickupRadius: 150,
+  /** Crate values; secrets outrank ammo the way dynamite outranks grenades. */
+  pickupAmmoValue: 4,
+  pickupSecretValue: 6,
+  /**
    * Score discount for a firing spot that needs a rope ascent to reach.
    * Small next to weapon damage (24-78) so rope still wins when it unlocks a
    * clearly better shot; big next to the walk penalty so flat ground wins ties.
