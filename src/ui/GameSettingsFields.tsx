@@ -72,6 +72,8 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
           {Array.from({ length: settings.teamCount ?? 2 }, (_, i) => {
             const name = (settings.teamNames ?? [])[i] ?? TEAM_PALETTE[i]?.name ?? '';
             const color = (settings.teamColors ?? [])[i] ?? TEAM_PALETTE[i]?.color ?? TEAM_COLOR_TOKENS[i];
+            const humans = humanCountFor({ ...settings, teamCount: settings.teamCount ?? 2 });
+            const profile = (settings.cpuProfiles ?? [])[i] ?? settings.cpuProfile ?? 'textbook';
             return (
               <div key={i} className="team-name-row">
                 <input
@@ -85,6 +87,23 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
                   }}
                   data-testid={`input-team-name-${i}`}
                 />
+                {i >= humans && (
+                  <select
+                    value={profile}
+                    onChange={(e) => {
+                      const profiles = [...(settings.cpuProfiles ?? [])];
+                      while (profiles.length <= i) profiles.push(undefined);
+                      profiles[i] = e.target.value as CpuProfile;
+                      update('cpuProfiles', profiles);
+                    }}
+                    data-testid={`select-team-profile-${i}`}
+                    aria-label={`Team ${i + 1} CPU style`}
+                  >
+                    {(Object.keys(CPU_PROFILES) as CpuProfile[]).map((key) => (
+                      <option key={key} value={key}>{CPU_PROFILES[key].label}</option>
+                    ))}
+                  </select>
+                )}
                 <select
                   value={color}
                   onChange={(e) => {

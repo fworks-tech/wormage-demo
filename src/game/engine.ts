@@ -19,6 +19,7 @@ import {
   WORM,
   WORLD_W,
   humanCountFor,
+  resolveTeamProfile,
   worldClamp,
 } from './config';
 import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
@@ -1708,7 +1709,7 @@ export class GameEngine {
       mines: this.loot.filter(l=>l.kind==='mine' && l.x>=0).map(l=>({x:l.x,y:l.y})),
       pickups: this.loot.filter((l) => l.x >= 0 && l.kind !== 'mine').map((l) => ({ x: l.x, y: l.y, kind: l.kind as 'ammo' | 'secret' })),
       exploreTargets: this.terrain.shafts.map((x) => ({ x, y: this.terrain.surfaceY(x) })),
-      profile: this.aiProfile(),
+      profile: resolveTeamProfile(this.config, this.activeTeam),
     });
   }
 
@@ -1724,7 +1725,7 @@ export class GameEngine {
       wind: this.wind,
       revengeFocus: this.revengeFocusByTeam[this.activeTeam] ?? null,
       retreatX,
-      profile: this.aiProfile(),
+      profile: resolveTeamProfile(this.config, worm.teamId),
     });
   }
 
@@ -1741,7 +1742,7 @@ export class GameEngine {
       DIFFICULTY[this.config.difficulty],
       this.rng,
       undefined,
-      this.aiProfile(),
+      resolveTeamProfile(this.config, worm.teamId),
     );
     if (!shot) {
       this.logDebug('ai.noFallbackShot', 'AI found no damaging fallback shot', { wormId: worm.id, targetId: target.id, x: worm.x, y: worm.y }, 'cpu', worm.id, 'warn');
@@ -1780,10 +1781,6 @@ export class GameEngine {
   }
 
   /** Log the fresh plan with its target, so retries and first tries look the same. */
-  private aiProfile(): CpuProfile {
-    return this.config.cpuProfile ?? 'textbook';
-  }
-
   private logAiPlan(worm: Worm): void {
     const plan = this.aiPlan;
     if (!plan) return;
@@ -1799,7 +1796,7 @@ export class GameEngine {
       power: plan.power,
       weapon: plan.weapon,
       retreatX: plan.retreatX,
-      profile: this.aiProfile(),
+      profile: resolveTeamProfile(this.config, worm.teamId),
       wind: this.wind,
       mood: this.revengeFocusByTeam[this.activeTeam] ? 'revenge' : 'normal',
     }, 'cpu', worm.id);
