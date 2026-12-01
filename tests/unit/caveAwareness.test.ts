@@ -79,7 +79,7 @@ describe('cave awareness: mobs, mines and CPU respect rock', () => {
     worm.vx = 0;
     worm.vy = 0;
     worm.onGround = true;
-    (engine as unknown as { moveDir: number }).moveDir = -1;
+    (engine as unknown as { moveDir: number }).moveDir = mouthX < 1920 ? -1 : 1;
     for (let i = 0; i < 20; i += 1) engine.update(DT);
     (engine as unknown as { moveDir: number }).moveDir = 0;
     const depthBelowRim = worm.y - terrain.surfaceY(worm.x);
