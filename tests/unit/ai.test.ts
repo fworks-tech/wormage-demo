@@ -858,6 +858,15 @@ test('pickup value falls with distance and ignores blocked paths', () => {
     waterY: WATER_Y,
   };
   expect(pickupValue(gap, { x: 0, y: 500 }, { x: 1000, y: 500 }, [{ x: 1000, y: 500, kind: 'ammo' }])).toBe(0);
+
+  // The firing spot can be reachable while the crate past it is not.
+  const crateGap = {
+    isSolid: (x: number, y: number) => y >= 500,
+    groundY: (x: number, fromY: number, maxDown = 260) =>
+      x >= 620 && x <= 628 ? null : fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+    waterY: WATER_Y,
+  };
+  expect(pickupValue(crateGap, { x: 400, y: 500 }, { x: 600, y: 500 }, [{ x: 640, y: 500, kind: 'ammo' }])).toBe(0);
 });
 
 test('the CPU detours to a crate when it has no good shot', () => {

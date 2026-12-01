@@ -582,9 +582,12 @@ export function pickupValue(
   if (!walkablePath(terrain, from, pos.x)) return 0;
   let value = 0;
   for (const item of pickups) {
-    const worth = item.kind === 'secret' ? AI.pickupSecretValue : AI.pickupAmmoValue;
     const d = Math.hypot(item.x - pos.x, item.y - pos.y);
     if (d >= AI.pickupRadius) continue;
+    // Reachable firing spot is not enough: the crate itself can sit past a
+    // gap, so the worm would never walk close enough to collect it.
+    if (!walkablePath(terrain, pos, item.x)) continue;
+    const worth = item.kind === 'secret' ? AI.pickupSecretValue : AI.pickupAmmoValue;
     value += worth * (1 - d / AI.pickupRadius);
   }
   return value;
