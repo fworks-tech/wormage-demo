@@ -175,3 +175,39 @@ test('a rising worm bonks its head instead of landing in the ceiling', () => {
   expect(worm.onGround).toBe(true);
   expect(worm.y).toBe(500);
 });
+
+test('a bonk into a gap shorter than the worm holds position', () => {
+  const engine = new GameEngine({
+    turnSeconds: 45,
+    wind: 'light',
+    difficulty: 'veteran',
+    seed: SEED,
+    wormsPerTeam: 1,
+  } as MatchConfig);
+  // 20 px gap between slab and floor: the 24 px body cannot fit.
+  Object.assign(engine.terrain, {
+    isSolid: (x: number, y: number) => y >= 500 || (x >= 300 && x <= 500 && y >= 460 && y <= 480),
+    groundY: (x: number, fromY: number, maxDown = 260) => {
+      const tops = x >= 300 && x <= 500 ? [460, 500] : [500];
+      for (const top of tops) if (fromY <= top && fromY + maxDown >= top) return top;
+      return null;
+    },
+    waterY: WATER_Y,
+    shafts: [],
+  });
+  const worm = engine.activeWorm!;
+  worm.x = 400;
+  worm.y = 490;
+  worm.vy = -100;
+  worm.onGround = false;
+  engine.update(DT);
+  // Head bonked, feet had nowhere legal to go: hold, no clipping, still airborne.
+  expect(worm.y).toBe(490);
+  expect(worm.vy).toBe(0);
+  expect(worm.onGround).toBe(false);
+  expect(engine.terrain.isSolid(worm.x, worm.y - 1)).toBe(false);
+  // Gravity then drops the worm back onto the floor normally.
+  for (let i = 0; i < 30; i += 1) engine.update(DT);
+  expect(worm.onGround).toBe(true);
+  expect(worm.y).toBe(500);
+});

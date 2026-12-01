@@ -1419,7 +1419,9 @@ export class GameEngine {
           let airY = nextY - 24;
           let guard = 0;
           while (guard++ < 64 && this.terrain.isSolid(worm.x, airY)) airY += 1;
-          if (!this.terrain.isSolid(worm.x, airY)) worm.y = airY + 24;
+          // Only take the corrected pose when the feet land in open space: a
+          // body taller than the gap holds position instead of clipping the floor.
+          if (!this.terrain.isSolid(worm.x, airY) && !this.terrain.isSolid(worm.x, airY + 24)) worm.y = airY + 24;
           worm.vy = 0;
           break;
         }
