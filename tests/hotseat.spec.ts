@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 const startHotseat = async (page: Page) => {
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-settings').click();
-  await page.getByTestId('select-players').selectOption('hotseat');
+  await page.getByTestId('select-humans').selectOption('2');
   await page.getByTestId('btn-save-settings').click();
   await page.getByTestId('btn-play').click();
   await page.getByTestId('arena').locator('canvas').waitFor();

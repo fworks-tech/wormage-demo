@@ -43,8 +43,12 @@ export interface GameSettings {
   loadout?: LoadoutId;
   wormsPerTeam?: number;
   hotseat?: boolean;
+  /** Human-controlled teams (1-2); the rest are CPU. Defaults to 2 in hotseat, 1 otherwise. */
+  humanCount?: number;
   teamCount?: number;
   teamNames?: string[];
+  /** Per-team color tokens; invalid entries fall back to the palette default. */
+  teamColors?: string[];
 }
 
 export interface MatchConfig {
@@ -57,8 +61,12 @@ export interface MatchConfig {
   mode?: ModeId;
   loadout?: LoadoutId;
   hotseat?: boolean;
+  /** Human-controlled teams (1-2); the rest are CPU. Defaults to 2 in hotseat, 1 otherwise. */
+  humanCount?: number;
   teamCount?: number;
   teamNames?: string[];
+  /** Per-team color tokens; invalid entries fall back to the palette default. */
+  teamColors?: string[];
 }
 
 /** Stable identifier for a ruleset. Used to compare like-for-like on the board. */

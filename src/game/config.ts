@@ -256,16 +256,37 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
       typeof merged.teamCount === 'number'
         ? Math.min(4, Math.max(2, Math.round(merged.teamCount)))
         : 2,
+    humanCount:
+      typeof merged.humanCount === 'number'
+        ? Math.min(2, Math.max(1, Math.round(merged.humanCount)))
+        : merged.hotseat ? 2 : 1,
     teamNames: Array.isArray(merged.teamNames)
       ? merged.teamNames
           .slice(0, 4)
           .map((n) => (typeof n === 'string' && n.trim() ? n.trim() : ''))
+      : undefined,
+    teamColors: Array.isArray(merged.teamColors)
+      ? merged.teamColors.slice(0, 4).map((c) => ((TEAM_COLOR_TOKENS as readonly string[]).includes(c) ? c : ''))
       : undefined,
   };
 }
 
 export function worldClamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+/** Human-controlled teams, clamped to the match size. Legacy configs without humanCount keep their old mapping. */
+export function humanCountFor(config: { humanCount?: number; hotseat?: boolean; teamCount?: number }): number {
+  const fallback = config.hotseat ? 2 : 1;
+  const wanted = typeof config.humanCount === 'number' ? Math.round(config.humanCount) : fallback;
+  return Math.min(config.teamCount ?? 2, Math.max(1, Math.min(2, wanted)));
+}
+
+/** "1 human + 3 CPU" mix line for the menu. */
+export function teamMixLabel(humans: number, teamCount: number): string {
+  const cpus = Math.max(0, teamCount - humans);
+  const h = `${humans} human${humans === 1 ? '' : 's'}`;
+  return cpus === 0 ? h : `${h} + ${cpus} CPU${cpus === 1 ? '' : 's'}`;
 }
 
 export type WindTier = 'calm' | 'breeze' | 'gust' | 'gale';

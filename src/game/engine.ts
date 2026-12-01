@@ -18,9 +18,11 @@ import {
   WIND_FACTOR,
   WORM,
   WORLD_W,
+  humanCountFor,
   worldClamp,
 } from './config';
-import { cssColorVariable } from './palette';
+import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
+import type { TeamColorToken } from './palette';
 import { Terrain, COLS, mulberry32 } from './terrain';
 import { clampAngle, isUsefulAiShot, mirrorAngle, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
@@ -196,13 +198,18 @@ export class GameEngine {
           spin: 0,
         });
       }
-      const isAi = teamIndex === 0 ? false : teamIndex === 1 ? !(config.hotseat ?? false) : true;
+      const isAi = teamIndex >= humanCountFor(config);
       const name = config.teamNames?.[teamIndex]?.trim() || palette.name;
+      const token = config.teamColors?.[teamIndex];
+      const color: TeamColorToken =
+        token !== undefined && (TEAM_COLOR_TOKENS as readonly string[]).includes(token)
+          ? token as TeamColorToken
+          : palette.color;
       return {
         id: teamIndex,
         name,
-        color: palette.color,
-        accent: cssColorVariable(palette.color),
+        color,
+        accent: cssColorVariable(color),
         isAi,
         worms,
         ammo: {
