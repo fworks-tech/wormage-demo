@@ -1011,5 +1011,5 @@ test('the CPU heads for novel ground when it has no good shot', () => {
     difficulty: { angleError: 0, powerError: 0 },
     rng: () => 0.5,
   });
-  expect(strongPlan?.kind).not.toBe('explore');
+  expect(strongPlan?.kind).toBe('attack');
 });
