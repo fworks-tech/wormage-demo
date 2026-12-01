@@ -75,6 +75,13 @@ export const AI = {
   /** Turns before revenge state clears. */
   revengeDecayTurns: 2,
   /**
+   * Score discount for a firing spot that needs a rope ascent to reach.
+   * Small next to weapon damage (24-78) so rope still wins when it unlocks a
+   * clearly better shot; big next to the walk penalty so flat ground wins ties.
+   * shortcut: flat constant, retune once rope success rate is measured.
+   */
+  ropeAscentCost: 6,
+  /**
    * Planning cost ceiling: max projectile simulations per planAiTurn.
    * Analytic worst case today is ~5034 (17 positions x 296 sims + validation),
    * so this headroom is for future rope/pickup/explore actions, not today.
