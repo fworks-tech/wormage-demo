@@ -1,5 +1,5 @@
 import { configKey } from './types';
-import type { Difficulty, GameSettings, MapId, WeaponId, WindSetting } from './types';
+import type { CpuProfile, Difficulty, GameSettings, MapId, WeaponId, WindSetting } from './types';
 import { WEAPONS as CONTENT_WEAPONS, WEAPON_ORDER as CONTENT_WEAPON_ORDER } from '../content/weapons';
 import { TEAM_COLOR_TOKENS } from './palette';
 
@@ -103,6 +103,43 @@ export const AI = {
    */
   planSimBudget: 12000,
 } as const;
+
+/** Behavior weights a CPU profile moves. Damage itself stays absolute. */
+export interface CpuProfileWeights {
+  threatBonus: number;
+  revengeBonus: number;
+  ropeAscentCost: number;
+  pickupScale: number;
+  exploreScale: number;
+}
+
+export const CPU_PROFILES: Record<CpuProfile, { label: string; blurb: string; weights: CpuProfileWeights }> = {
+  textbook: {
+    label: 'Textbook',
+    blurb: 'Balanced fundamentals, no grudges.',
+    weights: { threatBonus: AI.threatBonus, revengeBonus: AI.revengeBonus, ropeAscentCost: AI.ropeAscentCost, pickupScale: 1, exploreScale: 1 },
+  },
+  gremlin: {
+    label: 'Gremlin',
+    blurb: 'Hoards crates and holds grudges.',
+    weights: { threatBonus: AI.threatBonus, revengeBonus: 30, ropeAscentCost: AI.ropeAscentCost, pickupScale: 2, exploreScale: 0.5 },
+  },
+  scout: {
+    label: 'Scout',
+    blurb: 'Roams far, ropes light, fights late.',
+    weights: { threatBonus: 0, revengeBonus: 0, ropeAscentCost: 2, pickupScale: 0.5, exploreScale: 2 },
+  },
+  devil: {
+    label: 'Devil',
+    blurb: 'Aggressive, curious and rope-happy. No mercy.',
+    weights: { threatBonus: 34, revengeBonus: 20, ropeAscentCost: 2, pickupScale: 1, exploreScale: 1.5 },
+  },
+} as const;
+
+/** Weights for a profile, defaulting to textbook for legacy configs. */
+export function profileWeights(profile?: CpuProfile): CpuProfileWeights {
+  return CPU_PROFILES[profile ?? 'textbook'].weights;
+}
 
 export const WORM = {
   radius: 11,
@@ -260,6 +297,10 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
       typeof merged.humanCount === 'number'
         ? Math.min(2, Math.max(1, Math.round(merged.humanCount)))
         : merged.hotseat ? 2 : 1,
+    cpuProfile:
+      merged.cpuProfile === 'textbook' || merged.cpuProfile === 'gremlin' || merged.cpuProfile === 'scout' || merged.cpuProfile === 'devil'
+        ? merged.cpuProfile
+        : 'textbook',
     teamNames: Array.isArray(merged.teamNames)
       ? merged.teamNames
           .slice(0, 4)

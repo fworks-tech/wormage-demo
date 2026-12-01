@@ -1,7 +1,7 @@
-import { DIFFICULTY, TURN_SECONDS, TEAM_PALETTE, humanCountFor, randomTeamName, teamMixLabel } from '../game/config';
+import { DIFFICULTY, TURN_SECONDS, TEAM_PALETTE, CPU_PROFILES, humanCountFor, randomTeamName, teamMixLabel } from '../game/config';
 import { TEAM_COLOR_TOKENS } from '../game/palette';
 import type { CSSProperties } from 'react';
-import type { Difficulty, GameSettings, LoadoutId, MapId, ModeId, WindSetting } from '../game/types';
+import type { CpuProfile, Difficulty, GameSettings, LoadoutId, MapId, ModeId, WindSetting } from '../game/types';
 
 interface GameSettingsFieldsProps {
   settings: GameSettings;
@@ -176,6 +176,25 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
           {(Object.keys(DIFFICULTY) as Difficulty[]).map((key) => (
             <option key={key} value={key}>
               {DIFFICULTY[key].label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="option-row">
+        <label htmlFor="cpu-profile">
+          <span>CPU style</span>
+          <small>{CPU_PROFILES[settings.cpuProfile ?? 'textbook'].blurb}</small>
+        </label>
+        <select
+          id="cpu-profile"
+          value={settings.cpuProfile ?? 'textbook'}
+          onChange={(e) => update('cpuProfile', e.target.value as CpuProfile)}
+          data-testid="select-cpu-profile"
+        >
+          {(Object.keys(CPU_PROFILES) as CpuProfile[]).map((key) => (
+            <option key={key} value={key}>
+              {CPU_PROFILES[key].label}
             </option>
           ))}
         </select>

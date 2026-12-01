@@ -15,7 +15,7 @@ import {
   simBodies,
   simulateShot,
 } from '../../src/game/ai';
-import { AI, AIM, DIFFICULTY, JUMP_REACH, RETREAT_SECONDS, ROPE, WATER_Y, WEAPONS, WORM } from '../../src/game/config';
+import { AI, AIM, CPU_PROFILES, DIFFICULTY, JUMP_REACH, RETREAT_SECONDS, ROPE, WATER_Y, WEAPONS, WORM, profileWeights } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { Terrain } from '../../src/game/terrain';
 import type { MatchConfig } from '../../src/game/types';
@@ -1012,4 +1012,76 @@ test('the CPU heads for novel ground when it has no good shot', () => {
     rng: () => 0.5,
   });
   expect(strongPlan?.kind).toBe('attack');
+});
+
+test('personality weights keep textbook as the neutral default', () => {
+  expect(profileWeights()).toEqual(CPU_PROFILES.textbook.weights);
+  expect(profileWeights(undefined)).toEqual(CPU_PROFILES.textbook.weights);
+  for (const key of ['textbook', 'gremlin', 'scout', 'devil'] as const) {
+    expect(CPU_PROFILES[key].label.length).toBeGreaterThan(0);
+    expect(CPU_PROFILES[key].blurb.length).toBeGreaterThan(0);
+    const w = CPU_PROFILES[key].weights;
+    expect(w.pickupScale).toBeGreaterThan(0);
+    expect(w.exploreScale).toBeGreaterThan(0);
+  }
+  // The deal each profile offers, in one line per temperament.
+  expect(CPU_PROFILES.devil.weights.ropeAscentCost).toBeLessThan(CPU_PROFILES.textbook.weights.ropeAscentCost);
+  expect(CPU_PROFILES.gremlin.weights.pickupScale).toBeGreaterThan(1);
+  expect(CPU_PROFILES.scout.weights.exploreScale).toBeGreaterThan(1);
+  expect(CPU_PROFILES.scout.weights.threatBonus).toBe(0);
+});
+
+test('personalities decide differently on the same board', () => {
+  const ammo = { bazooka: Infinity, grenade: 0, shotgun: 0, dynamite: 0, medkit: 0, shield: 0 };
+  const planFor = (terrain: { isSolid: (x: number, y: number) => boolean; groundY: (x: number, fromY: number, maxDown?: number) => number | null; waterY: number }, worm: { id: string; teamId: number; x: number; y: number; hp: number }, enemy: { id: string; teamId: number; x: number; y: number; hp: number }, profile: 'textbook' | 'gremlin' | 'scout' | 'devil', pickups: Array<{ x: number; y: number; kind: 'secret' }> = []) =>
+    planAiTurn({
+      terrain, worm, worms: [worm, enemy], ammo: { ...ammo }, pickups, profile,
+      wind: 0, timeLeft: 45, difficulty: { angleError: 0, powerError: 0 }, rng: () => 0.5,
+    });
+
+  // A rim shot that only pays because the victim threatens our worms: the
+  // scout (threat-blind) stays down while the others rope up for it.
+  const blocks: Array<[number, number, number]> = [[1200, 1260, 420], [800, 860, 300], [700, 760, 420]];
+  const ridge = {
+    isSolid: (x: number, y: number) => {
+      if (y >= 500) return true;
+      return blocks.some(([x0, x1, top]) => x >= x0 && x <= x1 && y >= top);
+    },
+    groundY: (x: number, fromY: number, maxDown = 260) => {
+      const tops = [500];
+      for (const [x0, x1, top] of blocks) if (x >= x0 && x <= x1) tops.push(top);
+      const top = Math.min(...tops);
+      return fromY <= top && fromY + maxDown >= top ? top : null;
+    },
+    waterY: WATER_Y,
+  };
+  const ridgeWorm = { id: 'a', teamId: 0, x: 350, y: 500, hp: 100 };
+  const ridgeEnemy = { id: 'b', teamId: 1, x: 1000, y: 500, hp: 100 };
+  expect(planFor(ridge, ridgeWorm, ridgeEnemy, 'textbook')?.kind).toBe('rope');
+  expect(planFor(ridge, ridgeWorm, ridgeEnemy, 'devil')?.kind).toBe('rope');
+  const scoutPlan = planFor(ridge, ridgeWorm, ridgeEnemy, 'scout');
+  expect(scoutPlan?.kind).toBe('attack');
+  expect(scoutPlan?.fireX).toBe(200);
+
+  // Same weak-attack field as the pickup test: the gremlin's double crate
+  // value pulls it onto the crate while textbook settles nearby.
+  const flat: Array<[number, number, number]> = [[1200, 1260, 410]];
+  const field = {
+    isSolid: (x: number, y: number) => {
+      if (y >= 500) return true;
+      return flat.some(([x0, x1, top]) => x >= x0 && x <= x1 && y >= top);
+    },
+    groundY: (x: number, fromY: number, maxDown = 260) => {
+      const tops = [500];
+      for (const [x0, x1, top] of flat) if (x >= x0 && x <= x1) tops.push(top);
+      const top = Math.min(...tops);
+      return fromY <= top && fromY + maxDown >= top ? top : null;
+    },
+    waterY: WATER_Y,
+  };
+  const worm = { id: 'a', teamId: 0, x: 500, y: 500, hp: 100 };
+  const enemy = { id: 'b', teamId: 1, x: 1250, y: 500, hp: 100 };
+  const crate = [{ x: 500, y: 500, kind: 'secret' as const }];
+  expect(planFor(field, worm, enemy, 'textbook', crate)?.fireX).toBe(600);
+  expect(planFor(field, worm, enemy, 'gremlin', crate)?.fireX).toBe(500);
 });

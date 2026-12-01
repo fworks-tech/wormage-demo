@@ -6,6 +6,8 @@ export type ModeId = 'deathmatch' | 'assassinate' | 'sudden-death' | 'fort';
 export type LoadoutId = 'default' | 'heavy' | 'scout';
 export type Difficulty = 'rookie' | 'veteran' | 'elite';
 export type WindSetting = 'off' | 'light' | 'strong';
+/** CPU temperament. Aim error stays on difficulty; profiles only move behavior weights. */
+export type CpuProfile = 'textbook' | 'gremlin' | 'scout' | 'devil';
 export type EndReason = 'time' | 'wipeout' | 'surrender';
 
 /**
@@ -45,6 +47,8 @@ export interface GameSettings {
   hotseat?: boolean;
   /** Human-controlled teams (1-2); the rest are CPU. Defaults to 2 in hotseat, 1 otherwise. */
   humanCount?: number;
+  /** CPU temperament; aim error stays on difficulty. Defaults to textbook. */
+  cpuProfile?: CpuProfile;
   teamCount?: number;
   teamNames?: string[];
   /** Per-team color tokens; invalid entries fall back to the palette default. */
@@ -63,6 +67,8 @@ export interface MatchConfig {
   hotseat?: boolean;
   /** Human-controlled teams (1-2); the rest are CPU. Defaults to 2 in hotseat, 1 otherwise. */
   humanCount?: number;
+  /** CPU temperament; aim error stays on difficulty. Defaults to textbook. */
+  cpuProfile?: CpuProfile;
   teamCount?: number;
   teamNames?: string[];
   /** Per-team color tokens; invalid entries fall back to the palette default. */

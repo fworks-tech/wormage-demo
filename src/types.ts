@@ -1,4 +1,4 @@
-import type { EndReason, TeamSnapshot } from './game/types';
+import type { CpuProfile, EndReason, TeamSnapshot } from './game/types';
 
 export interface SessionConfig {
   turnSeconds: number;
@@ -10,6 +10,7 @@ export interface SessionConfig {
   loadout?: 'default' | 'heavy' | 'scout';
   hotseat?: boolean;
   humanCount?: number;
+  cpuProfile?: CpuProfile;
   teamCount?: number;
   teamNames?: string[];
   teamColors?: string[];

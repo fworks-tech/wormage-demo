@@ -1707,6 +1707,7 @@ export class GameEngine {
       mines: this.loot.filter(l=>l.kind==='mine' && l.x>=0).map(l=>({x:l.x,y:l.y})),
       pickups: this.loot.filter((l) => l.x >= 0 && l.kind !== 'mine').map((l) => ({ x: l.x, y: l.y, kind: l.kind as 'ammo' | 'secret' })),
       exploreTargets: this.terrain.shafts.map((x) => ({ x, y: this.terrain.surfaceY(x) })),
+      profile: this.config.cpuProfile,
     });
   }
 
@@ -1722,6 +1723,7 @@ export class GameEngine {
       wind: this.wind,
       revengeFocus: this.revengeFocusByTeam[this.activeTeam] ?? null,
       retreatX,
+      profile: this.config.cpuProfile,
     });
   }
 
@@ -1737,6 +1739,8 @@ export class GameEngine {
       this.wind,
       DIFFICULTY[this.config.difficulty],
       this.rng,
+      undefined,
+      this.config.cpuProfile,
     );
     if (!shot) {
       this.logDebug('ai.noFallbackShot', 'AI found no damaging fallback shot', { wormId: worm.id, targetId: target.id, x: worm.x, y: worm.y }, 'cpu', worm.id, 'warn');
