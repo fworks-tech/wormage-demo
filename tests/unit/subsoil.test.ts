@@ -35,14 +35,18 @@ test('tunnel and hall cuts never open a hole to the sky', () => {
       for (const cut of terrain.generationCuts) {
         // Entry trenches are deliberately open to the sky and use radius <= 18.
         if (cut.radius < 20) continue;
-        expect(
-          cut.y - cut.radius,
-          `${map} seed ${seed} cut at (${Math.round(cut.x)},${Math.round(cut.y)}) stays below the surface`,
-        ).toBeGreaterThan(terrain.surfaceY(cut.x));
+        for (let dx = -cut.radius; dx <= cut.radius; dx += 4) {
+          const x = cut.x + dx;
+          const top = cut.y - Math.sqrt(Math.max(0, cut.radius * cut.radius - dx * dx));
+          expect(
+            top,
+            `${map} seed ${seed} cut at (${Math.round(x)},${Math.round(top)}) stays below the surface`,
+          ).toBeGreaterThan(terrain.surfaceY(x));
+        }
       }
     }
   }
-});
+}, 20000);
 
 test('cavern entries are walkable ramps, not pits', () => {
   const terrain = new Terrain(SEED, 'canyon');

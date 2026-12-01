@@ -65,6 +65,7 @@ function descend(map: MapId, seed: number, mouthX: number, dir: 1 | -1): Descent
   const target = Math.max(surface + 150, engine.terrain.waterY - 305);
   let deepest = worm.y;
   let embedded = 0;
+  let reachedTarget = false;
   let prevY = worm.y;
   let airDrop = 0;
   let maxAirDrop = 0;
@@ -81,10 +82,13 @@ function descend(map: MapId, seed: number, mouthX: number, dir: 1 | -1): Descent
     // Chest probe: the feet overlap the ground cell by design, the chest
     // must stay in open air.
     if (engine.terrain.isSolid(worm.x, worm.y - 12)) embedded += 1;
-    if (worm.onGround && worm.y >= target) break;
+    if (worm.onGround && worm.y >= target) {
+      reachedTarget = true;
+      break;
+    }
   }
   maxAirDrop = Math.max(maxAirDrop, airDrop);
-  const underground = worm.alive && worm.y >= engine.terrain.surfaceY(worm.x) + 60;
+  const underground = reachedTarget && worm.alive && worm.y >= engine.terrain.surfaceY(worm.x) + 60;
   return {
     x: worm.x,
     y: worm.y,

@@ -138,6 +138,16 @@ export class Terrain {
     }
   }
 
+  /** Lowest center that keeps the whole circle below the local surface. */
+  private belowSurface(x: number, y: number, radius: number): number {
+    let center = y;
+    for (let dx = -radius; dx <= radius; dx += 4) {
+      const halfHeight = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+      center = Math.max(center, this.surfaceAt(x + dx) + halfHeight + 8);
+    }
+    return center;
+  }
+
   /**
    * Organic subsoil in the Worms spirit: two tall tunnel levels with winding
    * walls, wider interior halls, and sloped walk-in ramps instead of vertical
@@ -162,8 +172,7 @@ export class Terrain {
         // On shallow maps the surface can fall inside the tunnel envelope.
         // Push that stretch down instead of opening an unintended sky hole
         // (and a pit outside the two walk-in mouths).
-        const carveY = Math.max(y, this.surfaceAt(x) + radius + 8);
-        cut(x, carveY, radius);
+        cut(x, this.belowSurface(x, y, radius), radius);
       }
       // Interior halls: overlapping chambers along the level, Worms-style saloons.
       const halls = 1 + Math.floor(rng() * 2);
@@ -174,7 +183,7 @@ export class Terrain {
           const radius = 20 + rng() * 8;
           const cy = hy + Math.sin(k * 1.2) * 8;
           const cx = hx + k * 30;
-          cut(cx, Math.max(cy, this.surfaceAt(cx) + radius + 8), radius);
+          cut(cx, this.belowSurface(cx, cy, radius), radius);
         }
       }
     }
