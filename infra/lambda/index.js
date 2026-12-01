@@ -944,6 +944,7 @@ async function joinOnlineMatch(event, rawCode, ddbClient = ddb, authenticatedPla
   if (!got.Item) return json(404, { message: 'match not found' });
   const match = got.Item;
   if (match.actionLogVersion !== ACTION_LOG_VERSION) return legacyGone();
+  if (match.engineVersion !== ENGINE_VERSION) return engineGone();
   const teamName = isStr(body.teamName) ? body.teamName : `Team ${(Array.isArray(match.players) ? match.players.length : 0) + 1}`;
 
   if (Array.isArray(match.players) && match.players.some((p) => p && p.playerId === body.playerId)) {
@@ -993,6 +994,7 @@ async function getOnlineMatch(event, rawCode, ddbClient = ddb, authenticatedPlay
   if (!got.Item) return json(404, { message: 'match not found' });
   let match = got.Item;
   if (match.actionLogVersion !== ACTION_LOG_VERSION) return legacyGone();
+  if (match.engineVersion !== ENGINE_VERSION) return engineGone();
   if (authenticatedPlayerId && !(Array.isArray(match.players) && match.players.some((player) => player && player.playerId === authenticatedPlayerId))) {
     return json(403, { message: 'not a participant' });
   }
@@ -1089,10 +1091,10 @@ async function replayOnlineMatch(code, ddbClient, authenticatedPlayerId) {
   const got = await client.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + normalized, sk: 'META' } }));
   if (!got.Item) return null;
   if (got.Item.actionLogVersion !== ACTION_LOG_VERSION) return LEGACY_MATCH;
-  if (got.Item.engineVersion !== ENGINE_VERSION) return ENGINE_MISMATCH;
   if (authenticatedPlayerId && !(Array.isArray(got.Item.players) && got.Item.players.some((player) => player && player.playerId === authenticatedPlayerId))) {
     return FORBIDDEN_MATCH;
   }
+  if (got.Item.engineVersion !== ENGINE_VERSION) return ENGINE_MISMATCH;
   const log = await getActionLog(normalized, client);
   return replayActionLog({ GameEngine, match: got.Item, actions: log.actions });
 }
@@ -1323,6 +1325,7 @@ async function forfeitOnlineMatch(event, rawCode, ddbClient, authenticatedPlayer
   if (!got.Item) return json(404, { message: 'match not found' });
   const match = got.Item;
   if (match.actionLogVersion !== ACTION_LOG_VERSION) return legacyGone();
+  if (match.engineVersion !== ENGINE_VERSION) return engineGone();
   const players = Array.isArray(match.players) ? match.players : [];
   if (!players.some((p) => p && p.playerId === body.playerId)) return json(403, { message: 'not a participant' });
 

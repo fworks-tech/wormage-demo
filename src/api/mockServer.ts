@@ -1,5 +1,6 @@
 import { GameEngine, WEAPONS } from '../game/engine';
 import { FIXED_DT } from '../game/config';
+import { ENGINE_VERSION } from '../game/engineVersion';
 import type { MatchConfig } from '../game/types';
 import type { OnlineActionLogEntry } from '../api/types';
 import { configKey } from '../game/types';
@@ -340,6 +341,11 @@ export function isLegacyOnlineMatch(code: string): boolean {
   return !!match && match.actionLogVersion !== 2;
 }
 
+export function isEngineMismatchOnlineMatch(code: string): boolean {
+  const match = getOnlineDb().matches[code.toUpperCase()];
+  return !!match && match.actionLogVersion === 2 && match.engineVersion !== ENGINE_VERSION;
+}
+
 export function createOnlineMatch(input: {
   playerId: string;
   playerName: string;
@@ -368,6 +374,7 @@ export function createOnlineMatch(input: {
     turnSeconds: input.settings?.turnSeconds ?? 45,
     winnerTeam: null,
     endReason: null,
+    engineVersion: ENGINE_VERSION,
     revision: 0,
   };
   db.matches[code] = match;
@@ -380,6 +387,7 @@ export function joinOnlineMatch(code: string, input: { playerId: string; playerN
   const match = db.matches[code.toUpperCase()];
   if (!match) return { error: 'not_found' };
   if (match.actionLogVersion !== 2) return { error: 'legacy online match is no longer supported', status: 410 };
+  if (match.engineVersion !== ENGINE_VERSION) return { error: 'engine version mismatch: match uses different rules', status: 409 };
   if (match.players.some((p) => p.playerId === input.playerId)) {
     return { code: match.code, match };
   }
@@ -412,6 +420,7 @@ export function submitOnlineAction(code: string, input: { playerId: string; acti
   const match = db.matches[code.toUpperCase()];
   if (!match) return { error: 'match not found', status: 404 };
   if (match.actionLogVersion !== 2) return { error: 'legacy online match is no longer supported', status: 410 };
+  if (match.engineVersion !== ENGINE_VERSION) return { error: 'engine version mismatch: match uses different rules', status: 409 };
 
   const syncId = input.action.type === 'endTurn' && input.clientActionId.endsWith('-endTurn-sync')
     ? input.clientActionId
@@ -528,6 +537,7 @@ export function forfeitOnlineMatch(code: string, playerId: string): { code: stri
   const match = db.matches[code.toUpperCase()];
   if (!match) return { error: 'match not found', status: 404 };
   if (match.actionLogVersion !== 2) return { error: 'legacy online match is no longer supported', status: 410 };
+  if (match.engineVersion !== ENGINE_VERSION) return { error: 'engine version mismatch: match uses different rules', status: 409 };
   if (!match.players.some((p) => p.playerId === playerId)) return { error: 'not a participant', status: 403 };
 
   if (match.winnerTeam != null) {
@@ -545,7 +555,7 @@ export function forfeitOnlineMatch(code: string, playerId: string): { code: stri
 export function getOnlineMatch(code: string): OnlineMatch | null {
   const db = getOnlineDb();
   const match = db.matches[code.toUpperCase()];
-  if (!match || match.actionLogVersion !== 2) return null;
+  if (!match || match.actionLogVersion !== 2 || match.engineVersion !== ENGINE_VERSION) return null;
   // Attach action log for replay.
   const log = (db.actionLogs || {})[code.toUpperCase()];
   if (log && Array.isArray(log.actions)) {

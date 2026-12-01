@@ -1204,6 +1204,26 @@ test('actions and replay reject a match recorded with another engine version', a
   assert.equal(replay, L.ENGINE_MISMATCH);
 });
 
+test('join, get and forfeit reject a match recorded with another engine version', async () => {
+  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice', settings: { seed: 777, wormsPerTeam: 2 } }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  ddb.store.get(`ONLINE#${code}#META`).engineVersion = 4;
+
+  const join = await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p3', playerName: 'C' }), code, ddb);
+  assert.equal(join.statusCode, 409);
+  assert.match(JSON.parse(join.body).message, /engine version mismatch/);
+
+  const got = await L.getOnlineMatch(ev('GET', `/api/matches/online/${code}`), code, ddb, 'p1');
+  assert.equal(got.statusCode, 409);
+  assert.match(JSON.parse(got.body).message, /engine version mismatch/);
+
+  const forfeited = await L.forfeitOnlineMatch(ev('POST', `/api/matches/online/${code}/forfeit`, {}, { playerId: 'p1' }), code, ddb);
+  assert.equal(forfeited.statusCode, 409);
+  assert.match(JSON.parse(forfeited.body).message, /engine version mismatch/);
+});
+
 test('submitAction rejects a far-future tick that lands on the opponent turn', async () => {
   const ddb = makeMockDdb();
   const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice', settings: { seed: 777, wormsPerTeam: 2, turnSeconds: 30 } }), ddb);

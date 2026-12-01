@@ -50,13 +50,16 @@ judgment calls and will need playtesting; any future map needs a water entry.
 ## Accepted limits (review 2026-11-30)
 
 Non-island generation changed the simulation rules, so `ENGINE_VERSION` was
-bumped to 5. Online action submission and replay now reject a match recorded
-under another engine version with HTTP 409 instead of reconstructing it under
-different geometry; existing v4 matches stay archived but cannot be resumed.
-Island generation is untouched and stays the stable, replay-safe map. The
-infra deploy workflow also triggers on `src/game/**` and `src/content/**`
-because the Lambda rebuilds its engine bundle from those sources. Follow-up
-(#386) covers a general replay-schema version.
+bumped to 5. Online action submission, replay, get, join and forfeit reject a
+match recorded under another engine version with HTTP 409 instead of
+reconstructing or advancing it under different geometry; the client also blocks
+display and submission when the match version differs. Existing v4 matches stay
+archived but cannot be resumed. Engine deploys are forward-only while matches
+of the current version exist: rolling back the Lambda to v4 cannot protect v5
+records already in the store. Island generation is untouched and stays the
+stable, replay-safe map. The infra deploy workflow also triggers on
+`src/game/**` and `src/content/**` because the Lambda rebuilds its engine bundle
+from those sources. Follow-up (#386) covers a general replay-schema version.
 
 Sea levels clamp into small worlds (`clampWaterY`): the `?mapSize=1` debug
 arena keeps visible water instead of drowning the map off-screen.
