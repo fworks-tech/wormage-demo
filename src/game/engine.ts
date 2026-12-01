@@ -1411,6 +1411,18 @@ export class GameEngine {
           }
         }
         const nextY = worm.y + dy / steps;
+        if (dy < 0 && this.terrain.isSolid(worm.x, nextY - 24)) {
+          // Rising head-first into rock bonks: back the feet out below the
+          // ceiling and keep falling. The landing branch below would plant the
+          // feet inside the ceiling with onGround set, then walk the worm up
+          // through it.
+          let airY = nextY - 24;
+          let guard = 0;
+          while (guard++ < 64 && this.terrain.isSolid(worm.x, airY)) airY += 1;
+          if (!this.terrain.isSolid(worm.x, airY)) worm.y = airY + 24;
+          worm.vy = 0;
+          break;
+        }
         const hit = this.terrain.isSolid(worm.x, nextY);
         if (hit) {
           const landing = this.terrain.groundY(worm.x, nextY - Math.abs(dy / steps) - 6, 18);
@@ -1598,10 +1610,6 @@ export class GameEngine {
 
         if (p.x < -60 || p.x > WORLD_W + 60 || p.y > this.terrain.waterY) {
           this.events.push({ type: 'splash', x: Math.max(0, Math.min(WORLD_W, p.x)), y: this.terrain.waterY });
-          consumed = true;
-          break;
-        }
-        if (p.y > 760) {
           consumed = true;
           break;
         }

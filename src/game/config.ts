@@ -29,6 +29,14 @@ export function waterYFor(map?: MapId): number {
   return WATER_BY_MAP[map ?? 'island'] ?? WATER_BY_MAP.island;
 }
 
+/**
+ * Clamp a sea level into the world so the small debug arena (?mapSize=1,
+ * WORLD_H 720) keeps visible water instead of drowning the map off-screen.
+ */
+export function clampWaterY(level: number, worldH = WORLD_H): number {
+  return Math.min(level, worldH - 48);
+}
+
 export const GRAVITY = 780;
 export const PROJECTILE_GRAVITY = 520;
 export const WIND_FACTOR = 0.9;

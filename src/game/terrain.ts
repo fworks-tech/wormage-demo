@@ -1,4 +1,4 @@
-import { WORLD_H, WORLD_W, waterYFor } from './config';
+import { WORLD_H, WORLD_W, clampWaterY, waterYFor } from './config';
 import type { MapId } from './types';
 
 const CELL = 4;
@@ -67,6 +67,12 @@ export class Terrain {
   readonly waterY: number;
   /** Surface-shaft x positions, used by tests and (later) the exploration scorer. */
   readonly shafts: ReadonlyArray<number> = [];
+  /**
+   * Circles carved during generation (tunnels, shafts). The painter replays
+   * them because onCarve attaches only after construction; runtime carves go
+   * through onCarve instead and never land here.
+   */
+  readonly generationCuts: Array<{ x: number; y: number; radius: number }> = [];
   /** Fired after the mask changes. One listener: the renderer repaints its canvas. */
   onCarve: ((x: number, y: number, radius: number) => void) | null = null;
   private readonly surfaceAt: (x: number) => number;
@@ -74,7 +80,7 @@ export class Terrain {
   constructor(seed: number, theme: string = 'island') {
     this.seed = seed >>> 0;
     this.theme = theme;
-    const waterY = waterYFor(theme as MapId);
+    const waterY = clampWaterY(waterYFor(theme as MapId));
     this.waterY = waterY;
     const rng = mulberry32(this.seed);
     const [big, medium, small] = NOISE_POINTS.map((points) => smoothNoise(rng, points));
@@ -140,19 +146,25 @@ export class Terrain {
     const rng = mulberry32((this.seed ^ 0x9e3779b9) >>> 0);
     const levels = [waterY - 130, waterY - 235].filter((level) => level > 300);
     const phase = rng() * Math.PI * 2;
+    const cut = (x: number, y: number, radius: number) => {
+      this.carve(x, y, radius);
+      this.generationCuts.push({ x, y, radius });
+    };
     for (const level of levels) {
       for (let x = 40; x <= WORLD_W - 40; x += 8) {
         const y = level + Math.sin(x * 0.004 + phase) * 28;
-        this.carve(x, y, 15);
+        cut(x, y, 15);
       }
     }
     const shafts: number[] = [];
-    const deepest = levels.length > 0 ? levels[levels.length - 1] + 40 : waterY - 90;
+    // Reach past the deepest tunnel floor (center + sway + carve radius +
+    // shaft radius) so every shaft opens into every tunnel level.
+    const deepest = levels.length > 0 ? Math.max(...levels) + 60 : waterY - 90;
     for (let i = 0; i < 2; i += 1) {
       const x = Math.round((WORLD_W * (0.3 + 0.4 * rng())) / 4) * 4;
       const top = this.surfaceAt(x) + 4;
       // Open column from just under the surface to below the lowest tunnel.
-      for (let y = top; y <= deepest; y += 8) this.carve(x, y, 12);
+      for (let y = top; y <= deepest; y += 8) cut(x, y, 12);
       shafts.push(x);
     }
     return shafts;

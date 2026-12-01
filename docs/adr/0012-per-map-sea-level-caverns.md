@@ -38,6 +38,17 @@ reachability) read the per-map level from the terrain instead of the constant.
 ## Consequences
 
 Map choice becomes strategic (canyon has deep walls and caverns, island stays
-classic). ICavern shafts are public data so the future exploration scorer can
+classic). Cavern shafts are public data so the future exploration scorer can
 target them. Per-map tuning lives in one table. Cost: initial water values are
 judgment calls and will need playtesting; any future map needs a water entry.
+
+## Accepted limits (review 2026-11-30)
+
+Non-island generation is unversioned: an action log recorded on one build can
+reconstruct different subsoil on another, so cross-version replays of cavern
+maps are unsupported. Island generation is untouched and stays the stable,
+replay-safe map. A generator version pin belongs with the online protocol work
+(#18), not this branch.
+
+Sea levels clamp into small worlds (`clampWaterY`): the `?mapSize=1` debug
+arena keeps visible water instead of drowning the map off-screen.
