@@ -185,3 +185,10 @@ Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.r
 
 **Why:** one gate and one falloff keep three action kinds comparable without a second planning pass, and the mouth bonus only spends the shared sim-free budget (no `simulateShot` involved).
 **Cost:** mouth-seeking only positions the worm at the entry; descending the shaft is still up to walking, falling and the rope logic, which later branches can score as a follow-up.
+
+## 27. CPU personalities are weight sets, not separate planners
+
+`CPU_PROFILES` (textbook/gremlin/scout/devil) only moves threat and revenge bonuses, rope cost, and pickup/explore scales; damage math and aim error stay shared. Planning and fire-time validation resolve the same weights from the match profile, so a plan can never disagree with its own revalidation.
+
+**Why:** one planner with four tunings is reviewable; four planners would quadruple the AI surface right after the budget work in #23. Aim stays on difficulty so “devil but clumsy” remains expressible.
+**Cost:** new behavior dimensions (e.g. per-team profiles, rope success learning) need new weight slots and the hunting loop in the personality tests to re-verify the flip geometries.

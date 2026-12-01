@@ -17,8 +17,10 @@ import {
   WIND_FACTOR,
   WORM,
   WORLD_W,
+  profileWeights,
 } from './config';
-import type { WeaponId } from './types';
+import type { CpuProfileWeights } from './config';
+import type { CpuProfile, WeaponId } from './types';
 
 /** The slice of Terrain a ballistic simulation needs. */
 export interface ShotTerrain {
@@ -86,6 +88,8 @@ export interface AiTurnInput {
   pickups?: Array<{ x: number; y: number; kind: 'ammo' | 'secret' }>;
   /** Novel-ground entries (shaft mouths); the subsoil the CPU should look at. */
   exploreTargets?: Array<{ x: number; y: number }>;
+  /** CPU temperament; defaults to textbook. */
+  profile?: CpuProfile;
   /** Filled with the projectile simulations planning consumed, when provided. */
   report?: { sims: number };
 }
@@ -269,6 +273,8 @@ export interface AiShotCheck {
   wind: number;
   revengeFocus?: { x: number; y: number } | null;
   retreatX?: number | null;
+  /** CPU temperament; defaults to textbook. */
+  profile?: CpuProfile;
 }
 
 /** Shotgun pellets collide with every live mob; other weapons keep the melee scope. */
@@ -290,9 +296,10 @@ function scoreVolleyShot(args: {
   scoringWorms: AiWorm[];
   revengeFocus?: { x: number; y: number } | null;
   budget: PlanBudget;
+  weights?: CpuProfileWeights;
 }): { score: number; allyDamage: number; validPellets: number } {
   const { terrain, weapon, originX, originY, angle, power, wind, bodies, shooter, scoringWorms, budget } = args;
-  const { revengeFocus = null } = args;
+  const { revengeFocus = null, weights = profileWeights() } = args;
   const def = WEAPONS[weapon];
   const spreads = weapon === 'shotgun' ? [0, SHOTGUN.spread] : [0];
   let score = 0;
@@ -320,7 +327,7 @@ function scoreVolleyShot(args: {
     // scores; terrain hits and explosives keep area scoring.
     const victims = weapon === 'shotgun' && impact.hit ? [impact.hit] : scoringWorms;
     allyDamage += collateral(impact.x, impact.y, weapon, shooter, victims).ally;
-    const pelletScore = damageScore(impact.x, impact.y, weapon, shooter, victims, revengeFocus, scoredPellets === 0, scoringWorms);
+    const pelletScore = damageScore(impact.x, impact.y, weapon, shooter, victims, revengeFocus, scoredPellets === 0, scoringWorms, weights);
     if (pelletScore > 0) scoredPellets += 1;
     score += pelletScore;
     // A pellet that kills its blocker opens the path for the next one.
@@ -343,8 +350,10 @@ export function isUsefulAiShot({
   wind,
   revengeFocus = null,
   retreatX = null,
+  profile,
 }: AiShotCheck, budget: PlanBudget = { used: 0, limit: AI.planSimBudget }): boolean {
   const def = WEAPONS[weapon];
+  const weights = profileWeights(profile);
   if (def.kind === 'utility') return true;
   if (def.kind === 'drop') {
     if (retreatX === null) return false;
@@ -354,7 +363,7 @@ export function isUsefulAiShot({
     if (AI.friendlyFireVeto && collateral(blast.x, blast.y, weapon, shooter, escapeWorms).ally > AI.friendlyFireTolerance) {
       return false;
     }
-    return damageScore(blast.x, blast.y, weapon, shooter, escapeWorms, revengeFocus) > 0;
+    return damageScore(blast.x, blast.y, weapon, shooter, escapeWorms, revengeFocus, true, undefined, weights) > 0;
   }
   const scope = shotgunScope(worms, mobBlockers, weapon);
   const volley = scoreVolleyShot({
@@ -370,6 +379,7 @@ export function isUsefulAiShot({
     scoringWorms: scope,
     revengeFocus,
     budget,
+    weights,
   });
   return volley.validPellets > 0 && (!AI.friendlyFireVeto || volley.allyDamage <= AI.friendlyFireTolerance) && volley.score > 0;
 }
@@ -386,6 +396,7 @@ export function planAiShot(
   difficulty: { angleError: number; powerError: number },
   rng: () => number,
   budget: PlanBudget = { used: 0, limit: AI.planSimBudget },
+  profile?: CpuProfile,
 ): ShotPlan | null {
   const enemies = worms.filter((w) => w.id !== shooter.id && w.teamId !== shooter.teamId);
   const target = enemies.reduce<AiWorm | null>((nearest, enemy) => {
@@ -415,7 +426,7 @@ export function planAiShot(
       if (!result.valid) continue;
       const coll = collateral(result.x, result.y, 'bazooka', shooter, worms);
       if (AI.friendlyFireVeto && coll.ally > AI.friendlyFireTolerance) continue;
-      const score = damageScore(result.x, result.y, 'bazooka', shooter, worms);
+      const score = damageScore(result.x, result.y, 'bazooka', shooter, worms, null, true, undefined, profileWeights(profile));
       if (score <= 0) continue;
       if (!best || score > best.score) best = { score, angle, power };
     }
@@ -437,6 +448,7 @@ export function planAiShot(
     angle: shot.angle,
     power: shot.power,
     wind,
+    profile,
   }, budget) ? shot : null;
 }
 
@@ -446,7 +458,8 @@ export function planAiShot(
  * enemies is weighed against damage to allies and the shooter.
  */
 export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
-  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [], pickups = [], exploreTargets = [] } = input;
+  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [], pickups = [], exploreTargets = [], profile } = input;
+  const weights = profileWeights(profile);
   const budget: PlanBudget = { used: 0, limit: AI.planSimBudget };
   const report = () => {
     if (input.report) input.report.sims = budget.used;
@@ -486,15 +499,15 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     } else {
       candidate =
         def.kind === 'drop'
-          ? planDrop(terrain, weapon, pos, worm, worms, enemies, revengeFocus)
-          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus, mobBlockers, budget);
+          ? planDrop(terrain, weapon, pos, worm, worms, enemies, revengeFocus, weights)
+          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus, mobBlockers, budget, weights);
     }
       if (!candidate) continue;
       // Prefer a short walk when two plans do the same damage.
       candidate.score -= (Math.abs(pos.x - worm.x) / WORM.walkSpeed) * 0.4;
       // A rope ascent costs time and can fail: only take one when it unlocks better damage.
       const kind: AiActionKind = needsRope(worm.y, pos.y) ? 'rope' : 'attack';
-      if (kind === 'rope') candidate.score -= AI.ropeAscentCost;
+      if (kind === 'rope') candidate.score -= weights.ropeAscentCost;
       scored.push({ attack: candidate.score, kind, weapon, fireX: pos.x, fireY: pos.y, candidate });
     }
   }
@@ -505,8 +518,8 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     let score = s.attack;
     let kind = s.kind;
     if (detour) {
-      const loot = pickupValue(terrain, worm, { x: s.fireX, y: s.fireY }, pickups);
-      const novel = exploreValue(terrain, worm, { x: s.fireX, y: s.fireY }, exploreTargets);
+      const loot = pickupValue(terrain, worm, { x: s.fireX, y: s.fireY }, pickups, weights.pickupScale);
+      const novel = exploreValue(terrain, worm, { x: s.fireX, y: s.fireY }, exploreTargets, weights.exploreScale);
       if (loot + novel > 0) {
         score += loot + novel;
         kind = loot >= novel ? 'pickup' : 'explore';
@@ -553,6 +566,7 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     wind,
     revengeFocus,
     retreatX: plan.retreatX,
+    profile,
   }, budget);
   report();
   return useful ? plan : null;
@@ -604,12 +618,13 @@ export function pickupValue(
   from: { x: number; y: number },
   pos: { x: number; y: number },
   pickups: Array<{ x: number; y: number; kind: 'ammo' | 'secret' }>,
+  scale = 1,
 ): number {
   return proximityBonus(
     terrain,
     from,
     pos,
-    pickups.map((p) => ({ x: p.x, y: p.y, worth: p.kind === 'secret' ? AI.pickupSecretValue : AI.pickupAmmoValue })),
+    pickups.map((p) => ({ x: p.x, y: p.y, worth: (p.kind === 'secret' ? AI.pickupSecretValue : AI.pickupAmmoValue) * scale })),
     AI.pickupRadius,
   );
 }
@@ -623,12 +638,13 @@ export function exploreValue(
   from: { x: number; y: number },
   pos: { x: number; y: number },
   targets: Array<{ x: number; y: number }>,
+  scale = 1,
 ): number {
   return proximityBonus(
     terrain,
     from,
     pos,
-    targets.map((t) => ({ x: t.x, y: t.y, worth: AI.exploreMouthValue })),
+    targets.map((t) => ({ x: t.x, y: t.y, worth: AI.exploreMouthValue * scale })),
     AI.exploreRadius,
   );
 }
@@ -719,6 +735,7 @@ function planProjectile(
   revengeFocus: { x: number; y: number } | null = null,
   blockers: AiWorm[] = [],
   budget: PlanBudget = { used: 0, limit: AI.planSimBudget },
+  weights: CpuProfileWeights = profileWeights(),
 ): Candidate | null {
   const target = enemies.reduce((nearest, enemy) => {
     const d = Math.hypot(enemy.x - pos.x, enemy.y - pos.y);
@@ -751,6 +768,7 @@ function planProjectile(
       scoringWorms,
       revengeFocus,
       budget,
+      weights,
     });
     if (volley.validPellets === 0 || (!allowFriendlyFire && AI.friendlyFireVeto && volley.allyDamage > AI.friendlyFireTolerance)) {
       return null;
@@ -794,6 +812,7 @@ function planDrop(
   worms: AiWorm[],
   enemies: AiWorm[],
   revengeFocus: { x: number; y: number } | null = null,
+  weights: CpuProfileWeights = profileWeights(),
 ): Candidate | null {
   const def = WEAPONS[weapon];
   const blast = { x: pos.x, y: pos.y - 8 };
@@ -810,7 +829,7 @@ function planDrop(
     const d = Math.hypot(enemy.x - pos.x, enemy.y - pos.y);
     return d < nearest.d ? { enemy, d } : nearest;
   }, { enemy: enemies[0], d: Infinity }).enemy;
-  const score = damageScore(blast.x, blast.y, weapon, firingWorm, scoringWorms, revengeFocus);
+  const score = damageScore(blast.x, blast.y, weapon, firingWorm, scoringWorms, revengeFocus, true, undefined, weights);
   if (score <= 0) return null;
   return {
     kind: 'attack',
@@ -877,6 +896,7 @@ function damageScore(
   revengeFocus: { x: number; y: number } | null = null,
   includeBonuses = true,
   contextWorms?: AiWorm[],
+  weights: CpuProfileWeights = profileWeights(),
 ): number {
   const def = WEAPONS[weapon];
   let enemy = 0;
@@ -935,7 +955,7 @@ function damageScore(
     for (const w of enemies) {
       const toAlly = Math.min(...allies.map((a) => Math.hypot(w.x - a.x, w.y - a.y)));
       if (toAlly <= AI.threatRadius && blastDist(w, x, y) <= blastReach(w, def.radius)) {
-        score += AI.threatBonus;
+        score += weights.threatBonus;
         break;
       }
     }
@@ -945,7 +965,7 @@ function damageScore(
   if (includeBonuses && revengeFocus) {
     const d = Math.hypot(x - revengeFocus.x, y - revengeFocus.y);
     const r = 260;
-    if (d <= r) score += AI.revengeBonus * (1 - d / r);
+    if (d <= r) score += weights.revengeBonus * (1 - d / r);
   }
 
   return score;
