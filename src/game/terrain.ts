@@ -65,7 +65,7 @@ export class Terrain {
   readonly theme: string;
   /** Sea level for this map; everything gameplay reads about water derives from it. */
   readonly waterY: number;
-  /** Surface-shaft x positions, used by tests and (later) the exploration scorer. */
+  /** Surface entry mouth x positions (sloped ramps, not pits); spawns keep clear of them. */
   readonly shafts: ReadonlyArray<number> = [];
   /**
    * Circles carved during generation (tunnels, shafts). The painter replays
@@ -139,33 +139,60 @@ export class Terrain {
   }
 
   /**
-   * Carve two tunnel levels above the water line plus surface shafts.
-   * Returns the shaft x positions so spawns can keep clear of the openings.
+   * Organic subsoil in the Worms spirit: two tall tunnel levels with winding
+   * walls, wider interior halls, and sloped walk-in ramps instead of vertical
+   * shafts — nobody should take fall damage just for entering a hole.
+   * Returns the ramp mouth x positions so spawns keep clear of the openings.
    */
   private carveCaverns(waterY: number): number[] {
     const rng = mulberry32((this.seed ^ 0x9e3779b9) >>> 0);
     const levels = [waterY - 130, waterY - 235].filter((level) => level > 300);
-    const phase = rng() * Math.PI * 2;
+    const phase1 = rng() * Math.PI * 2;
+    const phase2 = rng() * Math.PI * 2;
     const cut = (x: number, y: number, radius: number) => {
       this.carve(x, y, radius);
       this.generationCuts.push({ x, y, radius });
     };
     for (const level of levels) {
-      for (let x = 40; x <= WORLD_W - 40; x += 8) {
-        const y = level + Math.sin(x * 0.004 + phase) * 28;
-        cut(x, y, 15);
+      // Tall winding tunnels: varying radius plus a second harmonic sway, so
+      // worms walk and hop inside without bonking on every jump.
+      for (let x = 40; x <= WORLD_W - 40; x += 7) {
+        const y = level + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
+        cut(x, y, 16 + rng() * 8);
+      }
+      // Interior halls: overlapping chambers along the level, Worms-style saloons.
+      const halls = 1 + Math.floor(rng() * 2);
+      for (let h = 0; h < halls; h += 1) {
+        const hx = 300 + rng() * (WORLD_W - 600);
+        const hy = level + (rng() - 0.5) * 30;
+        for (let k = -2; k <= 2; k += 1) {
+          cut(hx + k * 30, hy + Math.sin(k * 1.2) * 8, 20 + rng() * 8);
+        }
       }
     }
     const shafts: number[] = [];
-    // Reach past the deepest tunnel floor (center + sway + carve radius +
-    // shaft radius) so every shaft opens into every tunnel level.
+    // Walk-in trench: an open winding cut from the surface down past the
+    // deepest tunnel, so every level connects. The mouth funnels in gradually
+    // (shallow scoop widening into the full cut) so walkers stroll down it;
+    // scans always start in open air, never inside rock.
     const deepest = levels.length > 0 ? Math.max(...levels) + 60 : waterY - 90;
     for (let i = 0; i < 2; i += 1) {
-      const x = Math.round((WORLD_W * (0.3 + 0.4 * rng())) / 4) * 4;
-      const top = this.surfaceAt(x) + 4;
-      // Open column from just under the surface to below the lowest tunnel.
-      for (let y = top; y <= deepest; y += 8) cut(x, y, 12);
-      shafts.push(x);
+      const mouthX = Math.round((WORLD_W * (0.3 + 0.4 * rng())) / 4) * 4;
+      const dir = mouthX < WORLD_W / 2 ? 1 : -1;
+      const targetY = deepest + 20;
+      let x = mouthX;
+      let y = this.surfaceAt(mouthX) + 2;
+      let guard = 0;
+      while (y < targetY && guard++ < 400) {
+        // Funnel mouth: radius grows with depth so the entry is a walkable
+        // scoop, not a pit lip. Slope stays strollable the whole way down.
+        const r = Math.min(18, 8 + guard * 1.0);
+        cut(x, y - (r - 6), r);
+        x += dir * 7;
+        y += 3.8;
+        if (x < 40 || x > WORLD_W - 40) break;
+      }
+      shafts.push(mouthX);
     }
     return shafts;
   }

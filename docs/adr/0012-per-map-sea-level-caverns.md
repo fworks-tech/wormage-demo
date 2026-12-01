@@ -19,12 +19,17 @@ map strategically different.
 Water level becomes data: `WATER_BY_MAP` in `config.ts` with `waterYFor(map)`.
 Island keeps 668 so existing seeds, fixtures and replays stay pixel-stable;
 mesa, desert, arctic and canyon drain progressively deeper. `Terrain` stores
-its own `waterY`, exposes its surface-shaft x positions, and carves a cavern
-band above the water line (reached by shafts from the surface) for every map
-except island, which keeps classic generation. All consumers (terrain mask,
-painter, renderer, sky, engine drowning/loot/spawns, AI validity and
-reachability) read the per-map level from the terrain instead of the constant.
+its own `waterY`, exposes its surface-entry mouth x positions, and carves a
+cavern system above the water line for every map except island, which keeps
+classic generation. All consumers (terrain mask, painter, renderer, sky, engine
+drowning/loot/spawns, AI validity and reachability) read the per-map level from
+the terrain instead of the constant.
 `WATER_Y` stays exported as the island default for tests and fallbacks.
+
+The caverns are walkable, not pits: two tunnel levels with winding walls and
+wider interior halls, reached by sloped open trenches from the surface (no
+vertical shafts, no entry falls). Ramps are gentle enough to stroll down, and
+tunnels tall enough to walk and hop in.
 
 ## Alternatives considered
 
