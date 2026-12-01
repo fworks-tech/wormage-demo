@@ -84,6 +84,8 @@ export interface AiTurnInput {
   mines?: { x: number; y: number }[];
   /** Collectable crates on the map; mines are never scored as pickups. */
   pickups?: Array<{ x: number; y: number; kind: 'ammo' | 'secret' }>;
+  /** Novel-ground entries (shaft mouths); the subsoil the CPU should look at. */
+  exploreTargets?: Array<{ x: number; y: number }>;
   /** Filled with the projectile simulations planning consumed, when provided. */
   report?: { sims: number };
 }
@@ -444,7 +446,7 @@ export function planAiShot(
  * enemies is weighed against damage to allies and the shooter.
  */
 export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
-  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [], pickups = [] } = input;
+  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [], pickups = [], exploreTargets = [] } = input;
   const budget: PlanBudget = { used: 0, limit: AI.planSimBudget };
   const report = () => {
     if (input.report) input.report.sims = budget.used;
@@ -497,16 +499,17 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     }
   }
 
-  // Crates only divert the CPU when no good shot exists; a real hit always wins.
+  // Crates and novel ground only divert the CPU when no good shot exists; a real hit always wins.
   const detour = scored.length > 0 && Math.max(...scored.map((s) => s.attack)) < AI.pickupDamageThreshold;
   for (const s of scored) {
     let score = s.attack;
     let kind = s.kind;
     if (detour) {
-      const bonus = pickupValue(terrain, worm, { x: s.fireX, y: s.fireY }, pickups);
-      if (bonus > 0) {
-        score += bonus;
-        kind = 'pickup';
+      const loot = pickupValue(terrain, worm, { x: s.fireX, y: s.fireY }, pickups);
+      const novel = exploreValue(terrain, worm, { x: s.fireX, y: s.fireY }, exploreTargets);
+      if (loot + novel > 0) {
+        score += loot + novel;
+        kind = loot >= novel ? 'pickup' : 'explore';
       }
     }
     if (!best || score > best.score) {
@@ -568,9 +571,33 @@ export function needsRope(fromY: number, toY: number): boolean {
 }
 
 /**
+ * Shared proximity falloff: items near the firing spot score when the walk
+ * there is legal, so the CPU never dives into water or through walls for one.
+ */
+function proximityBonus(
+  terrain: AiTerrain,
+  from: { x: number; y: number },
+  pos: { x: number; y: number },
+  items: Array<{ x: number; y: number; worth: number }>,
+  radius: number,
+): number {
+  if (items.length === 0) return 0;
+  if (!walkablePath(terrain, from, pos.x)) return 0;
+  let value = 0;
+  for (const item of items) {
+    const d = Math.hypot(item.x - pos.x, item.y - pos.y);
+    if (d >= radius) continue;
+    // Reachable firing spot is not enough: the target itself can sit past a
+    // gap, so the worm would never walk close enough to reach it.
+    if (!walkablePath(terrain, pos, item.x)) continue;
+    value += item.worth * (1 - d / radius);
+  }
+  return value;
+}
+
+/**
  * Crate value of firing from `pos`: near ammo/secrets the worm grabs on the
- * way in. Only walkable spots count, so the CPU never dives into water or
- * through walls for a crate.
+ * way in. Only walkable spots count.
  */
 export function pickupValue(
   terrain: AiTerrain,
@@ -578,19 +605,32 @@ export function pickupValue(
   pos: { x: number; y: number },
   pickups: Array<{ x: number; y: number; kind: 'ammo' | 'secret' }>,
 ): number {
-  if (pickups.length === 0) return 0;
-  if (!walkablePath(terrain, from, pos.x)) return 0;
-  let value = 0;
-  for (const item of pickups) {
-    const d = Math.hypot(item.x - pos.x, item.y - pos.y);
-    if (d >= AI.pickupRadius) continue;
-    // Reachable firing spot is not enough: the crate itself can sit past a
-    // gap, so the worm would never walk close enough to collect it.
-    if (!walkablePath(terrain, pos, item.x)) continue;
-    const worth = item.kind === 'secret' ? AI.pickupSecretValue : AI.pickupAmmoValue;
-    value += worth * (1 - d / AI.pickupRadius);
-  }
-  return value;
+  return proximityBonus(
+    terrain,
+    from,
+    pos,
+    pickups.map((p) => ({ x: p.x, y: p.y, worth: p.kind === 'secret' ? AI.pickupSecretValue : AI.pickupAmmoValue })),
+    AI.pickupRadius,
+  );
+}
+
+/**
+ * Novel-ground value of firing from `pos`: near a shaft mouth the worm is
+ * positioned to descend next turn. Same weak-shot gating as pickups.
+ */
+export function exploreValue(
+  terrain: AiTerrain,
+  from: { x: number; y: number },
+  pos: { x: number; y: number },
+  targets: Array<{ x: number; y: number }>,
+): number {
+  return proximityBonus(
+    terrain,
+    from,
+    pos,
+    targets.map((t) => ({ x: t.x, y: t.y, worth: AI.exploreMouthValue })),
+    AI.exploreRadius,
+  );
 }
 
 /**

@@ -84,6 +84,10 @@ export const AI = {
   /** Crate values; secrets outrank ammo the way dynamite outranks grenades. */
   pickupAmmoValue: 4,
   pickupSecretValue: 6,
+  /** Shaft-mouth value: novel ground outranks a spare grenade, not a real hit. */
+  exploreMouthValue: 5,
+  /** Mouth bonus radius; wider than crates since entries are worth the walk. */
+  exploreRadius: 200,
   /**
    * Score discount for a firing spot that needs a rope ascent to reach.
    * Small next to weapon damage (24-78) so rope still wins when it unlocks a

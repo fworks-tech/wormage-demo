@@ -5,6 +5,7 @@ import {
   clampAngle,
   firingPositions,
   isUsefulAiShot,
+  exploreValue,
   needsRope,
   pickupValue,
   planAiShot,
@@ -929,4 +930,86 @@ test('the CPU detours to a crate when it has no good shot', () => {
     rng: () => 0.5,
   });
   expect(farPlan?.kind).toBe('attack');
+});
+
+test('explore value falls with distance and ignores blocked paths', () => {
+  const flat = terrain();
+  const from = { x: 400, y: 500 };
+  expect(exploreValue(flat, from, { x: 400, y: 500 }, [])).toBe(0);
+  const near = exploreValue(flat, from, { x: 400, y: 500 }, [{ x: 400, y: 500 }]);
+  const far = exploreValue(flat, from, { x: 500, y: 500 }, [{ x: 400, y: 500 }]);
+  expect(near).toBeGreaterThan(far);
+  expect(far).toBeGreaterThan(0);
+  expect(exploreValue(flat, from, { x: 400, y: 500 }, [{ x: 1000, y: 500 }])).toBe(0);
+
+  const gap = {
+    isSolid: (x: number, y: number) => y >= 500,
+    groundY: (x: number, fromY: number, maxDown = 260) =>
+      x >= 400 && x <= 600 ? null : fromY <= 500 && fromY + maxDown >= 500 ? 500 : null,
+    waterY: WATER_Y,
+  };
+  expect(exploreValue(gap, { x: 0, y: 500 }, { x: 1000, y: 500 }, [{ x: 1000, y: 500 }])).toBe(0);
+});
+
+test('the CPU heads for novel ground when it has no good shot', () => {
+  // Same weak-attack field as the pickup test: arcs only splash the enemy.
+  const blocks: Array<[number, number, number]> = [[1200, 1260, 410]];
+  const field = {
+    isSolid: (x: number, y: number) => {
+      if (y >= 500) return true;
+      return blocks.some(([x0, x1, top]) => x >= x0 && x <= x1 && y >= top);
+    },
+    groundY: (x: number, fromY: number, maxDown = 260) => {
+      const tops = [500];
+      for (const [x0, x1, top] of blocks) if (x >= x0 && x <= x1) tops.push(top);
+      const top = Math.min(...tops);
+      return fromY <= top && fromY + maxDown >= top ? top : null;
+    },
+    waterY: WATER_Y,
+  };
+  const ammo = { bazooka: Infinity, grenade: 0, shotgun: 0, dynamite: 0, medkit: 0, shield: 0 };
+  const worm = { id: 'a', teamId: 0, x: 500, y: 500, hp: 100 };
+  const enemy = { id: 'b', teamId: 1, x: 1250, y: 500, hp: 100 };
+  const mouths = [{ x: 560, y: 500 }];
+  const explorePlan = planAiTurn({
+    terrain: field,
+    worm,
+    worms: [worm, enemy],
+    ammo: { ...ammo },
+    exploreTargets: mouths,
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(explorePlan?.kind).toBe('explore');
+  expect(explorePlan?.fireX).toBe(600);
+
+  // Same field, no targets: the weak splash stays an attack.
+  const attackPlan = planAiTurn({
+    terrain: field,
+    worm,
+    worms: [worm, enemy],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(attackPlan?.kind).toBe('attack');
+
+  // A good shot outranks the mouth: the detour never fires.
+  const closeEnemy = { id: 'c', teamId: 1, x: 700, y: 500, hp: 100 };
+  const strongPlan = planAiTurn({
+    terrain: field,
+    worm,
+    worms: [worm, closeEnemy],
+    ammo: { ...ammo },
+    exploreTargets: mouths,
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(strongPlan?.kind).not.toBe('explore');
 });
