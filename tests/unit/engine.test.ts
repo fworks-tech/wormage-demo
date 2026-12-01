@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { blastFalloff, GameEngine } from '../../src/game/engine';
-import { AI, MOB, WATER_Y, WIND_ACCEL, WEAPONS, WORM, WORLD_W } from '../../src/game/config';
+import { AI, MOB, WATER_Y, WIND_ACCEL, WEAPONS, WORM, WORLD_W, resolveTeamProfile } from '../../src/game/config';
 import { COLS } from '../../src/game/terrain';
 import type { MatchConfig, Projectile } from '../../src/game/types';
 
@@ -728,5 +728,40 @@ describe('human/CPU team mapping', () => {
     const engine = new GameEngine(config({ teamCount: 2, teamColors: ['--team-c', 'nope'] }));
     expect(engine.teams[0].color).toBe('--team-c');
     expect(engine.teams[1].color).toBe('--team-b');
+  });
+});
+
+describe('per-team CPU profiles', () => {
+  test('resolveTeamProfile prefers the team entry, then the match default', () => {
+    expect(resolveTeamProfile({}, 1)).toBe('textbook');
+    expect(resolveTeamProfile({ cpuProfile: 'devil' }, 2)).toBe('devil');
+    expect(resolveTeamProfile({ cpuProfile: 'devil', cpuProfiles: [undefined, 'scout'] }, 1)).toBe('scout');
+    expect(resolveTeamProfile({ cpuProfile: 'devil', cpuProfiles: [undefined, 'scout'] }, 2)).toBe('devil');
+    expect(resolveTeamProfile({ cpuProfile: 'devil', cpuProfiles: [undefined, 'scout'] }, 9)).toBe('devil');
+  });
+
+  test('each CPU team plans with its own profile', () => {
+    const engine = new GameEngine({
+      turnSeconds: 30,
+      wind: 'light',
+      difficulty: 'veteran',
+      seed: 4242,
+      wormsPerTeam: 1,
+      teamCount: 3,
+      humanCount: 1,
+      cpuProfiles: [undefined, 'devil', 'scout'],
+    });
+    const seen = new Map<number, unknown>();
+    let guard = 0;
+    while (seen.size < 2 && guard++ < 60 * 120 && engine.phase !== 'gameover') {
+      engine.update(DT);
+      for (const entry of engine.debugLog) {
+        if (entry.category !== 'ai.plan' || typeof entry.actorId !== 'string') continue;
+        const team = Number(entry.actorId.split('-')[0].slice(1));
+        if (!seen.has(team)) seen.set(team, entry.data?.profile);
+      }
+    }
+    expect(seen.get(1)).toBe('devil');
+    expect(seen.get(2)).toBe('scout');
   });
 });

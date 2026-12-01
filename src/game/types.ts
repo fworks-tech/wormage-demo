@@ -49,6 +49,8 @@ export interface GameSettings {
   humanCount?: number;
   /** CPU temperament; aim error stays on difficulty. Defaults to textbook. */
   cpuProfile?: CpuProfile;
+  /** Per-team CPU temperaments; missing entries fall back to cpuProfile. Human teams ignore it. */
+  cpuProfiles?: Array<CpuProfile | undefined>;
   teamCount?: number;
   teamNames?: string[];
   /** Per-team color tokens; invalid entries fall back to the palette default. */
@@ -69,6 +71,8 @@ export interface MatchConfig {
   humanCount?: number;
   /** CPU temperament; aim error stays on difficulty. Defaults to textbook. */
   cpuProfile?: CpuProfile;
+  /** Per-team CPU temperaments; missing entries fall back to cpuProfile. Human teams ignore it. */
+  cpuProfiles?: Array<CpuProfile | undefined>;
   teamCount?: number;
   teamNames?: string[];
   /** Per-team color tokens; invalid entries fall back to the palette default. */

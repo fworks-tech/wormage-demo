@@ -11,6 +11,7 @@ export interface SessionConfig {
   hotseat?: boolean;
   humanCount?: number;
   cpuProfile?: CpuProfile;
+  cpuProfiles?: Array<CpuProfile | undefined>;
   teamCount?: number;
   teamNames?: string[];
   teamColors?: string[];

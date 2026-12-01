@@ -141,6 +141,14 @@ export function profileWeights(profile?: CpuProfile): CpuProfileWeights {
   return CPU_PROFILES[profile ?? 'textbook'].weights;
 }
 
+/** Effective temperament for a team: per-team entry, then the match default. */
+export function resolveTeamProfile(
+  config: { cpuProfile?: CpuProfile; cpuProfiles?: ReadonlyArray<CpuProfile | undefined> },
+  teamIndex: number,
+): CpuProfile {
+  return config.cpuProfiles?.[teamIndex] ?? config.cpuProfile ?? 'textbook';
+}
+
 export const WORM = {
   radius: 11,
   walkSpeed: 74,
@@ -301,6 +309,9 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
       merged.cpuProfile === 'textbook' || merged.cpuProfile === 'gremlin' || merged.cpuProfile === 'scout' || merged.cpuProfile === 'devil'
         ? merged.cpuProfile
         : 'textbook',
+    cpuProfiles: Array.isArray(merged.cpuProfiles)
+      ? merged.cpuProfiles.slice(0, 4).map((c) => (c === 'textbook' || c === 'gremlin' || c === 'scout' || c === 'devil' ? c : undefined))
+      : undefined,
     teamNames: Array.isArray(merged.teamNames)
       ? merged.teamNames
           .slice(0, 4)

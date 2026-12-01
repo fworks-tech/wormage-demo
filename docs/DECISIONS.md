@@ -199,3 +199,10 @@ Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.r
 
 **Why:** verifying rope/pickup/explore/personalities needs the chosen action, not raw logs. Reading the log keeps the snapshot contract and every consumer untouched.
 **Cost:** 500 ms polling and a dev-only DOM node; log schema changes must keep the overlay's parser in sync.
+
+## 29. CPU profiles are per team with a match default
+
+`cpuProfiles[i]` overrides `cpuProfile` for team `i` via `resolveTeamProfile`; human teams ignore it, and the overlay logs the effective profile per plan. The match default keeps every legacy save on textbook.
+
+**Why:** a devil plus a scout in one match is the whole point of personalities, and one resolution helper keeps the engine's four call sites consistent.
+**Cost:** the settings UI grows one select per CPU team; per-worm profiles stay out of scope.
