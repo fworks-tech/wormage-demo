@@ -52,7 +52,11 @@ export function simBodies(worms: AiWorm[], shooter: AiWorm, weapon?: WeaponId): 
   return worms.filter((w) => w.id !== shooter.id && (w.teamId >= 0 || (weapon === 'shotgun' && w.teamId === -1)));
 }
 
+/** What the CPU decided to do this turn. Only attacks exist so far; rope, pickup and explore arrive in later branches. */
+export type AiActionKind = 'attack';
+
 export interface AiTurnPlan {
+  kind: AiActionKind;
   weapon: WeaponId;
   /** Where the worm should stand before firing. */
   fireX: number;
@@ -78,6 +82,8 @@ export interface AiTurnInput {
   /** Recent hurt position on our team; null when no revenge is active. */
   revengeFocus?: { x: number; y: number } | null;
   mines?: { x: number; y: number }[];
+  /** Filled with the projectile simulations planning consumed, when provided. */
+  report?: { sims: number };
 }
 
 interface SimResult<TBody = { x: number; y: number; teamId?: number }> {
@@ -89,10 +95,24 @@ interface SimResult<TBody = { x: number; y: number; teamId?: number }> {
 }
 
 interface Candidate {
+  kind: AiActionKind;
   score: number;
   angle: number;
   power: number;
   retreatX: number;
+}
+
+/** Planning cost meter: every projectile simulation takes one unit, planning stops scoring when it runs out. */
+interface PlanBudget {
+  used: number;
+  limit: number;
+}
+
+/** False once the budget is spent; planning treats an unrun simulation as a miss. */
+function takeSim(budget: PlanBudget): boolean {
+  if (budget.used >= budget.limit) return false;
+  budget.used += 1;
+  return true;
 }
 
 /**
@@ -265,8 +285,9 @@ function scoreVolleyShot(args: {
   shooter: AiWorm;
   scoringWorms: AiWorm[];
   revengeFocus?: { x: number; y: number } | null;
+  budget: PlanBudget;
 }): { score: number; allyDamage: number; validPellets: number } {
-  const { terrain, weapon, originX, originY, angle, power, wind, bodies, shooter, scoringWorms } = args;
+  const { terrain, weapon, originX, originY, angle, power, wind, bodies, shooter, scoringWorms, budget } = args;
   const { revengeFocus = null } = args;
   const def = WEAPONS[weapon];
   const spreads = weapon === 'shotgun' ? [0, SHOTGUN.spread] : [0];
@@ -276,6 +297,7 @@ function scoreVolleyShot(args: {
   let scoredPellets = 0;
   let aliveBodies = bodies;
   for (const spread of spreads) {
+    if (!takeSim(budget)) continue;
     const impact = simulateShot(
       terrain,
       originX + Math.cos(angle) * 18,
@@ -317,7 +339,7 @@ export function isUsefulAiShot({
   wind,
   revengeFocus = null,
   retreatX = null,
-}: AiShotCheck): boolean {
+}: AiShotCheck, budget: PlanBudget = { used: 0, limit: AI.planSimBudget }): boolean {
   const def = WEAPONS[weapon];
   if (def.kind === 'utility') return true;
   if (def.kind === 'drop') {
@@ -343,6 +365,7 @@ export function isUsefulAiShot({
     shooter,
     scoringWorms: scope,
     revengeFocus,
+    budget,
   });
   return volley.validPellets > 0 && (!AI.friendlyFireVeto || volley.allyDamage <= AI.friendlyFireTolerance) && volley.score > 0;
 }
@@ -358,6 +381,7 @@ export function planAiShot(
   wind: number,
   difficulty: { angleError: number; powerError: number },
   rng: () => number,
+  budget: PlanBudget = { used: 0, limit: AI.planSimBudget },
 ): ShotPlan | null {
   const enemies = worms.filter((w) => w.id !== shooter.id && w.teamId !== shooter.teamId);
   const target = enemies.reduce<AiWorm | null>((nearest, enemy) => {
@@ -382,6 +406,7 @@ export function planAiShot(
       const angle = base + mirror * offset;
       const startX = wormX + Math.cos(angle) * 18;
       const startY = wormY - 14 + Math.sin(angle) * 18;
+      if (!takeSim(budget)) continue;
       const result = simulateShot(terrain, startX, startY, angle, power, 'bazooka', wind, null, false, bodies);
       if (!result.valid) continue;
       const coll = collateral(result.x, result.y, 'bazooka', shooter, worms);
@@ -408,7 +433,7 @@ export function planAiShot(
     angle: shot.angle,
     power: shot.power,
     wind,
-  }) ? shot : null;
+  }, budget) ? shot : null;
 }
 
 /**
@@ -418,8 +443,15 @@ export function planAiShot(
  */
 export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
   const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [] } = input;
+  const budget: PlanBudget = { used: 0, limit: AI.planSimBudget };
+  const report = () => {
+    if (input.report) input.report.sims = budget.used;
+  };
   const enemies = worms.filter((w) => w.teamId !== worm.teamId);
-  if (enemies.length === 0) return null;
+  if (enemies.length === 0) {
+    report();
+    return null;
+  }
 
   // Do not spend the whole turn walking: leave time to aim and fire.
   const moveBudget = Math.min(5, Math.max(0, timeLeft - 2)) * WORM.walkSpeed;
@@ -439,6 +471,7 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
       const needShield = (def.shield ?? 0) > 0;
       if (needHeal || needShield) {
         candidate = {
+          kind: 'attack',
           score: needHeal ? 60 : 30,
           angle: (enemies[0]?.x ?? pos.x) < pos.x ? mirrorAngle(-0.5) : -0.5,
           power: 0.5,
@@ -449,7 +482,7 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
       candidate =
         def.kind === 'drop'
           ? planDrop(terrain, weapon, pos, worm, worms, enemies, revengeFocus)
-          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus, mobBlockers);
+          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus, mobBlockers, budget);
     }
       if (!candidate) continue;
       // Prefer a short walk when two plans do the same damage.
@@ -460,14 +493,18 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     }
   }
 
-  if (!best) return null;
+  if (!best) {
+    report();
+    return null;
+  }
 
   // Drops are placed, not aimed: error jitter would move a shot that has no direction.
   const isDrop = WEAPONS[best.weapon].kind === 'drop';
   const jitterAngle = isDrop ? 0 : (rng() * 2 - 1) * difficulty.angleError;
   const jitterPower = isDrop ? 0 : (rng() * 2 - 1) * difficulty.powerError;
 
-  const plan = {
+  const plan: AiTurnPlan = {
+    kind: best.kind,
     weapon: best.weapon,
     fireX: best.fireX,
     fireY: best.fireY,
@@ -475,10 +512,13 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     power: Math.min(1, Math.max(0.25, best.power + jitterPower)),
     retreatX: best.retreatX,
   };
-  if (WEAPONS[plan.weapon].kind === 'utility') return plan;
+  if (WEAPONS[plan.weapon].kind === 'utility') {
+    report();
+    return plan;
+  }
   const firingWorm = { ...worm, x: plan.fireX, y: plan.fireY };
   const scoringWorms = worms.map((w) => w.id === worm.id ? firingWorm : w);
-  return isUsefulAiShot({
+  const useful = isUsefulAiShot({
     terrain,
     shooter: firingWorm,
     worms: scoringWorms,
@@ -489,9 +529,9 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
     wind,
     revengeFocus,
     retreatX: plan.retreatX,
-  })
-    ? plan
-    : null;
+  }, budget);
+  report();
+  return useful ? plan : null;
 }
 
 export interface RopeClimbPlan {
@@ -586,6 +626,7 @@ function planProjectile(
   wind: number,
   revengeFocus: { x: number; y: number } | null = null,
   blockers: AiWorm[] = [],
+  budget: PlanBudget = { used: 0, limit: AI.planSimBudget },
 ): Candidate | null {
   const target = enemies.reduce((nearest, enemy) => {
     const d = Math.hypot(enemy.x - pos.x, enemy.y - pos.y);
@@ -617,6 +658,7 @@ function planProjectile(
       shooter: firingWorm,
       scoringWorms,
       revengeFocus,
+      budget,
     });
     if (volley.validPellets === 0 || (!allowFriendlyFire && AI.friendlyFireVeto && volley.allyDamage > AI.friendlyFireTolerance)) {
       return null;
@@ -631,7 +673,7 @@ function planProjectile(
       const score = evaluateShot(angle, power, false);
       if (score === null) continue;
       if (!best || score > best.score) {
-        best = { score, angle, power, retreatX };
+        best = { kind: 'attack', score, angle, power, retreatX };
       }
     }
   }
@@ -644,7 +686,7 @@ function planProjectile(
         const score = evaluateShot(angle, power, true);
         if (score === null) continue;
         if (!best || score > best.score) {
-          best = { score, angle, power, retreatX };
+          best = { kind: 'attack', score, angle, power, retreatX };
         }
       }
     }
@@ -679,6 +721,7 @@ function planDrop(
   const score = damageScore(blast.x, blast.y, weapon, firingWorm, scoringWorms, revengeFocus);
   if (score <= 0) return null;
   return {
+    kind: 'attack',
     score,
     // Drops ignore the angle in flight, but the worm and its weapon should face the enemy.
     angle: target.x < pos.x ? mirrorAngle(-0.5) : -0.5,

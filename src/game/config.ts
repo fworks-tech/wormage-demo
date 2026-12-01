@@ -74,6 +74,13 @@ export const AI = {
   revengeBonus: 0,
   /** Turns before revenge state clears. */
   revengeDecayTurns: 2,
+  /**
+   * Planning cost ceiling: max projectile simulations per planAiTurn.
+   * Analytic worst case today is ~5034 (17 positions x 296 sims + validation),
+   * so this headroom is for future rope/pickup/explore actions, not today.
+   * Guards #212: new action kinds must keep planning under this number.
+   */
+  planSimBudget: 12000,
 } as const;
 
 export const WORM = {

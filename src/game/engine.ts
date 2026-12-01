@@ -1714,6 +1714,7 @@ export class GameEngine {
     }
     this.logDebug('ai.fallbackShot', 'AI computed fallback shot', { wormId: worm.id, targetId: target.id, angle: shot.angle, power: shot.power }, 'cpu', worm.id);
     this.aiPlan = {
+      kind: 'attack',
       weapon: 'bazooka',
       fireX: worm.x,
       fireY: worm.y,

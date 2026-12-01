@@ -157,3 +157,10 @@ Mobs share the worm damage model: `blastFalloff` scales explosion damage by dist
 
 **Why:** the disappearances were chained mine blasts plus full-strength blast damage on tightly packed mobs, and the old renderer showed only the post-move position. One rule set for damage and one simulation-owned walk path removes both surprises.
 **Cost:** hostile orders are still issued once per turn, but walking and gravity now advance in `update`; the renderer cannot invent a path across freshly carved terrain.
+
+## 23. AI plans are scored actions under a sim budget
+
+`planAiTurn` builds `AiTurnPlan`s with a `kind` (`'attack'` today; rope, pickup and explore later) and every projectile simulation takes one unit from `AI.planSimBudget`. The budget sits far above today's analytic worst case (~5034 sims), so the meter cannot change any current plan; a regression test asserts usage stays under it across maps and seeds.
+
+**Why:** new action kinds must not blow the planning cost that #212 watches. Counting from the start makes the ceiling enforceable before the actions exist.
+**Cost:** a counter threaded through the planner and one more field on the plan. The limit itself is a judgment call and will need retuning once rope/pickup/explore land.
