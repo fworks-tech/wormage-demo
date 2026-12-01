@@ -97,6 +97,8 @@ Damage falloff: `max(0.22, 1 - distance / (radius + 11))`. A worm on the edge st
 
 `DIFFICULTY[difficulty].angleError` and `.powerError` are the half-width of random jitter applied to the AI's best solved shot. Rookie ≈ 4.3°/9% power, Veteran ≈ 2°/4.5%, Elite ≈ 0.7°/1.5%. The solver itself is identical; a dynamite drop has no angle or power to jitter.
 
+CPU style (`CPU_PROFILES`: textbook, gremlin, scout, devil) only moves behavior weights — threat and revenge bonuses, rope cost, pickup and explore scales. Aim error stays on difficulty. `?debug=1` shows the live decision overlay (profile, kind, weapon, firing spot); it never renders in the default UI.
+
 ## Match rules
 
 - Turn timer: 20–90 s in 5 s steps (`TURN_SECONDS`), default 45.

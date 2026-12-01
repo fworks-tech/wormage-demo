@@ -11,6 +11,7 @@ import type { SessionResult } from '../types';
 import { BugReportDialog } from './BugReportDialog';
 import { ControlsDialog } from './ControlsDialog';
 import { Hud } from './Hud';
+import { AiDecisionOverlay, pickAiDecision, type AiDecision } from './AiDecisionOverlay';
 import { SettingsDialog } from './SettingsDialog';
 import type { GameScreenshot } from '../api/types';
 import { captureGameTab } from './screenCapture';
@@ -114,6 +115,17 @@ export function GameView({
   const dialogRef = useDialogFocus<HTMLDivElement>(paused && !capturing, pausePanel ?? 'root');
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Dev-only CPU readout; the overlay below mounts only when this is true.
+  const debugMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1';
+  const [aiDecision, setAiDecision] = useState<AiDecision | null>(null);
+  useEffect(() => {
+    if (!debugMode) return;
+    const id = window.setInterval(() => {
+      const getLog = (window as unknown as { __WORMAGE__?: { debugLog?: () => Array<{ category: string; data?: Record<string, unknown> }> } }).__WORMAGE__?.debugLog;
+      setAiDecision(pickAiDecision(getLog?.() ?? []));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [debugMode]);
   const onlineMatch = useOnlineMatch(online ? (onlineCode ?? null) : null, online);
   const refetchOnlineMatch = onlineMatch.refetch;
   const onlineMatchRef = useRef(onlineMatch);
@@ -875,6 +887,10 @@ export function GameView({
             if (!capturingRef.current) setPause(true);
           }}
         />
+      )}
+
+      {debugMode && snapshot && ready && (
+        <AiDecisionOverlay thinking={snapshot.aiThinking} decision={aiDecision} />
       )}
 
       {paused && (

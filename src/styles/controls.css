@@ -275,6 +275,24 @@
   pointer-events: none;
 }
 
+.ai-debug-overlay {
+  position: absolute;
+  left: var(--space-2);
+  bottom: var(--space-2);
+  z-index: var(--z-loading);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: var(--surface-banner);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--team-b);
+  pointer-events: none;
+}
+
 .online-turn-banner {
   position: absolute;
   top: var(--space-2);

@@ -192,3 +192,10 @@ Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.r
 
 **Why:** one planner with four tunings is reviewable; four planners would quadruple the AI surface right after the budget work in #23. Aim stays on difficulty so “devil but clumsy” remains expressible.
 **Cost:** new behavior dimensions (e.g. per-team profiles, rope success learning) need new weight slots and the hunting loop in the personality tests to re-verify the flip geometries.
+
+## 28. The AI decision overlay reads the debug log, not the snapshot
+
+`AiDecisionOverlay` polls the existing `?debug=1` `debugLog()` exposure and renders the latest `ai.plan` entry (kind, weapon, firing spot, profile, mood) plus the thinking state from the snapshot. No `GameSnapshot` field was added; the `ai.plan` log carries kind and profile so the overlay can show them.
+
+**Why:** verifying rope/pickup/explore/personalities needs the chosen action, not raw logs. Reading the log keeps the snapshot contract and every consumer untouched.
+**Cost:** 500 ms polling and a dev-only DOM node; log schema changes must keep the overlay's parser in sync.

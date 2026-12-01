@@ -29,6 +29,7 @@ import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
 import type {
   ActionLogEntry,
+  CpuProfile,
   DebugLogEntry,
   EndReason,
   GameAction,
@@ -1707,7 +1708,7 @@ export class GameEngine {
       mines: this.loot.filter(l=>l.kind==='mine' && l.x>=0).map(l=>({x:l.x,y:l.y})),
       pickups: this.loot.filter((l) => l.x >= 0 && l.kind !== 'mine').map((l) => ({ x: l.x, y: l.y, kind: l.kind as 'ammo' | 'secret' })),
       exploreTargets: this.terrain.shafts.map((x) => ({ x, y: this.terrain.surfaceY(x) })),
-      profile: this.config.cpuProfile,
+      profile: this.aiProfile(),
     });
   }
 
@@ -1723,7 +1724,7 @@ export class GameEngine {
       wind: this.wind,
       revengeFocus: this.revengeFocusByTeam[this.activeTeam] ?? null,
       retreatX,
-      profile: this.config.cpuProfile,
+      profile: this.aiProfile(),
     });
   }
 
@@ -1740,7 +1741,7 @@ export class GameEngine {
       DIFFICULTY[this.config.difficulty],
       this.rng,
       undefined,
-      this.config.cpuProfile,
+      this.aiProfile(),
     );
     if (!shot) {
       this.logDebug('ai.noFallbackShot', 'AI found no damaging fallback shot', { wormId: worm.id, targetId: target.id, x: worm.x, y: worm.y }, 'cpu', worm.id, 'warn');
@@ -1779,6 +1780,10 @@ export class GameEngine {
   }
 
   /** Log the fresh plan with its target, so retries and first tries look the same. */
+  private aiProfile(): CpuProfile {
+    return this.config.cpuProfile ?? 'textbook';
+  }
+
   private logAiPlan(worm: Worm): void {
     const plan = this.aiPlan;
     if (!plan) return;
@@ -1787,12 +1792,14 @@ export class GameEngine {
       wormId: worm.id,
       targetId: target?.id,
       targetTeam: target?.teamId,
+      kind: plan.kind,
       fireX: plan.fireX,
       fireY: plan.fireY,
       angle: plan.angle,
       power: plan.power,
       weapon: plan.weapon,
       retreatX: plan.retreatX,
+      profile: this.aiProfile(),
       wind: this.wind,
       mood: this.revengeFocusByTeam[this.activeTeam] ? 'revenge' : 'normal',
     }, 'cpu', worm.id);
