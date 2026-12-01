@@ -20,6 +20,7 @@ function onlineExpiresAt(fromMs = Date.now()) {
 }
 const LEGACY_MATCH = Object.freeze({ legacy: true });
 const FORBIDDEN_MATCH = Object.freeze({ forbidden: true });
+const ENGINE_MISMATCH = Object.freeze({ engineMismatch: true });
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const s3 = new S3Client({});
 const ssm = new SSMClient({});
@@ -316,6 +317,7 @@ const {
 
 function isPlayerId(v) { return typeof v === 'string' && /^player-[A-Za-z0-9_-]{1,100}$/.test(v); }
 function legacyGone() { return json(410, { message: 'legacy online match is no longer supported' }); }
+function engineGone() { return json(409, { message: 'engine version mismatch: match uses different rules' }); }
 function sameAction(a, b) {
   const aKeys = Object.keys(a).sort();
   const bKeys = Object.keys(b).sort();
@@ -1087,6 +1089,7 @@ async function replayOnlineMatch(code, ddbClient, authenticatedPlayerId) {
   const got = await client.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + normalized, sk: 'META' } }));
   if (!got.Item) return null;
   if (got.Item.actionLogVersion !== ACTION_LOG_VERSION) return LEGACY_MATCH;
+  if (got.Item.engineVersion !== ENGINE_VERSION) return ENGINE_MISMATCH;
   if (authenticatedPlayerId && !(Array.isArray(got.Item.players) && got.Item.players.some((player) => player && player.playerId === authenticatedPlayerId))) {
     return FORBIDDEN_MATCH;
   }
@@ -1133,6 +1136,7 @@ async function submitAction(event, rawCode, ddbClient, authenticatedPlayerId) {
   if (!got.Item) return json(404, { message: 'match not found' });
   const match = got.Item;
   if (match.actionLogVersion !== ACTION_LOG_VERSION) return legacyGone();
+  if (match.engineVersion !== ENGINE_VERSION) return engineGone();
 
   const players = Array.isArray(match.players) ? match.players : [];
   const syncId = action.type === 'endTurn' && body.clientActionId.endsWith('-endTurn-sync')
@@ -1381,6 +1385,7 @@ exports.handler = async (event, dependencies = {}) => {
     if (method === 'GET' && onlineReplay) {
       const replay = await replayOnlineMatch(decodeURIComponent(onlineReplay[1]), dependencies.ddb, playerId);
       if (replay === LEGACY_MATCH) return legacyGone();
+      if (replay === ENGINE_MISMATCH) return engineGone();
       if (replay === FORBIDDEN_MATCH) return json(403, { message: 'not a participant' });
       return replay ? json(200, replay) : json(404, { message: 'match not found' });
     }
@@ -1394,6 +1399,9 @@ exports.handler = async (event, dependencies = {}) => {
 };
 
 
+exports.LEGACY_MATCH = LEGACY_MATCH;
+exports.FORBIDDEN_MATCH = FORBIDDEN_MATCH;
+exports.ENGINE_MISMATCH = ENGINE_MISMATCH;
 exports.health = health;
 exports.getLeaderboard = getLeaderboard;
 exports.getMatches = getMatches;

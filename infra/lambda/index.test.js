@@ -1187,7 +1187,21 @@ test('replayOnlineMatch returns a deterministic snapshot', async () => {
   assert.ok(first.snapshot);
   assert.equal(first.tick, second.tick);
   assert.deepEqual(first.snapshot, second.snapshot);
-  assert.equal(first.engineVersion, 4);
+  assert.equal(first.engineVersion, 5);
+});
+
+test('actions and replay reject a match recorded with another engine version', async () => {
+  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice', settings: { seed: 777, wormsPerTeam: 2 } }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  // Simulate a match recorded before the cavern rules shipped.
+  ddb.store.get(`ONLINE#${code}#META`).engineVersion = 4;
+  const action = await L.submitAction(ev('POST', `/api/matches/online/${code}/action`, {}, { playerId: 'p1', action: { type: 'endTurn' }, clientActionId: 'endTurn-old-engine', tick: 0 }), code, ddb);
+  assert.equal(action.statusCode, 409);
+  assert.match(JSON.parse(action.body).message, /engine version mismatch/);
+  const replay = await L.replayOnlineMatch(code, ddb);
+  assert.equal(replay, L.ENGINE_MISMATCH);
 });
 
 test('submitAction rejects a far-future tick that lands on the opponent turn', async () => {

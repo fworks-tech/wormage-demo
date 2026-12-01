@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - 'infra/**'
+      - 'src/game/**'
+      - 'src/content/**'
       - '.github/workflows/deploy-infra.yml'
   workflow_dispatch:
 

@@ -49,11 +49,14 @@ judgment calls and will need playtesting; any future map needs a water entry.
 
 ## Accepted limits (review 2026-11-30)
 
-Non-island generation is unversioned: an action log recorded on one build can
-reconstruct different subsoil on another, so cross-version replays of cavern
-maps are unsupported. Island generation is untouched and stays the stable,
-replay-safe map. A generator version pin belongs with the online protocol work
-(#18), not this branch.
+Non-island generation changed the simulation rules, so `ENGINE_VERSION` was
+bumped to 5. Online action submission and replay now reject a match recorded
+under another engine version with HTTP 409 instead of reconstructing it under
+different geometry; existing v4 matches stay archived but cannot be resumed.
+Island generation is untouched and stays the stable, replay-safe map. The
+infra deploy workflow also triggers on `src/game/**` and `src/content/**`
+because the Lambda rebuilds its engine bundle from those sources. Follow-up
+(#386) covers a general replay-schema version.
 
 Sea levels clamp into small worlds (`clampWaterY`): the `?mapSize=1` debug
 arena keeps visible water instead of drowning the map off-screen.
