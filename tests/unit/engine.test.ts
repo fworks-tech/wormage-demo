@@ -707,3 +707,26 @@ describe('terrain and water share one surface', () => {
     expect(engine.events.some((e) => e.type === 'hurt')).toBe(true);
   });
 });
+
+describe('human/CPU team mapping', () => {
+  const isAi = (engine: GameEngine) => engine.teams.map((t) => t.isAi);
+
+  test('vs CPU keeps team 0 human and the rest CPU', () => {
+    expect(isAi(new GameEngine(config({ teamCount: 4, hotseat: false })))).toEqual([false, true, true, true]);
+  });
+
+  test('hotseat keeps two humans without an explicit count', () => {
+    expect(isAi(new GameEngine(config({ teamCount: 4, hotseat: true })))).toEqual([false, false, true, true]);
+  });
+
+  test('an explicit human count decouples humans from the mode', () => {
+    expect(isAi(new GameEngine(config({ teamCount: 3, hotseat: false, humanCount: 2 })))).toEqual([false, false, true]);
+    expect(isAi(new GameEngine(config({ teamCount: 3, hotseat: true, humanCount: 1 })))).toEqual([false, true, true]);
+  });
+
+  test('team colors follow valid overrides and fall back otherwise', () => {
+    const engine = new GameEngine(config({ teamCount: 2, teamColors: ['--team-c', 'nope'] }));
+    expect(engine.teams[0].color).toBe('--team-c');
+    expect(engine.teams[1].color).toBe('--team-b');
+  });
+});

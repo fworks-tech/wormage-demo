@@ -267,8 +267,10 @@ export function GameView({
       mode: (serverSettings?.mode as GameSettings['mode']) ?? settings.mode ?? 'deathmatch',
       loadout: (serverSettings?.loadout as GameSettings['loadout']) ?? settings.loadout ?? 'default',
       hotseat: online ? true : settings.hotseat ?? false,
+      humanCount: online ? 2 : settings.humanCount,
       teamCount: online ? 2 : settings.teamCount ?? 2,
       teamNames: online ? serverSettings?.teamNames ?? settings.teamNames?.slice(0, 2) : settings.teamNames,
+      teamColors: online ? undefined : settings.teamColors,
     });
     engineRef.current = engine;
     if (replayEntries.length > 0) lastServerActionCountRef.current = replayEntries.length;
@@ -313,8 +315,10 @@ export function GameView({
           mode: settings.mode ?? 'deathmatch',
           loadout: settings.loadout ?? 'default',
           hotseat: settings.hotseat ?? false,
+          humanCount: settings.humanCount,
           teamCount: settings.teamCount ?? 2,
           teamNames: settings.teamNames,
+          teamColors: settings.teamColors,
         },
         recordedAt: new Date().toISOString(),
       };

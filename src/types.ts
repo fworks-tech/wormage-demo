@@ -9,8 +9,10 @@ export interface SessionConfig {
   mode?: 'deathmatch' | 'assassinate' | 'sudden-death' | 'fort';
   loadout?: 'default' | 'heavy' | 'scout';
   hotseat?: boolean;
+  humanCount?: number;
   teamCount?: number;
   teamNames?: string[];
+  teamColors?: string[];
 }
 
 export interface SessionResult {

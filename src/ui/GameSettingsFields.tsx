@@ -1,4 +1,5 @@
-import { DIFFICULTY, TURN_SECONDS, TEAM_PALETTE, randomTeamName } from '../game/config';
+import { DIFFICULTY, TURN_SECONDS, TEAM_PALETTE, humanCountFor, randomTeamName, teamMixLabel } from '../game/config';
+import { TEAM_COLOR_TOKENS } from '../game/palette';
 import type { CSSProperties } from 'react';
 import type { Difficulty, GameSettings, LoadoutId, MapId, ModeId, WindSetting } from '../game/types';
 
@@ -15,18 +16,21 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
   return (
     <>
       <div className="option-row">
-        <label htmlFor="players">
-          <span>Players</span>
-          <small>vs CPU or two humans sharing one device.</small>
+        <label htmlFor="humans">
+          <span>Humans</span>
+          <small>One plays vs CPU, two share one device.</small>
         </label>
         <select
-          id="players"
-          value={settings.hotseat ? 'hotseat' : 'cpu'}
-          onChange={(e) => update('hotseat', e.target.value === 'hotseat')}
-          data-testid="select-players"
+          id="humans"
+          value={humanCountFor({ ...settings, teamCount: settings.teamCount ?? 2 })}
+          onChange={(e) => {
+            const n = Number(e.target.value);
+            onChange({ ...settings, humanCount: n, hotseat: n === 2 });
+          }}
+          data-testid="select-humans"
         >
-          <option value="cpu">vs CPU</option>
-          <option value="hotseat">2P local</option>
+          <option value={1}>1 (vs CPU)</option>
+          <option value={2}>2 (shared device)</option>
         </select>
       </div>
 
@@ -54,6 +58,12 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
       </div>
 
       <div className="option-row">
+        <span className="mono" data-testid="team-mix">
+          {teamMixLabel(humanCountFor({ ...settings, teamCount: settings.teamCount ?? 2 }), settings.teamCount ?? 2)}
+        </span>
+      </div>
+
+      <div className="option-row">
         <label>
           <span>Team names</span>
           <small>Customise each faction. Dice rolls a random name.</small>
@@ -61,6 +71,7 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
         <div className="team-names" data-testid="team-names">
           {Array.from({ length: settings.teamCount ?? 2 }, (_, i) => {
             const name = (settings.teamNames ?? [])[i] ?? TEAM_PALETTE[i]?.name ?? '';
+            const color = (settings.teamColors ?? [])[i] ?? TEAM_PALETTE[i]?.color ?? TEAM_COLOR_TOKENS[i];
             return (
               <div key={i} className="team-name-row">
                 <input
@@ -74,6 +85,21 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
                   }}
                   data-testid={`input-team-name-${i}`}
                 />
+                <select
+                  value={color}
+                  onChange={(e) => {
+                    const colors = [...(settings.teamColors ?? [])];
+                    while (colors.length <= i) colors.push(TEAM_PALETTE[colors.length]?.color ?? TEAM_COLOR_TOKENS[colors.length]);
+                    colors[i] = e.target.value;
+                    update('teamColors', colors);
+                  }}
+                  data-testid={`select-team-color-${i}`}
+                  aria-label={`Team ${i + 1} color`}
+                >
+                  {TEAM_COLOR_TOKENS.map((token, t) => (
+                    <option key={token} value={token}>{TEAM_PALETTE[t]?.name ?? token}</option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   className="ghost-btn"

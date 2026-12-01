@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { humanCountFor, teamMixLabel } from '../game/config';
 import type { GameSettings } from '../game/types';
 import type { Bindings } from '../state/bindings';
 import { ControlsDialog } from './ControlsDialog';
@@ -60,7 +61,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
         ) : (
           <div className="overlay-card">
             <p className="eyebrow">
-              Turn-based artillery · {settings.hotseat ? `${settings.teamCount ?? 2}P hotseat` : `${settings.teamCount ?? 2} teams vs CPU`}
+              Turn-based artillery · {teamMixLabel(humanCountFor({ ...settings, teamCount: settings.teamCount ?? 2 }), settings.teamCount ?? 2)}
             </p>
             <h2>New game</h2>
             <p className="muted">One island. Rival teams. Plenty of ways to miss spectacularly.</p>
