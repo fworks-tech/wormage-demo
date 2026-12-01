@@ -26,7 +26,12 @@ export const WATER_BY_MAP: Record<MapId, number> = {
 
 /** Sea level for a map, defaulting to the classic island line. */
 export function waterYFor(map?: MapId): number {
-  return WATER_BY_MAP[map ?? 'island'] ?? WATER_BY_MAP.island;
+  // hasOwnProperty, not lookup-then-fallback: inherited keys like
+  // 'constructor' resolve to functions, which ?? would let through as NaN.
+  if (typeof map === 'string' && Object.prototype.hasOwnProperty.call(WATER_BY_MAP, map)) {
+    return WATER_BY_MAP[map as MapId];
+  }
+  return WATER_BY_MAP.island;
 }
 
 /**

@@ -12,6 +12,9 @@ test('water level is per map, island keeps the classic line', () => {
   expect(waterYFor('island')).toBe(WATER_Y);
   expect(waterYFor()).toBe(WATER_Y);
   expect(waterYFor('canyon')).toBeGreaterThan(waterYFor('island'));
+  // Inherited keys resolve to functions, not numbers: fall back to island.
+  expect(waterYFor('constructor' as unknown as 'island')).toBe(WATER_Y);
+  expect(waterYFor('toString' as unknown as 'island')).toBe(WATER_Y);
   for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
     const y = waterYFor(map);
     expect(y).toBeGreaterThan(400);
