@@ -49,7 +49,7 @@ test('cavern entries are walkable ramps, not pits', () => {
     // A worm can walk down from the mouth to the tunnels in small steps.
     // Arriving inside a tunnel band (open ground, no floor in reach) counts:
     // the max-step bound already proves nobody fell to get there. The envelope
-    // covers the full carved air (sway 38 + radius 24, plus margin).
+    // covers the full carved air (sway 38 + radius 28, plus margin).
     const bands = [terrain.waterY - 130, terrain.waterY - 235];
     const inBand = (y: number) => bands.some((b) => Math.abs(y - b) <= 70);
     let reached = false;

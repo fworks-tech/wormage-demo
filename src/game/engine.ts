@@ -1303,6 +1303,14 @@ export class GameEngine {
     }
   }
 
+  /** Headroom a mob needs to stand on a floor: its full body in open air. */
+  private mobFits(x: number, floor: number): boolean {
+    for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
+      if (this.terrain.isSolid(x, floor - dy)) return false;
+    }
+    return true;
+  }
+
   private walkMob(mob: Mob, dt: number): void {
     const support = this.terrain.groundY(mob.x, Math.max(0, mob.y - MOB.groundProbe), MOB.supportRange);
     if (support === null || Math.abs(mob.y + mob.radius - support) > MOB.groundTolerance) return;
@@ -1318,11 +1326,16 @@ export class GameEngine {
       }
       const currentGround = this.terrain.groundY(mob.x, Math.max(0, mob.y - MOB.groundProbe), MOB.supportRange);
       // Include the allowed upward step so groundY finds the ledge top, not a point inside its wall.
-      const nextGround = this.terrain.groundY(
-        nx,
-        Math.max(0, mob.y - MOB.groundProbe - MOB.maxGroundStep),
-        MOB.supportRange + MOB.maxGroundStep,
-      );
+      const scanStart = Math.max(0, mob.y - MOB.groundProbe - MOB.maxGroundStep);
+      let nextGround: number | null;
+      if (this.terrain.isSolid(nx, scanStart)) {
+        // The scan would start inside a tunnel roof and mistake ceiling rock
+        // for the floor: rescan from the mob's own (open) level instead.
+        const below = this.terrain.groundY(nx, mob.y, MOB.supportRange + MOB.maxGroundStep);
+        nextGround = below !== null && this.mobFits(nx, below) ? below : null;
+      } else {
+        nextGround = this.terrain.groundY(nx, scanStart, MOB.supportRange + MOB.maxGroundStep);
+      }
       if (currentGround === null || nextGround === null || Math.abs(nextGround - currentGround) > MOB.maxGroundStep) {
         mob.moveLeft = 0;
         break;

@@ -155,10 +155,10 @@ export class Terrain {
     };
     for (const level of levels) {
       // Tall winding tunnels: varying radius plus a second harmonic sway, so
-      // worms walk and hop inside without bonking on every jump.
+      // worms hop inside and 36px-tall mobs walk without clipping the roof.
       for (let x = 40; x <= WORLD_W - 40; x += 7) {
         const y = level + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
-        cut(x, y, 16 + rng() * 8);
+        cut(x, y, 20 + rng() * 8);
       }
       // Interior halls: overlapping chambers along the level, Worms-style saloons.
       const halls = 1 + Math.floor(rng() * 2);
