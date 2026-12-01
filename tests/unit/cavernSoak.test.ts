@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
-import { MOB } from '../../src/game/config';
+import { MOB, WORM } from '../../src/game/config';
 import type { MapId, MatchConfig } from '../../src/game/types';
 
 const DT = 1 / 60;
@@ -36,6 +36,8 @@ interface Descent {
   embedded: number;
   alive: boolean;
   finite: boolean;
+  /** Biggest continuous drop while airborne, in px. */
+  maxAirDrop: number;
   /** Ends genuinely below the local surface (in trench/tunnel, not a surface stroll). */
   underground: boolean;
 }
@@ -63,15 +65,25 @@ function descend(map: MapId, seed: number, mouthX: number, dir: 1 | -1): Descent
   const target = Math.max(surface + 150, engine.terrain.waterY - 305);
   let deepest = worm.y;
   let embedded = 0;
+  let prevY = worm.y;
+  let airDrop = 0;
+  let maxAirDrop = 0;
   for (let i = 0; i < 60 * 20 && worm.alive; i += 1) {
     engine.update(DT);
     deepest = Math.max(deepest, worm.y);
     if (!Number.isFinite(worm.x) || !Number.isFinite(worm.y)) break;
+    if (!worm.onGround && worm.y > prevY) airDrop += worm.y - prevY;
+    if (worm.onGround || worm.y < prevY) {
+      maxAirDrop = Math.max(maxAirDrop, airDrop);
+      airDrop = 0;
+    }
+    prevY = worm.y;
     // Chest probe: the feet overlap the ground cell by design, the chest
     // must stay in open air.
     if (engine.terrain.isSolid(worm.x, worm.y - 12)) embedded += 1;
     if (worm.onGround && worm.y >= target) break;
   }
+  maxAirDrop = Math.max(maxAirDrop, airDrop);
   const underground = worm.alive && worm.y >= engine.terrain.surfaceY(worm.x) + 60;
   return {
     x: worm.x,
@@ -82,6 +94,7 @@ function descend(map: MapId, seed: number, mouthX: number, dir: 1 | -1): Descent
     embedded,
     alive: worm.alive,
     finite: Number.isFinite(worm.x) && Number.isFinite(worm.y),
+    maxAirDrop,
     underground,
   };
 }
@@ -126,6 +139,9 @@ describe('cavern soak: no glitches for worms, loot or mobs', () => {
             expect(d.finite, `${tag} mouth ${mouthX} stays finite`).toBe(true);
             expect(d.alive, `${tag} mouth ${mouthX} survives the way down`).toBe(true);
             expect(d.hpLost, `${tag} mouth ${mouthX} takes no fall damage going down`).toBe(0);
+            // A fall can span many ticks, so per-tick movement alone misses it.
+            // Anything past the engine's safe threshold would deal damage.
+            expect(d.maxAirDrop, `${tag} mouth ${mouthX} never falls far enough to get hurt`).toBeLessThanOrEqual(WORM.fallSafePx);
             expect(d.embedded, `${tag} mouth ${mouthX} never inside rock`).toBe(0);
           }
         }

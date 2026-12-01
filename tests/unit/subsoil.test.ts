@@ -28,6 +28,22 @@ test('island generation is unchanged: classic water, no shafts', () => {
   expect(terrain.shafts).toHaveLength(0);
 });
 
+test('tunnel and hall cuts never open a hole to the sky', () => {
+  for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
+    for (const seed of [SEED, 777, 1]) {
+      const terrain = new Terrain(seed, map);
+      for (const cut of terrain.generationCuts) {
+        // Entry trenches are deliberately open to the sky and use radius <= 18.
+        if (cut.radius < 20) continue;
+        expect(
+          cut.y - cut.radius,
+          `${map} seed ${seed} cut at (${Math.round(cut.x)},${Math.round(cut.y)}) stays below the surface`,
+        ).toBeGreaterThan(terrain.surfaceY(cut.x));
+      }
+    }
+  }
+});
+
 test('cavern entries are walkable ramps, not pits', () => {
   const terrain = new Terrain(SEED, 'canyon');
   expect(terrain.shafts).toHaveLength(2);
@@ -49,9 +65,9 @@ test('cavern entries are walkable ramps, not pits', () => {
     // A worm can walk down from the mouth to the tunnels in small steps.
     // Arriving inside a tunnel band (open ground, no floor in reach) counts:
     // the max-step bound already proves nobody fell to get there. The envelope
-    // covers the full carved air (sway 38 + radius 28, plus margin).
+    // covers the full carved air (sway 38 + radius 28, plus cell margin).
     const bands = [terrain.waterY - 130, terrain.waterY - 235];
-    const inBand = (y: number) => bands.some((b) => Math.abs(y - b) <= 70);
+    const inBand = (y: number) => bands.some((b) => Math.abs(y - b) <= 66);
     let reached = false;
     let maxStep = 0;
     for (const dir of [1, -1]) {

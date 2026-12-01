@@ -158,7 +158,12 @@ export class Terrain {
       // worms hop inside and 36px-tall mobs walk without clipping the roof.
       for (let x = 40; x <= WORLD_W - 40; x += 7) {
         const y = level + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
-        cut(x, y, 20 + rng() * 8);
+        const radius = 20 + rng() * 8;
+        // On shallow maps the surface can fall inside the tunnel envelope.
+        // Push that stretch down instead of opening an unintended sky hole
+        // (and a pit outside the two walk-in mouths).
+        const carveY = Math.max(y, this.surfaceAt(x) + radius + 8);
+        cut(x, carveY, radius);
       }
       // Interior halls: overlapping chambers along the level, Worms-style saloons.
       const halls = 1 + Math.floor(rng() * 2);
@@ -166,7 +171,10 @@ export class Terrain {
         const hx = 300 + rng() * (WORLD_W - 600);
         const hy = level + (rng() - 0.5) * 30;
         for (let k = -2; k <= 2; k += 1) {
-          cut(hx + k * 30, hy + Math.sin(k * 1.2) * 8, 20 + rng() * 8);
+          const radius = 20 + rng() * 8;
+          const cy = hy + Math.sin(k * 1.2) * 8;
+          const cx = hx + k * 30;
+          cut(cx, Math.max(cy, this.surfaceAt(cx) + radius + 8), radius);
         }
       }
     }
