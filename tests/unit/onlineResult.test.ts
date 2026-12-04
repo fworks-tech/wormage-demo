@@ -1,7 +1,12 @@
 import { expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
 import type { MatchConfig } from '../../src/game/types';
-import { buildSessionResult, friendlyOnlineError, resolvePlayerWon } from '../../src/ui/onlineResult';
+import {
+  buildSessionResult,
+  friendlyOnlineError,
+  resolvePlayerWon,
+  serverErrorMessage,
+} from '../../src/ui/onlineResult';
 
 const config = (overrides: Partial<MatchConfig> = {}): MatchConfig => ({
   turnSeconds: 30,
@@ -27,6 +32,18 @@ test('never leaks raw technical errors for unknown messages', () => {
   expect(friendlyOnlineError(null)).toBe('Connection hiccup — retrying…');
 });
 
+test('maps the mock join rejection codes too', () => {
+  expect(friendlyOnlineError('full')).toBe('Room is full.');
+  expect(friendlyOnlineError('not_found')).toBe('Match not found. Check the code.');
+});
+
+test('extracts the server message from axios-style rejections', () => {
+  const live = { response: { data: { message: 'match is full' } }, message: 'Request failed with status code 409' };
+  expect(serverErrorMessage(live)).toBe('match is full');
+  expect(serverErrorMessage(new Error('match is full'))).toBeNull();
+  expect(serverErrorMessage(null)).toBeNull();
+});
+
 test('resolves the win from the viewer team, not team 0', () => {
   expect(resolvePlayerWon(1, 1)).toBe(true);
   expect(resolvePlayerWon(0, 1)).toBe(false);
@@ -39,6 +56,7 @@ test('builds a viewer-relative result from the engine', () => {
   expect(result.playerTeam).toBe(1);
   expect(result.playerWon).toBe(false);
   expect(result.config.seed).toBe(7);
+  expect(result.config.wormsPerTeam).toBe(3);
   expect(result.recordedAt).toBeTruthy();
 });
 

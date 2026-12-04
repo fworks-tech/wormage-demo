@@ -6,7 +6,9 @@ const FRIENDLY_ONLINE_ERRORS: Record<string, string> = {
   'not your turn': 'Wait for your turn.',
   'not a participant': 'You are not in this match.',
   'match is full': 'Room is full.',
+  'full': 'Room is full.',
   'match not found': 'Match not found. Check the code.',
+  'not_found': 'Match not found. Check the code.',
   'match not ready': 'The match is not ready yet.',
   'match finished': 'This match already ended.',
   'stale action tick': 'Syncing with the server…',
@@ -25,6 +27,12 @@ const FRIENDLY_ONLINE_ERRORS: Record<string, string> = {
 export function friendlyOnlineError(raw: unknown): string {
   if (typeof raw === 'string' && FRIENDLY_ONLINE_ERRORS[raw]) return FRIENDLY_ONLINE_ERRORS[raw];
   return 'Connection hiccup — retrying…';
+}
+
+/** Server text from an axios-style rejection; null when absent. */
+export function serverErrorMessage(error: unknown): string | null {
+  const response = (error as { response?: { data?: { message?: unknown } } } | null)?.response;
+  return typeof response?.data?.message === 'string' ? response.data.message : null;
 }
 
 /** Win is relative to the viewing team; guests are not team 0. */
@@ -63,6 +71,7 @@ export function buildSessionResult(
       map: engine.config.map ?? 'island',
       mode: engine.config.mode ?? 'deathmatch',
       loadout: engine.config.loadout ?? 'default',
+      wormsPerTeam: engine.config.wormsPerTeam ?? 3,
       hotseat: engine.config.hotseat ?? false,
       humanCount: engine.config.humanCount,
       cpuProfile: engine.config.cpuProfile,

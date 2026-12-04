@@ -52,7 +52,7 @@ test('forfeit asks to confirm and lands on the surrender result', async ({ page 
   // A single click only arms the confirm step; the match keeps running.
   await page.getByTestId('btn-forfeit').click();
   await expect(page.getByTestId('btn-forfeit-confirm')).toBeVisible();
-  expect(page.getByTestId('result-screen')).toHaveCount(0);
+  await expect(page.getByTestId('result-screen')).toHaveCount(0);
 
   await page.getByTestId('btn-forfeit-confirm').click();
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10000 });

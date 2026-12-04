@@ -4,7 +4,7 @@ import type { CreateOnlineMatchInput, OnlineMatch } from '../api/types';
 import type { GameSettings } from '../game/types';
 import type { PlayerIdentity as Player } from '../state/storage';
 import { loadOnlineSession, saveOnlineSession, clearOnlineSession } from '../state/storage';
-import { friendlyOnlineError } from './onlineResult';
+import { friendlyOnlineError, serverErrorMessage } from './onlineResult';
 
 interface Props {
   player: Player;
@@ -82,7 +82,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
       saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
       setView('create');
     } catch (e) {
-      setError(friendlyOnlineError(e instanceof Error ? e.message : e));
+      setError(friendlyOnlineError(serverErrorMessage(e) ?? (e instanceof Error ? e.message : e)));
     }
   };
 
@@ -96,7 +96,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
       saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
       setView('join');
     } catch (e) {
-      setError(friendlyOnlineError(e instanceof Error ? e.message : e));
+      setError(friendlyOnlineError(serverErrorMessage(e) ?? (e instanceof Error ? e.message : e)));
     }
   };
 

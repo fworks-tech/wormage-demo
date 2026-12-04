@@ -7,7 +7,7 @@ import { AIM, FIXED_DT, WEAPONS } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import { MOVEMENT_ALIASES, type Bindings, type MovementAliasAction } from '../state/bindings';
-import { buildSessionResult, friendlyOnlineError } from './onlineResult';
+import { buildSessionResult, friendlyOnlineError, serverErrorMessage } from './onlineResult';
 import type { SessionResult } from '../types';
 import { BugReportDialog } from './BugReportDialog';
 import { ControlsDialog } from './ControlsDialog';
@@ -40,11 +40,6 @@ const TERMINAL_ONLINE_ERRORS = new Set([
   'shot not found',
   'engine version mismatch: match uses different rules',
 ]);
-
-function onlineErrorMessage(error: unknown): string | null {
-  const response = (error as { response?: { data?: { message?: unknown } } } | null)?.response;
-  return typeof response?.data?.message === 'string' ? response.data.message : null;
-}
 
 type PausePanel = 'settings' | 'controls' | 'report' | null;
 
@@ -142,7 +137,7 @@ export function GameView({
   const engineMismatch =
     !!online &&
     ((onlineMatch.data?.engineVersion != null && onlineMatch.data.engineVersion !== ENGINE_VERSION) ||
-      onlineErrorMessage(onlineMatch.error) === 'engine version mismatch: match uses different rules');
+      serverErrorMessage(onlineMatch.error) === 'engine version mismatch: match uses different rules');
   const engineMismatchRef = useRef(engineMismatch);
   useEffect(() => { engineMismatchRef.current = engineMismatch; }, [engineMismatch]);
   useEffect(() => {
@@ -151,28 +146,26 @@ export function GameView({
   const cleanupRef = useRef<(() => void) | null>(null);
   const submitAction = useSubmitOnlineAction();
   const forfeit = useForfeitOnlineMatch();
-  // Own forfeit ends on the surrender screen, not the menu.
+  // Own forfeit ends on the surrender screen, not the menu. The server
+  // returns the settled match, so an already-ended match keeps its winner.
   const surrenderOnlineMatch = () => {
     const engine = engineRef.current;
     void forfeit
       .mutateAsync({ code: onlineCode!, playerId: playerId! })
-      .then(() => {
+      .then((res) => {
         setConfirmForfeit(false);
-        if (engine && !finishedRef.current) {
-          finishedRef.current = true;
-          onFinish(
-            buildSessionResult(engine, seedRef.current, playerTeamIndex, {
-              endReason: 'surrender',
-              winnerTeam: 1 - playerTeamIndex,
-            }),
-          );
-        } else {
-          onExit();
-        }
+        if (!engine || finishedRef.current) return;
+        finishedRef.current = true;
+        onFinish(
+          buildSessionResult(engine, seedRef.current, playerTeamIndex, {
+            endReason: (res.match.endReason as SessionResult['endReason'] | null) ?? 'surrender',
+            winnerTeam: res.match.winnerTeam,
+          }),
+        );
       })
       .catch((error: unknown) => {
         setConfirmForfeit(false);
-        showToast(friendlyOnlineError(onlineErrorMessage(error)));
+        showToast(friendlyOnlineError(serverErrorMessage(error)));
       });
   };
   const lastServerActionCountRef = useRef(0);
@@ -796,7 +789,7 @@ export function GameView({
           syncRetryAtRef.current = 0;
         }
       }).catch((error: unknown) => {
-        const message = onlineErrorMessage(error);
+        const message = serverErrorMessage(error);
         if (message && TERMINAL_ONLINE_ERRORS.has(message)) {
           pendingShotRef.current = false;
           fireSubmittedRef.current = false;
@@ -839,7 +832,7 @@ export function GameView({
             if (entry.action.type === 'fire' || entry.action.type === 'releaseCharge') fireSubmittedRef.current = true;
             processed += 1;
           } catch (error: unknown) {
-            const message = onlineErrorMessage(error);
+            const message = serverErrorMessage(error);
             if (message && TERMINAL_ONLINE_ERRORS.has(message)) {
               processed += 1;
               showToast(friendlyOnlineError(message));
@@ -1009,7 +1002,13 @@ export function GameView({
           </span>
           {confirmForfeit ? (
             <>
-              <button type="button" className="danger-btn" onClick={surrenderOnlineMatch} data-testid="btn-forfeit-confirm">
+              <button
+                type="button"
+                className="danger-btn"
+                onClick={surrenderOnlineMatch}
+                disabled={forfeit.isPending}
+                data-testid="btn-forfeit-confirm"
+              >
                 Confirm forfeit?
               </button>
               <button type="button" className="ghost-btn" onClick={() => setConfirmForfeit(false)} data-testid="btn-forfeit-cancel">
