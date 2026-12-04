@@ -4,6 +4,7 @@ import type { OnlineMatch } from '../api/types';
 import type { GameSettings } from '../game/types';
 import type { PlayerIdentity as Player } from '../state/storage';
 import { loadOnlineSession, saveOnlineSession, clearOnlineSession } from '../state/storage';
+import { friendlyOnlineError } from './onlineResult';
 
 interface Props {
   player: Player;
@@ -71,7 +72,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
       saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
       setView('create');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create match');
+      setError(friendlyOnlineError(e instanceof Error ? e.message : e));
     }
   };
 
@@ -85,7 +86,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
       saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
       setView('join');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not join match');
+      setError(friendlyOnlineError(e instanceof Error ? e.message : e));
     }
   };
 
@@ -129,7 +130,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
             <button type="button" className="ghost-btn" onClick={handleJoin} disabled={join.isPending || !codeInput.trim()} data-testid="btn-join-online">
               {join.isPending ? 'Joining…' : 'Join'}
             </button>
-            {error && <p className="banner banner-danger">{error}</p>}
+            {error && <p className="banner banner-danger" data-testid="online-error">{error}</p>}
             <button type="button" className="ghost-btn" onClick={onClose} data-testid="btn-close-online">
               Close
             </button>

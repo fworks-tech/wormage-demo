@@ -34,4 +34,4 @@ export interface SessionResult {
   stageId?: string;
 }
 
-export type Screen = 'menu' | 'game' | 'result' | 'online-game';
+export type Screen = 'menu' | 'game' | 'result' | 'online-game' | 'online-result';

@@ -7,6 +7,7 @@ import { AIM, FIXED_DT, WEAPONS } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import { MOVEMENT_ALIASES, type Bindings, type MovementAliasAction } from '../state/bindings';
+import { buildSessionResult, friendlyOnlineError } from './onlineResult';
 import type { SessionResult } from '../types';
 import { BugReportDialog } from './BugReportDialog';
 import { ControlsDialog } from './ControlsDialog';
@@ -115,6 +116,14 @@ export function GameView({
   const dialogRef = useDialogFocus<HTMLDivElement>(paused && !capturing, pausePanel ?? 'root');
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [confirmForfeit, setConfirmForfeit] = useState(false);
+  const toastTimerRef = useRef(0);
+  const showToast = (message: string) => {
+    setToast(message);
+    window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 3000);
+  };
   // Dev-only CPU readout; the overlay below mounts only when this is true.
   const debugMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1';
   const [aiDecision, setAiDecision] = useState<AiDecision | null>(null);
@@ -142,6 +151,30 @@ export function GameView({
   const cleanupRef = useRef<(() => void) | null>(null);
   const submitAction = useSubmitOnlineAction();
   const forfeit = useForfeitOnlineMatch();
+  // Own forfeit ends on the surrender screen, not the menu.
+  const surrenderOnlineMatch = () => {
+    const engine = engineRef.current;
+    void forfeit
+      .mutateAsync({ code: onlineCode!, playerId: playerId! })
+      .then(() => {
+        setConfirmForfeit(false);
+        if (engine && !finishedRef.current) {
+          finishedRef.current = true;
+          onFinish(
+            buildSessionResult(engine, seedRef.current, playerTeamIndex, {
+              endReason: 'surrender',
+              winnerTeam: 1 - playerTeamIndex,
+            }),
+          );
+        } else {
+          onExit();
+        }
+      })
+      .catch((error: unknown) => {
+        setConfirmForfeit(false);
+        showToast(friendlyOnlineError(onlineErrorMessage(error)));
+      });
+  };
   const lastServerActionCountRef = useRef(0);
   const lastLocalActionCountRef = useRef(0);
   const lastInputTeamRef = useRef<number | null>(null);
@@ -310,34 +343,8 @@ export function GameView({
     const onResult = () => {
       if (finishedRef.current || disposed) return;
       finishedRef.current = true;
-      const result: SessionResult = {
-        winnerTeam: engine.winnerTeam,
-        playerTeam: 0,
-        playerWon: engine.winnerTeam === 0,
-        score: engine.scoreFor(0),
-        teamKills: engine.teams.map((t) => engine.kills[t.id] ?? 0),
-        standings: engine.snapshot().teams,
-        durationSeconds: Math.round(engine.elapsed),
-        endReason: engine.endReason ?? 'wipeout',
-        kills: engine.kills[0],
-        config: {
-          turnSeconds: engine.config.turnSeconds,
-          wind: engine.config.wind,
-          difficulty: engine.config.difficulty,
-          seed: seedRef.current,
-          map: engine.config.map ?? 'island',
-          mode: engine.config.mode ?? 'deathmatch',
-          loadout: engine.config.loadout ?? 'default',
-          hotseat: engine.config.hotseat ?? false,
-          humanCount: engine.config.humanCount,
-          cpuProfile: engine.config.cpuProfile,
-          cpuProfiles: engine.config.cpuProfiles,
-          teamCount: engine.config.teamCount ?? 2,
-          teamNames: engine.config.teamNames,
-          teamColors: engine.config.teamColors,
-        },
-        recordedAt: new Date().toISOString(),
-      };
+      // Online guests play a non-zero team; the result is relative to the viewer.
+      const result = buildSessionResult(engine, seedRef.current, online ? playerTeamIndex : 0);
       void flushDebugLog(engine);
       window.setTimeout(() => {
         if (!disposed) onFinish(result);
@@ -794,6 +801,7 @@ export function GameView({
           pendingShotRef.current = false;
           fireSubmittedRef.current = false;
           syncRetryAtRef.current = 0;
+          showToast(friendlyOnlineError(message));
           void refetchOnlineMatch();
         }
       });
@@ -834,6 +842,7 @@ export function GameView({
             const message = onlineErrorMessage(error);
             if (message && TERMINAL_ONLINE_ERRORS.has(message)) {
               processed += 1;
+              showToast(friendlyOnlineError(message));
               void refetchOnlineMatch();
               continue;
             }
@@ -998,9 +1007,25 @@ export function GameView({
             {isMyTurn ? 'Your turn' : "Opponent's turn"}
             {onlineMatch.data && ` · ${Math.max(0, Math.ceil((new Date(onlineMatch.data.turnStartedAt).getTime() + onlineMatch.data.turnSeconds * 1000 - Date.now()) / 1000))}s`}
           </span>
-          <button type="button" className="danger-btn" onClick={() => forfeit.mutateAsync({ code: onlineCode!, playerId: playerId! }).then(() => onExit()).catch(() => {})} data-testid="btn-forfeit">
-            Forfeit
-          </button>
+          {confirmForfeit ? (
+            <>
+              <button type="button" className="danger-btn" onClick={surrenderOnlineMatch} data-testid="btn-forfeit-confirm">
+                Confirm forfeit?
+              </button>
+              <button type="button" className="ghost-btn" onClick={() => setConfirmForfeit(false)} data-testid="btn-forfeit-cancel">
+                Keep playing
+              </button>
+            </>
+          ) : (
+            <button type="button" className="danger-btn" onClick={() => setConfirmForfeit(true)} data-testid="btn-forfeit">
+              Forfeit
+            </button>
+          )}
+        </div>
+      )}
+      {toast && (
+        <div className="online-toast" data-testid="online-toast" role="status">
+          {toast}
         </div>
       )}
 

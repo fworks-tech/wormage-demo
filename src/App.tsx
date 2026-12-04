@@ -9,9 +9,10 @@ import {
   loadPlayer,
   loadSettings,
   saveBindings,
+  saveOnlineSession,
   saveSettings,
 } from './state/storage';
-import { useRegisterMatch } from './api/queries';
+import { useCreateOnlineMatch, useRegisterMatch } from './api/queries';
 import { humanCountFor } from './game/config';
 import type { GameSettings } from './game/types';
 import type { Bindings } from './state/bindings';
@@ -34,6 +35,7 @@ export default function App() {
   const [onlinePlayerIndex, setOnlinePlayerIndex] = useState(0);
   const [matchKey, setMatchKey] = useState(0);
   const [result, setResult] = useState<SessionResult | null>(null);
+  const [onlineResult, setOnlineResult] = useState<SessionResult | null>(null);
   const profileRepositoryRef = useRef<LocalStorageProfileRepository | null>(null);
   if (!profileRepositoryRef.current) {
     profileRepositoryRef.current = new LocalStorageProfileRepository();
@@ -42,11 +44,36 @@ export default function App() {
   const clientMatchId = useRef<string>('');
   const register = useRegisterMatch();
 
+  const createOnline = useCreateOnlineMatch();
+
   const startOnlineMatch = useCallback((code: string, playerIndex: number) => {
     setOnlineCode(code);
     setOnlinePlayerIndex(playerIndex);
+    setOnlineResult(null);
     setScreen('online-game');
   }, []);
+
+  // Rematch reuses the current menu settings; the creator is team 0.
+  const rematchOnline = useCallback(async () => {
+    const res = await createOnline.mutateAsync({
+      playerId: player.id,
+      playerName: player.name,
+      teamName: settings.teamNames?.[0]?.trim() || undefined,
+      settings: {
+        turnSeconds: settings.turnSeconds,
+        wind: settings.wind,
+        difficulty: settings.difficulty,
+        map: settings.map,
+        mode: settings.mode,
+        loadout: settings.loadout,
+        wormsPerTeam: settings.wormsPerTeam ?? 3,
+        teamCount: 2,
+        teamNames: settings.teamNames?.slice(0, 2),
+      },
+    });
+    saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
+    startOnlineMatch(res.match.code, 0);
+  }, [createOnline, player, settings, startOnlineMatch]);
 
   const startMatch = useCallback(() => {
     // Start and Play Again are the user gesture the Fullscreen API requires.
@@ -164,13 +191,29 @@ export default function App() {
           bindings={bindings}
           onSaveSettings={handleSaveSettings}
           onSaveBindings={handleSaveBindings}
-          onFinish={() => setScreen('menu')}
+          onFinish={(finished) => {
+            setOnlineResult(finished);
+            setScreen('online-result');
+          }}
           onRestart={() => setScreen('menu')}
           onExit={() => setScreen('menu')}
           online
           onlineCode={onlineCode}
           playerId={player.id}
           playerTeamIndex={onlinePlayerIndex}
+        />
+      )}
+
+      {screen === 'online-result' && onlineResult && (
+        <ResultScreen
+          result={onlineResult}
+          saving={false}
+          saveError={false}
+          onRetry={() => {}}
+          onPlayAgain={() => void rematchOnline()}
+          onMenu={() => setScreen('menu')}
+          nextStage={null}
+          isStage={false}
         />
       )}
 
