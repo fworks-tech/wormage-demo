@@ -298,7 +298,10 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     wormsPerTeam: typeof merged.wormsPerTeam === 'number' ? Math.min(8, Math.max(1, Math.round(merged.wormsPerTeam))) : 3,
     // Keep the two human-count flags aligned: humanCount wins when present so a
     // stale hotseat value cannot put a 2-human match on the solo submit path.
-    hotseat: typeof merged.humanCount === 'number' ? Math.round(merged.humanCount) === 2 : Boolean(merged.hotseat),
+    hotseat:
+      typeof merged.humanCount === 'number'
+        ? Math.min(2, Math.max(1, Math.round(merged.humanCount))) === 2
+        : Boolean(merged.hotseat),
     teamCount:
       typeof merged.teamCount === 'number'
         ? Math.min(4, Math.max(2, Math.round(merged.teamCount)))

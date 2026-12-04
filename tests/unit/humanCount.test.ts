@@ -5,6 +5,9 @@ test('sanitize keeps hotseat and humanCount aligned', () => {
   // humanCount wins when present, so a stale hotseat cannot reroute the match.
   expect(sanitizeSettings({ humanCount: 2, hotseat: false }).hotseat).toBe(true);
   expect(sanitizeSettings({ humanCount: 1, hotseat: true }).hotseat).toBe(false);
+  // Out-of-range counts clamp first, so the flags still agree.
+  expect(sanitizeSettings({ humanCount: 5 }).hotseat).toBe(true);
+  expect(sanitizeSettings({ humanCount: 5 }).humanCount).toBe(2);
   // Legacy saves without humanCount keep the old hotseat mapping.
   expect(sanitizeSettings({ hotseat: true }).humanCount).toBe(2);
   expect(sanitizeSettings({ hotseat: false }).humanCount).toBe(1);

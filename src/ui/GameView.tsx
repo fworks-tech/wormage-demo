@@ -458,7 +458,9 @@ export function GameView({
               sound.play('turn');
               // Handoff follows the resolved teams, not the menu flag, so a stale
               // hotseat value cannot pause CPU turns or skip a human's dialog.
-              if (!engine.teams[event.teamId]?.isAi) {
+              // Offline only: online teams are all human-resolved and turns
+              // arrive over the network, never by passing the device.
+              if (!online && !engine.teams[event.teamId]?.isAi) {
                 if (lastActiveTeamRef.current !== null && event.teamId !== lastActiveTeamRef.current) {
                   handoffRef.current = event.teamId;
                   setHandoff(event.teamId);
