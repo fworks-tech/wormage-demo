@@ -148,13 +148,25 @@ export function GameView({
   const forfeit = useForfeitOnlineMatch();
   // Own forfeit ends on the surrender screen, not the menu. The server
   // returns the settled match, so an already-ended match keeps its winner.
+  const copyInviteLink = () => {
+    const link = `${window.location.origin}/online/${onlineCode}`;
+    if (!navigator.clipboard) {
+      showToast('Copy failed — share the code manually.');
+      return;
+    }
+    void navigator.clipboard.writeText(link).then(
+      () => showToast('Invite link copied.'),
+      () => showToast('Copy failed — share the code manually.'),
+    );
+  };
   const surrenderOnlineMatch = () => {
     const engine = engineRef.current;
     void forfeit
       .mutateAsync({ code: onlineCode!, playerId: playerId! })
       .then((res) => {
         setConfirmForfeit(false);
-        if (!engine || finishedRef.current) return;
+        // A late response after quit/unmount must not publish over the new screen.
+        if (!engine || engineRef.current !== engine || finishedRef.current) return;
         finishedRef.current = true;
         onFinish(
           buildSessionResult(engine, seedRef.current, playerTeamIndex, {
@@ -1020,6 +1032,16 @@ export function GameView({
               Forfeit
             </button>
           )}
+        </div>
+      )}
+      {online && onlineMatch.data?.status === 'waiting' && onlineCode && (
+        <div className="online-waiting-banner" data-testid="online-waiting">
+          <span>
+            Share code <strong>{onlineCode}</strong> · {onlineMatch.data.players.length}/{onlineMatch.data.maxPlayers} players
+          </span>
+          <button type="button" className="ghost-btn" onClick={copyInviteLink} data-testid="btn-copy-invite">
+            Copy invite
+          </button>
         </div>
       )}
       {toast && (

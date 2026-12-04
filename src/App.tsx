@@ -223,7 +223,9 @@ export default function App() {
         <>
           {rematchError && <p className="banner banner-danger" data-testid="rematch-error">{rematchError}</p>}
           <ResultScreen
-            result={onlineResult}
+            // Display-only: the engine runs two-human hotseat config, but the
+            // screen must present the viewer-relative outcome, not the shared-device copy.
+            result={{ ...onlineResult, config: { ...onlineResult.config, hotseat: false } }}
             saving={false}
             saveError={false}
             onRetry={() => {}}

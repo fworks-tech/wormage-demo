@@ -56,19 +56,19 @@ test('forfeit asks to confirm and lands on the surrender result', async ({ page 
 
   await page.getByTestId('btn-forfeit-confirm').click();
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10000 });
-  // Surrender copy: the creator (Player 1) forfeited, so Player 2 takes it.
+  // Surrender copy: viewer-relative defeat, not the shared-device branch.
   await expect(page.getByTestId('result-screen')).toContainText('You called the retreat');
-  await expect(page.getByTestId('result-screen')).toContainText('Player 2 wins!');
+  await expect(page.getByTestId('result-screen')).toContainText('Retreat!');
 
-  // Play again opens a fresh room with the same settings; Bob can join it.
+  // Play again opens a fresh room with the same settings; the waiting banner
+  // exposes the new code until Bob joins, then it disappears.
   await page.getByTestId('btn-play-again').click();
-  await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
-  const rematchCode = await page.evaluate(
-    () => (JSON.parse(window.sessionStorage.getItem('wormage.onlineSession.v1') ?? '{}') as { code?: string }).code,
-  );
+  await expect(page.getByTestId('online-waiting')).toBeVisible({ timeout: 10000 });
+  const rematchCode = (await page.getByTestId('online-waiting').textContent())?.match(/[A-Z2-9]{6}/)?.[0];
   expect(rematchCode).toBeTruthy();
   expect(rematchCode).not.toBe(code);
   await joinAsBob(page, rematchCode!);
+  await expect(page.getByTestId('online-waiting')).toBeHidden({ timeout: 15000 });
 });
 
 test('@smoke a shot hands the online turn to the other human before the timer', async ({ page }) => {
