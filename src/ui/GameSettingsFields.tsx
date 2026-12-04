@@ -71,7 +71,10 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
         <div className="team-names" data-testid="team-names">
           {Array.from({ length: settings.teamCount ?? 2 }, (_, i) => {
             const name = (settings.teamNames ?? [])[i] ?? TEAM_PALETTE[i]?.name ?? '';
-            const color = (settings.teamColors ?? [])[i] ?? TEAM_PALETTE[i]?.color ?? TEAM_COLOR_TOKENS[i];
+            const configured = (settings.teamColors ?? [])[i];
+            const color = (TEAM_COLOR_TOKENS as readonly string[]).includes(configured)
+              ? configured
+              : TEAM_PALETTE[i]?.color ?? TEAM_COLOR_TOKENS[i];
             const humans = humanCountFor({ ...settings, teamCount: settings.teamCount ?? 2 });
             const profile = (settings.cpuProfiles ?? [])[i] ?? settings.cpuProfile ?? 'textbook';
             return (
