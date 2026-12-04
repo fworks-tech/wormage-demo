@@ -296,7 +296,9 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     mode: (['deathmatch','assassinate','sudden-death','fort'] as const).includes(merged.mode as any) ? merged.mode : 'deathmatch',
     loadout: (['default','heavy','scout'] as const).includes(merged.loadout as any) ? merged.loadout : 'default',
     wormsPerTeam: typeof merged.wormsPerTeam === 'number' ? Math.min(8, Math.max(1, Math.round(merged.wormsPerTeam))) : 3,
-    hotseat: Boolean(merged.hotseat),
+    // Keep the two human-count flags aligned: humanCount wins when present so a
+    // stale hotseat value cannot put a 2-human match on the solo submit path.
+    hotseat: typeof merged.humanCount === 'number' ? Math.round(merged.humanCount) === 2 : Boolean(merged.hotseat),
     teamCount:
       typeof merged.teamCount === 'number'
         ? Math.min(4, Math.max(2, Math.round(merged.teamCount)))

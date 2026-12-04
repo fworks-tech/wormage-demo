@@ -321,20 +321,20 @@ export function GameView({
         endReason: engine.endReason ?? 'wipeout',
         kills: engine.kills[0],
         config: {
-          turnSeconds: settings.turnSeconds,
-          wind: settings.wind,
-          difficulty: settings.difficulty,
+          turnSeconds: engine.config.turnSeconds,
+          wind: engine.config.wind,
+          difficulty: engine.config.difficulty,
           seed: seedRef.current,
-          map: settings.map ?? 'island',
-          mode: settings.mode ?? 'deathmatch',
-          loadout: settings.loadout ?? 'default',
-          hotseat: settings.hotseat ?? false,
-          humanCount: settings.humanCount,
-          cpuProfile: settings.cpuProfile,
-          cpuProfiles: settings.cpuProfiles,
-          teamCount: settings.teamCount ?? 2,
-          teamNames: settings.teamNames,
-          teamColors: settings.teamColors,
+          map: engine.config.map ?? 'island',
+          mode: engine.config.mode ?? 'deathmatch',
+          loadout: engine.config.loadout ?? 'default',
+          hotseat: engine.config.hotseat ?? false,
+          humanCount: engine.config.humanCount,
+          cpuProfile: engine.config.cpuProfile,
+          cpuProfiles: engine.config.cpuProfiles,
+          teamCount: engine.config.teamCount ?? 2,
+          teamNames: engine.config.teamNames,
+          teamColors: engine.config.teamColors,
         },
         recordedAt: new Date().toISOString(),
       };
@@ -456,7 +456,9 @@ export function GameView({
               break;
             case 'turn':
               sound.play('turn');
-              if (settings.hotseat) {
+              // Handoff follows the resolved teams, not the menu flag, so a stale
+              // hotseat value cannot pause CPU turns or skip a human's dialog.
+              if (!engine.teams[event.teamId]?.isAi) {
                 if (lastActiveTeamRef.current !== null && event.teamId !== lastActiveTeamRef.current) {
                   handoffRef.current = event.teamId;
                   setHandoff(event.teamId);

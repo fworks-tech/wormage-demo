@@ -12,6 +12,7 @@ import {
   saveSettings,
 } from './state/storage';
 import { useRegisterMatch } from './api/queries';
+import { humanCountFor } from './game/config';
 import type { GameSettings } from './game/types';
 import type { Bindings } from './state/bindings';
 import { completeStage, nextStage } from './state/stages';
@@ -58,7 +59,7 @@ export default function App() {
 
   const submitResult = useCallback(
     (finished: SessionResult) => {
-      if (finished.config.hotseat) return;
+      if (humanCountFor(finished.config) > 1) return;
       register.mutate({
         clientMatchId: clientMatchId.current || newClientId(),
         playerId: player.id,
