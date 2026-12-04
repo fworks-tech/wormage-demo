@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { GameView } from './ui/GameView';
 import { MainMenu } from './ui/MainMenu';
+import { createOnlineMatchInput } from './ui/OnlineMatchDialog';
 import { NewGameMenu } from './ui/NewGameMenu';
 import { ResultScreen } from './ui/ResultScreen';
 import { enterDemoFullscreen } from './ui/fullscreen';
@@ -55,22 +56,9 @@ export default function App() {
 
   // Rematch reuses the current menu settings; the creator is team 0.
   const rematchOnline = useCallback(async () => {
-    const res = await createOnline.mutateAsync({
-      playerId: player.id,
-      playerName: player.name,
-      teamName: settings.teamNames?.[0]?.trim() || undefined,
-      settings: {
-        turnSeconds: settings.turnSeconds,
-        wind: settings.wind,
-        difficulty: settings.difficulty,
-        map: settings.map,
-        mode: settings.mode,
-        loadout: settings.loadout,
-        wormsPerTeam: settings.wormsPerTeam ?? 3,
-        teamCount: 2,
-        teamNames: settings.teamNames?.slice(0, 2),
-      },
-    });
+    const res = await createOnline.mutateAsync(
+      createOnlineMatchInput(settings, player, settings.teamNames?.[0]),
+    );
     saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
     startOnlineMatch(res.match.code, 0);
   }, [createOnline, player, settings, startOnlineMatch]);

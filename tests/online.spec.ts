@@ -56,9 +56,19 @@ test('forfeit asks to confirm and lands on the surrender result', async ({ page 
 
   await page.getByTestId('btn-forfeit-confirm').click();
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10000 });
-  // Surrender copy: the local player (team 1) forfeited, so team 2 takes it.
+  // Surrender copy: the creator (Player 1) forfeited, so Player 2 takes it.
   await expect(page.getByTestId('result-screen')).toContainText('You called the retreat');
   await expect(page.getByTestId('result-screen')).toContainText('Player 2 wins!');
+
+  // Play again opens a fresh room with the same settings; Bob can join it.
+  await page.getByTestId('btn-play-again').click();
+  await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
+  const rematchCode = await page.evaluate(
+    () => (JSON.parse(window.sessionStorage.getItem('wormage.onlineSession.v1') ?? '{}') as { code?: string }).code,
+  );
+  expect(rematchCode).toBeTruthy();
+  expect(rematchCode).not.toBe(code);
+  await joinAsBob(page, rematchCode!);
 });
 
 test('@smoke a shot hands the online turn to the other human before the timer', async ({ page }) => {
