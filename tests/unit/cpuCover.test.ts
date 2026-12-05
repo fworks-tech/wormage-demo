@@ -52,10 +52,12 @@ test('segmentBlocked detects rock between two points', () => {
 
 test('mobReachable follows mob walking rules', () => {
   const flat = terrain();
-  expect(mobReachable(flat, { x: 100, y: 482 }, 300)).toBe(true);
+  expect(mobReachable(flat, { x: 100, y: 482 }, { x: 300, y: 500 })).toBe(true);
   // The shelf wall is a 200 px step: far beyond the mob's 40 px limit.
-  expect(mobReachable(shelf, { x: 550, y: 482 }, 650)).toBe(false);
-  expect(mobReachable(shelf, { x: 100, y: 482 }, 300)).toBe(true);
+  expect(mobReachable(shelf, { x: 550, y: 482 }, { x: 650, y: 500 })).toBe(false);
+  expect(mobReachable(shelf, { x: 100, y: 482 }, { x: 300, y: 500 })).toBe(true);
+  // Walkable column, unreachable height: the pose floats 100 px above ground.
+  expect(mobReachable(flat, { x: 100, y: 482 }, { x: 300, y: 400 })).toBe(false);
 });
 
 test('coverBonus rewards poses hidden from the enemy', () => {

@@ -1030,7 +1030,10 @@ export function segmentBlocked(terrain: ShotTerrain, ax: number, ay: number, bx:
   const dy = by - ay;
   const dist = Math.hypot(dx, dy);
   if (dist === 0) return false;
-  const steps = Math.min(320, Math.max(1, Math.ceil(dist / 4)));
+  // No step cap: a cap spaces samples beyond 4px on long segments and lets
+  // narrow rock slip between them. isSolid is a mask lookup; the cost is
+  // one lookup per 4px of segment.
+  const steps = Math.max(1, Math.ceil(dist / 4));
   for (let i = 1; i < steps; i += 1) {
     if (terrain.isSolid(ax + (dx * i) / steps, ay + (dy * i) / steps)) return true;
   }
@@ -1038,16 +1041,18 @@ export function segmentBlocked(terrain: ShotTerrain, ax: number, ay: number, bx:
 }
 
 /**
- * Mob walkability to a column: mirrors walkMob (step at most
- * MOB.maxGroundStep, headroom for the body, never into water).
+ * Mob walkability to a pose: mirrors walkMob (step at most
+ * MOB.maxGroundStep, headroom for the body, never into water) and requires
+ * the reached surface to meet the pose height. A walkable column under an
+ * elevated pose is not a refuge.
  */
-export function mobReachable(terrain: AiTerrain, from: { x: number; y: number }, toX: number): boolean {
-  const dir = Math.sign(toX - from.x);
+export function mobReachable(terrain: AiTerrain, from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+  const dir = Math.sign(to.x - from.x);
   let ground = terrain.groundY(from.x, Math.max(0, from.y - MOB.groundProbe), MOB.supportRange);
   if (ground === null) return false;
   let x = from.x;
-  while (dir !== 0 && (dir > 0 ? x < toX : x > toX)) {
-    x = dir > 0 ? Math.min(x + 4, toX) : Math.max(x - 4, toX);
+  while (dir !== 0 && (dir > 0 ? x < to.x : x > to.x)) {
+    x = dir > 0 ? Math.min(x + 4, to.x) : Math.max(x - 4, to.x);
     const next = terrain.groundY(x, Math.max(0, ground - MOB.groundProbe - MOB.maxGroundStep), MOB.supportRange + MOB.maxGroundStep);
     if (next === null || next > terrain.waterY - 30) return false;
     if (Math.abs(next - ground) > MOB.maxGroundStep) return false;
@@ -1056,7 +1061,7 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
     }
     ground = next;
   }
-  return true;
+  return Math.abs(ground - to.y) <= MOB.maxGroundStep;
 }
 
 /**
@@ -1078,7 +1083,7 @@ export function coverBonus(
   }
   if (weights.refugeScale > 0 && mobs.length > 0) {
     const near = mobs.filter((m) => Math.hypot(m.x - pos.x, m.y - pos.y) <= AI.threatRadius);
-    if (near.length > 0 && near.every((m) => !mobReachable(terrain, m, pos.x))) bonus += weights.refugeScale;
+    if (near.length > 0 && near.every((m) => !mobReachable(terrain, m, pos))) bonus += weights.refugeScale;
   }
   return bonus;
 }
