@@ -6,6 +6,7 @@ import {
   friendlyOnlineError,
   resolvePlayerWon,
   serverErrorMessage,
+  terminalOnlineResult,
 } from '../../src/ui/onlineResult';
 
 const config = (overrides: Partial<MatchConfig> = {}): MatchConfig => ({
@@ -66,4 +67,18 @@ test('applies surrender overrides for the forfeit path', () => {
   expect(result.endReason).toBe('surrender');
   expect(result.winnerTeam).toBe(0);
   expect(result.playerWon).toBe(false);
+});
+
+test('builds the opponent result from the settled server record', () => {
+  const engine = new GameEngine(config());
+  const result = terminalOnlineResult({ winnerTeam: 0, endReason: 'surrender' }, engine, 4242, 1);
+  expect(result?.winnerTeam).toBe(0);
+  expect(result?.endReason).toBe('surrender');
+  expect(result?.playerTeam).toBe(1);
+  expect(result?.playerWon).toBe(false);
+});
+
+test('returns null while the server match is undecided', () => {
+  const engine = new GameEngine(config());
+  expect(terminalOnlineResult({ winnerTeam: null, endReason: null }, engine, 4242, 0)).toBeNull();
 });

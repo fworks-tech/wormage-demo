@@ -7,7 +7,7 @@ import { AIM, FIXED_DT, WEAPONS } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import { MOVEMENT_ALIASES, type Bindings, type MovementAliasAction } from '../state/bindings';
-import { buildSessionResult, friendlyOnlineError, serverErrorMessage } from './onlineResult';
+import { buildSessionResult, friendlyOnlineError, serverErrorMessage, terminalOnlineResult } from './onlineResult';
 import type { SessionResult } from '../types';
 import { BugReportDialog } from './BugReportDialog';
 import { ControlsDialog } from './ControlsDialog';
@@ -376,8 +376,10 @@ export function GameView({
       // Rendering keeps the real frame delta; the simulation only advances in
       // fixed steps. The clamp caps catch-up after a stalled tab.
       const isPaused = pausedRef.current || rotateGateRef.current;
+      // A waiting room has no active turn; the engine clock must not run yet.
+      const awaitingOpponent = online && onlineMatchRef.current?.data?.status === 'waiting';
 
-      if (!isPaused) {
+      if (!isPaused && !awaitingOpponent) {
         accumulator.current += dt;
         while (accumulator.current >= FIXED_DT) {
           accumulator.current -= FIXED_DT;
@@ -772,6 +774,17 @@ export function GameView({
     }
     lastServerActionCountRef.current = serverActions.length;
   }, [online, onlineMatch.data, playerId]);
+
+  // Online: finish from the server-settled terminal record. A forfeit appends
+  // no action, so without this the opponent would never reach the result.
+  useEffect(() => {
+    if (!online || !onlineMatch.data || !engineRef.current || finishedRef.current) return;
+    const result = terminalOnlineResult(onlineMatch.data, engineRef.current, seedRef.current, playerTeamIndex);
+    if (result) {
+      finishedRef.current = true;
+      onFinish(result);
+    }
+  }, [online, onlineMatch.data, playerId, onFinish]);
 
   // Online: submit local commit actions to server.
   useEffect(() => {

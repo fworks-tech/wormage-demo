@@ -40,6 +40,28 @@ export function resolvePlayerWon(winnerTeam: number | null, playerTeam: number):
   return winnerTeam === playerTeam;
 }
 
+interface TerminalMatch {
+  winnerTeam: number | null;
+  endReason: string | null;
+}
+
+/**
+ * Result from the server-settled terminal record. Null while undecided, so
+ * the opponent of a forfeit finishes even though no action was appended.
+ */
+export function terminalOnlineResult(
+  match: TerminalMatch,
+  engine: GameEngine,
+  seed: number,
+  viewerTeam: number,
+): SessionResult | null {
+  if (match.winnerTeam == null) return null;
+  return buildSessionResult(engine, seed, viewerTeam, {
+    endReason: (match.endReason as SessionResult['endReason'] | null) ?? 'wipeout',
+    winnerTeam: match.winnerTeam,
+  });
+}
+
 interface SurrenderOverride {
   endReason: SessionResult['endReason'];
   winnerTeam: number | null;
