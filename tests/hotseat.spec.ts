@@ -87,4 +87,21 @@ test('quick team select starts a 4-team match from the main card', async ({ page
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   const count = await page.evaluate(() => (window as never as { __WORMAGE__: { snapshot: () => { teams: unknown[] } } }).__WORMAGE__.snapshot().teams.length);
   expect(count).toBe(4);
+  // Every team gets a bar: two main panels plus the overflow strip.
+  await expect(page.getByTestId('team-panel-0')).toBeVisible();
+  await expect(page.getByTestId('team-panel-1')).toBeVisible();
+  await expect(page.getByTestId('team-strip')).toBeVisible();
+  await expect(page.getByTestId('team-2-hp')).toBeVisible();
+  await expect(page.getByTestId('team-3-hp')).toBeVisible();
+  // Panel testids stay unique when the turn rotates and panels recompute.
+  const uniquePanels = () => page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[data-testid^="team-panel-"]')].map((el) => el.getAttribute('data-testid'));
+    return ids.length > 0 && ids.length === new Set(ids).size;
+  });
+  expect(await uniquePanels()).toBe(true);
+  // Desktop hides the touch End-turn button; the keyboard covers it there.
+  if (test.info().project.name === 'desktop') await page.keyboard.press('e');
+  else await page.getByTestId('btn-end-turn').click();
+  await page.waitForFunction(() => (window as never as { __WORMAGE__: { snapshot: () => { activeTeam: number } } }).__WORMAGE__.snapshot().activeTeam !== 0);
+  expect(await uniquePanels()).toBe(true);
 });

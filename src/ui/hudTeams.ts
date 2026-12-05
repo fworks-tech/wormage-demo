@@ -27,3 +27,8 @@ export function pickHudTeams(snapshot: GameSnapshot) {
   const enemy = opposingAlive[0] ?? snapshot.teams.find((t) => t.id !== myTeamId) ?? snapshot.teams[1];
   return { myTeam, enemy };
 }
+
+/** Every other team for the compact strip: 3+ team matches show all bars. */
+export function otherHudTeams(snapshot: GameSnapshot, myTeamId: number | undefined, enemyId: number | undefined) {
+  return snapshot.teams.filter((t) => t.id !== myTeamId && t.id !== enemyId);
+}
