@@ -1329,7 +1329,8 @@ async function forfeitOnlineMatch(event, rawCode, ddbClient, authenticatedPlayer
   const players = Array.isArray(match.players) ? match.players : [];
   if (!players.some((p) => p && p.playerId === body.playerId)) return json(403, { message: 'not a participant' });
 
-  if (match.winnerTeam != null) {
+  // A draw has no winnerTeam; phase is the authoritative terminal marker.
+  if (match.winnerTeam != null || match.phase === 'gameover') {
     return json(200, { code: match.code, match: toOnlineMatch(match) });
   }
 
@@ -1346,9 +1347,9 @@ async function forfeitOnlineMatch(event, rawCode, ddbClient, authenticatedPlayer
       TableName: TABLE,
       Key: { pk: 'ONLINE#' + code, sk: 'META' },
       UpdateExpression: 'SET #s = :finished, winnerTeam = :w, endReason = :r, finishedAt = :f, expiresAt = :exp',
-      ConditionExpression: 'attribute_not_exists(winnerTeam) OR winnerTeam = :nowinner',
-      ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt(), ':nowinner': null },
+      ConditionExpression: '(attribute_not_exists(winnerTeam) OR winnerTeam = :nowinner) AND (attribute_not_exists(#p) OR #p <> :over)',
+      ExpressionAttributeNames: { '#s': 'status', '#p': 'phase' },
+      ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt(), ':nowinner': null, ':over': 'gameover' },
     }));
   } catch (err) {
     if (err && err.name === 'ConditionalCheckFailedException') {
@@ -1356,7 +1357,7 @@ async function forfeitOnlineMatch(event, rawCode, ddbClient, authenticatedPlayer
       const cur = settled.Item || match;
       // The condition only refuses a settled match; confirm terminal before
       // reporting success so the caller can rely on the response.
-      if (cur.winnerTeam == null) return json(409, { message: 'concurrent action, retry' });
+      if (cur.winnerTeam == null && cur.phase !== 'gameover') return json(409, { message: 'concurrent action, retry' });
       return json(200, { code: cur.code, match: toOnlineMatch(cur) });
     }
     throw err;

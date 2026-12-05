@@ -48,7 +48,10 @@ function makeMockDdb() {
           err.name = 'ConditionalCheckFailedException';
           throw err;
         }
-        if (String(input.ConditionExpression || '').includes('attribute_not_exists(winnerTeam)') && item.winnerTeam != null) {
+        // DynamoDB treats an explicit NULL as present: the forfeit condition
+        // accepts absent-or-null winnerTeam, but never a settled record.
+        if (String(input.ConditionExpression || '').includes('attribute_not_exists(winnerTeam)')
+          && (item.winnerTeam != null || item.phase === 'gameover')) {
           const err = new Error('ConditionalCheckFailed');
           err.name = 'ConditionalCheckFailedException';
           throw err;
@@ -1311,6 +1314,53 @@ test('concurrent forfeit returns the settled record instead of overwriting the w
   assert.equal(b.match.endReason, 'surrender');
   const meta = ddb.store.get(`ONLINE#${code}#META`);
   assert.equal(meta.winnerTeam, 0);
+});
+
+test('forfeit on a settled draw returns the draw without overwriting it', async () => {
+  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  const meta = ddb.store.get(`ONLINE#${code}#META`);
+  meta.status = 'finished';
+  meta.phase = 'gameover';
+  meta.winnerTeam = null;
+  meta.endReason = null;
+  const r = await L.forfeitOnlineMatch(ev('POST', `/api/matches/online/${code}/forfeit`, {}, { playerId: 'p1' }), code, ddb);
+  assert.equal(r.statusCode, 200, r.body);
+  const b = JSON.parse(r.body);
+  assert.equal(b.match.winnerTeam, null);
+  assert.equal(b.match.phase, 'gameover');
+  assert.equal(meta.winnerTeam, null);
+  assert.equal(meta.endReason, null);
+});
+
+test('a draw landing mid-forfeit is returned as settled, not overwritten', async () => {
+  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  const send = ddb.send.bind(ddb);
+  let injected = false;
+  ddb.send = async (cmd) => {
+    if (cmd.constructor.name === 'UpdateCommand' && !injected) {
+      injected = true;
+      const meta = ddb.store.get(`ONLINE#${code}#META`);
+      meta.status = 'finished';
+      meta.phase = 'gameover';
+      meta.winnerTeam = null;
+      meta.endReason = null;
+    }
+    return send(cmd);
+  };
+  const r = await L.forfeitOnlineMatch(ev('POST', `/api/matches/online/${code}/forfeit`, {}, { playerId: 'p1' }), code, ddb);
+  assert.equal(r.statusCode, 200, r.body);
+  const b = JSON.parse(r.body);
+  assert.equal(b.match.winnerTeam, null);
+  assert.equal(b.match.phase, 'gameover');
+  const meta = ddb.store.get(`ONLINE#${code}#META`);
+  assert.equal(meta.winnerTeam, null);
+  assert.equal(meta.endReason, null);
 });
 
 test('getOnlineMatch returns 200 for existing match', async () => {
