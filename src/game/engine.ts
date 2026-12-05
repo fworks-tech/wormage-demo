@@ -1089,7 +1089,15 @@ export class GameEngine {
 
   private finish(winner: number | null, reason: EndReason): void {
     if (this.phase === 'gameover') return;
-    this.logDebug('match.end', 'Match ended', { winnerTeam: winner, reason, elapsed: Math.round(this.elapsed) }, 'system');
+    // Mode + per-team survivors go with match.end: a wipeout in assassinate
+    // (leader fell, others standing) is otherwise indistinguishable from a
+    // real deathmatch wipeout in the logs.
+    const teams = this.teams.map((t) => ({
+      id: t.id,
+      alive: t.worms.filter((w) => w.alive).length,
+      hp: Math.round(t.worms.reduce((sum, w) => sum + (w.alive ? w.hp : 0), 0)),
+    }));
+    this.logDebug('match.end', 'Match ended', { winnerTeam: winner, reason, mode: this.config.mode ?? 'deathmatch', elapsed: Math.round(this.elapsed), teams }, 'system');
     this.phase = 'gameover';
     this.winnerTeam = winner;
     this.endReason = reason;
@@ -1150,6 +1158,16 @@ export class GameEngine {
         const leader = team.worms[0];
         if (leader && !leader.alive) {
           const survivors = this.teams.filter((t) => t.id !== team.id && t.worms.some((w) => w.alive));
+          // Name the fallen leader and who is still standing: the end screen
+          // claims a wipeout while enemy HP may remain on the field.
+          this.logDebug('match.assassinate', 'Leader fell, match ends at once', {
+            eliminatedTeam: team.id,
+            leaderWormId: leader.id,
+            survivors: survivors.map((t) => ({
+              id: t.id,
+              alive: t.worms.filter((w) => w.alive).length,
+            })),
+          }, 'system');
           this.finish(survivors.length === 1 ? survivors[0].id : null, 'wipeout');
           return;
         }
