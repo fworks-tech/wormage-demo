@@ -115,6 +115,7 @@ Because the solver and the game share one integrator, the CPU never "cheats" —
 - Screen shake decays exponentially and offsets the world container only, never the HUD.
 - The simulation world is 3840 × 2160 by default (3× the 1280 × 720 render reference). The renderer scales with `clamp(min(screenW / 1280, screenH / 720), 0.25, 1)` and pans a camera through the larger world; `?mapSize=1` restores the fixed 1280 × 720 debug arena. `toWorld()` inverts the scale and camera offset for pointer input, so aiming stays accurate at any window size or device pixel ratio.
 - Cleanup: `GameView` removes the ticker callback and calls `renderer.destroy()`, which destroys the Pixi app, all worm views, particle graphics and the texture cache. React StrictMode mounts twice in development; the async renderer creation is guarded by a `disposed` flag so the first instance is destroyed instead of leaking a second canvas.
+- Speech bubbles are a pooled Pixi view (3 bubbles) between the FX and aim layers. `GameView` feeds each drained engine event plus a `SpeechContext` into `renderer.speak`; the `SpeechQueue` (`speech.ts`, pure, no Pixi/DOM/RNG) maps events to lines with FNV-1a picks, cooldowns and priorities, and `render` advances it with `paused ? 0 : dt` so pausing freezes bubbles. Living worms re-anchor their bubble each frame; death bubbles stay where the worm fell. Sound plays one blip per frame that types new characters.
 
 ## 7. React ↔ game contract
 

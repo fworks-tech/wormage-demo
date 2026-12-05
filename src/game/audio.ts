@@ -9,7 +9,8 @@ type SfxName =
   | 'death'
   | 'splash'
   | 'turn'
-  | 'victory';
+  | 'victory'
+  | 'blip';
 
 /** Tiny synthesized sound kit: no audio files to download, no licensing. */
 export class SoundKit {
@@ -111,6 +112,9 @@ export class SoundKit {
         break;
       case 'turn':
         tone(440, 660, 0.12, 'sine', 0.2);
+        break;
+      case 'blip':
+        tone(620, 620, 0.04, 'square', 0.12);
         break;
       case 'victory':
         [523, 659, 784, 1047].forEach((f, i) => {

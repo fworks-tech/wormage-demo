@@ -169,8 +169,8 @@ export type GameEvent =
   | { type: 'fire'; x: number; y: number; angle: number; weapon: WeaponId }
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'mineExplosion'; x: number; y: number; radius: number }
-  | { type: 'hurt'; x: number; y: number; amount: number }
-  | { type: 'death'; x: number; y: number; color: TeamColorToken }
+  | { type: 'hurt'; x: number; y: number; amount: number; wormId: string; source: 'mob' | 'weapon' | 'fall' }
+  | { type: 'death'; x: number; y: number; color: TeamColorToken; wormId: string }
   | { type: 'splash'; x: number; y: number }
   | { type: 'bounce'; x: number; y: number }
   | { type: 'jump'; x: number; y: number }
