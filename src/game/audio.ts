@@ -15,6 +15,8 @@ type SfxName =
 export class SoundKit {
   private ctx: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
+  /** Scheduled sources, so mute/teardown can stop them before suspending. */
+  private readonly live = new Set<OscillatorNode | AudioBufferSourceNode>();
   enabled: boolean;
 
   constructor(enabled: boolean) {
@@ -54,6 +56,13 @@ export class SoundKit {
     master.gain.value = 0.35;
     master.connect(ctx.destination);
 
+    const track = (src: OscillatorNode | AudioBufferSourceNode) => {
+      this.live.add(src);
+      src.onended = () => {
+        this.live.delete(src);
+      };
+    };
+
     const tone = (freq: number, endFreq: number, duration: number, type: OscillatorType, gain = 0.5) => {
       const osc = ctx.createOscillator();
       const env = ctx.createGain();
@@ -63,6 +72,7 @@ export class SoundKit {
       env.gain.setValueAtTime(gain, now);
       env.gain.exponentialRampToValueAtTime(0.001, now + duration);
       osc.connect(env).connect(master);
+      track(osc);
       osc.start(now);
       osc.stop(now + duration + 0.02);
     };
@@ -78,6 +88,7 @@ export class SoundKit {
       env.gain.setValueAtTime(gain, now);
       env.gain.exponentialRampToValueAtTime(0.001, now + duration);
       src.connect(filter).connect(env).connect(master);
+      track(src);
       src.start(now);
       src.stop(now + Math.min(duration, 1.1));
     };
@@ -123,6 +134,7 @@ export class SoundKit {
           env.gain.exponentialRampToValueAtTime(0.3, start + 0.02);
           env.gain.exponentialRampToValueAtTime(0.0001, start + 0.32);
           osc.connect(env).connect(master);
+          track(osc);
           osc.start(start);
           osc.stop(start + 0.35);
         });
@@ -141,5 +153,23 @@ export class SoundKit {
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
     if (enabled) this.ensure();
+  }
+
+  /** Stop scheduled nodes, then freeze rendering so nothing leaks into later screens. */
+  suspend(): void {
+    for (const src of this.live) {
+      try {
+        src.stop();
+      } catch {
+        // Already stopped: onended cleans up the set.
+      }
+      try {
+        src.disconnect();
+      } catch {
+        // Already disconnected.
+      }
+    }
+    this.live.clear();
+    if (this.ctx?.state === 'running') void this.ctx.suspend().catch(() => {});
   }
 }
