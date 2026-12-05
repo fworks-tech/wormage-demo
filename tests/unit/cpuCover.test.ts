@@ -19,6 +19,17 @@ const ridge: AiTerrain = {
   waterY: WATER_Y,
 };
 
+/** Low tunnel: floor at 500, ceiling rock y in [420, 460] covering the probe. */
+const tunnel: AiTerrain = {
+  isSolid: (x, y) => y >= 500 || (y >= 420 && y <= 460),
+  groundY: (x, fromY, maxDown = 260) => {
+    if (fromY <= 420 && fromY + maxDown >= 420) return 420;
+    if (fromY > 420 && fromY < 460) return fromY;
+    if (fromY <= 500 && fromY + maxDown >= 500) return 500;
+    return null;
+  },
+  waterY: WATER_Y,
+};
 /** Floating shelf x in [600, 700] at y = 300 over flat ground at 500. */
 const shelf: AiTerrain = {
   isSolid: (x, y) => y >= 500 || (x >= 600 && x <= 700 && y >= 300),
@@ -58,6 +69,9 @@ test('mobReachable follows mob walking rules', () => {
   expect(mobReachable(shelf, { x: 100, y: 482 }, { x: 300, y: 500 })).toBe(true);
   // Walkable column, unreachable height: the pose floats 100 px above ground.
   expect(mobReachable(flat, { x: 100, y: 482 }, { x: 300, y: 400 })).toBe(false);
+  // Low tunnel: the scan starts inside ceiling rock, like the engine's
+  // walkMob fallback the planner must mirror to avoid a false refuge.
+  expect(mobReachable(tunnel, { x: 100, y: 482 }, { x: 300, y: 500 })).toBe(true);
 });
 
 test('coverBonus rewards poses hidden from the enemy', () => {

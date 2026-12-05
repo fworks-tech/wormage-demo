@@ -1051,14 +1051,21 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
   let ground = terrain.groundY(from.x, Math.max(0, from.y - MOB.groundProbe), MOB.supportRange);
   if (ground === null) return false;
   let x = from.x;
+  let y = from.y;
   while (dir !== 0 && (dir > 0 ? x < to.x : x > to.x)) {
     x = dir > 0 ? Math.min(x + 4, to.x) : Math.max(x - 4, to.x);
-    const next = terrain.groundY(x, Math.max(0, ground - MOB.groundProbe - MOB.maxGroundStep), MOB.supportRange + MOB.maxGroundStep);
+    // Like walkMob: a scan starting inside ceiling rock rescans from the
+    // mob's own open level instead of mistaking the roof for the floor.
+    const scanStart = Math.max(0, y - MOB.groundProbe - MOB.maxGroundStep);
+    const next = terrain.isSolid(x, scanStart)
+      ? terrain.groundY(x, y, MOB.supportRange + MOB.maxGroundStep)
+      : terrain.groundY(x, scanStart, MOB.supportRange + MOB.maxGroundStep);
     if (next === null || next > terrain.waterY - 30) return false;
     if (Math.abs(next - ground) > MOB.maxGroundStep) return false;
     for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
       if (terrain.isSolid(x, next - dy)) return false;
     }
+    y = next - MOB.radius;
     ground = next;
   }
   return Math.abs(ground - to.y) <= MOB.maxGroundStep;
