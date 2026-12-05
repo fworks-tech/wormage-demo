@@ -6,6 +6,7 @@ type Engine = { surrender: () => void; scoreFor: (team: number) => number };
 async function finishMatch(page: Page) {
   await page.goto('/?seed=777');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   await page.evaluate(() => {
     (window as never as { __WORMAGE__: { engine: Engine } }).__WORMAGE__.engine.surrender();
@@ -23,6 +24,7 @@ test('@smoke a finished match is saved and survives a reload', async ({ page }) 
   });
   await page.goto('/?seed=777');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 
@@ -54,6 +56,7 @@ test('@smoke a finished match is saved and survives a reload', async ({ page }) 
 test('the main menu does not repeat match statistics after a result', async ({ page }) => {
   await page.goto('/');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   await page.evaluate(() => {
     (window as never as { __WORMAGE__: { engine: Engine } }).__WORMAGE__.engine.surrender();
@@ -75,6 +78,7 @@ test('the Main menu waits while the result is still being filed', async ({ page 
   });
   await page.goto('/?seed=777');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   await page.evaluate(() => {
     (window as never as { __WORMAGE__: { engine: Engine } }).__WORMAGE__.engine.surrender();

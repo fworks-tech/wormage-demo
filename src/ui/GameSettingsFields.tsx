@@ -46,8 +46,7 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
             const n = Number(e.target.value);
             const names = (settings.teamNames ?? []).slice(0, n);
             while (names.length < n) names.push(TEAM_PALETTE[names.length]?.name ?? randomTeamName());
-            update('teamCount', n);
-            update('teamNames', names);
+            onChange({ ...settings, teamCount: n, teamNames: names });
           }}
           data-testid="select-team-count"
         >

@@ -17,7 +17,7 @@ test.beforeEach(async ({ page }) => {
 test('the root redirects to the demo and /project is a landing page', async ({ page }) => {
   await page.goto('/?seed=4242');
   await expect(page).toHaveURL(/\/demo\?seed=4242$/);
-  await expect(page.getByTestId('btn-play')).toHaveText('Start Game');
+  await expect(page.getByTestId('btn-play')).toHaveText('Deathmatch');
 
   await page.getByTestId('btn-project').click();
   await expect(page).toHaveURL(/\/project$/);

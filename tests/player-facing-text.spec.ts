@@ -117,6 +117,7 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
   await page.getByTestId('btn-close-online').click();
 
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   if (test.info().project.name === 'desktop') await page.keyboard.press('p');

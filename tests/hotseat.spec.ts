@@ -15,6 +15,7 @@ const startHotseat = async (page: Page) => {
   await page.getByTestId('select-humans').selectOption('2');
   await page.getByTestId('btn-save-settings').click();
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 };
@@ -65,6 +66,7 @@ test('a player 2 hotseat win uses the victory treatment', async ({ page }) => {
 test('debug overlay shows the CPU decision only with ?debug=1', async ({ page }) => {
   await page.goto('/demo?seed=4242&debug=1');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await expect(page.getByTestId('ai-decision-overlay')).toHaveCount(0);
   // End the human turn so the CPU plans and logs its decision.
@@ -73,16 +75,19 @@ test('debug overlay shows the CPU decision only with ?debug=1', async ({ page })
 
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { endTurn: () => void } } }).__WORMAGE__.engine.endTurn());
   await page.waitForTimeout(3000);
   await expect(page.getByTestId('ai-decision-overlay')).toHaveCount(0);
 });
 
-test('quick team select starts a 4-team match from the main card', async ({ page }) => {
+test('deathmatch setup starts a 4-team match from the dialog', async ({ page }) => {
   await page.goto('/demo?seed=4242');
-  await page.getByTestId('select-team-count-quick').selectOption('4');
   await page.getByTestId('btn-play').click();
+  await expect(page.getByTestId('deathmatch-dialog')).toBeVisible();
+  await page.getByTestId('select-team-count').selectOption('4');
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   const count = await page.evaluate(() => (window as never as { __WORMAGE__: { snapshot: () => { teams: unknown[] } } }).__WORMAGE__.snapshot().teams.length);

@@ -7,6 +7,7 @@ test.describe('landscape gate', () => {
     // Production always gates; dev opts in so the portrait layout suites still run.
     await page.goto('/demo?seed=4242&landscapeGate=1');
     await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
 
     const gate = page.getByTestId('rotate-gate');
     await expect(gate).toBeVisible();

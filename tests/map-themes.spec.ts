@@ -12,6 +12,7 @@ test('existing map choices render with their shared procedural palette', async (
     await page.getByTestId('select-map').selectOption(theme);
     await page.getByTestId('btn-save-settings').click();
     await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
     await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
     await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 
