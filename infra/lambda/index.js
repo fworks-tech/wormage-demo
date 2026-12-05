@@ -1336,13 +1336,26 @@ async function forfeitOnlineMatch(event, rawCode, ddbClient, authenticatedPlayer
   const opponentIdx = players.findIndex((p) => p && p.playerId !== body.playerId);
   const winner = opponentIdx >= 0 ? opponentIdx : null;
   const now = new Date().toISOString();
-  await ddbClient.send(new UpdateCommand({
-    TableName: TABLE,
-    Key: { pk: 'ONLINE#' + code, sk: 'META' },
-    UpdateExpression: 'SET #s = :finished, winnerTeam = :w, endReason = :r, finishedAt = :f, expiresAt = :exp',
-    ExpressionAttributeNames: { '#s': 'status' },
-    ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt() },
-  }));
+  // Conditional write: a concurrent forfeit may have settled the match after
+  // our read. The loser of the race returns the settled record instead of
+  // overwriting the winner the other response already reported as final.
+  try {
+    await ddbClient.send(new UpdateCommand({
+      TableName: TABLE,
+      Key: { pk: 'ONLINE#' + code, sk: 'META' },
+      UpdateExpression: 'SET #s = :finished, winnerTeam = :w, endReason = :r, finishedAt = :f, expiresAt = :exp',
+      ConditionExpression: 'attribute_not_exists(winnerTeam)',
+      ExpressionAttributeNames: { '#s': 'status' },
+      ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt() },
+    }));
+  } catch (err) {
+    if (err && err.name === 'ConditionalCheckFailedException') {
+      const settled = await ddbClient.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + code, sk: 'META' } }));
+      const cur = settled.Item || match;
+      return json(200, { code: cur.code, match: toOnlineMatch(cur) });
+    }
+    throw err;
+  }
 
   const after = await ddbClient.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + code, sk: 'META' } }));
   const stored = after.Item || match;

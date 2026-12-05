@@ -48,6 +48,11 @@ function makeMockDdb() {
           err.name = 'ConditionalCheckFailedException';
           throw err;
         }
+        if (String(input.ConditionExpression || '').includes('attribute_not_exists(winnerTeam)') && item.winnerTeam != null) {
+          const err = new Error('ConditionalCheckFailed');
+          err.name = 'ConditionalCheckFailedException';
+          throw err;
+        }
         // Condition: turnStartedAt = :old (turn expiry concurrency)
         if (String(input.ConditionExpression || '').includes('turnStartedAt = :old') && item.turnStartedAt !== vals[':old']) {
           const err = new Error('ConditionalCheckFailed');
@@ -1280,6 +1285,32 @@ test('forfeitOnlineMatch is idempotent', async () => {
   await L.forfeitOnlineMatch(ev('POST', `/api/matches/online/${code}/forfeit`, {}, { playerId: 'p1' }), code, ddb);
   const r = await L.forfeitOnlineMatch(ev('POST', `/api/matches/online/${code}/forfeit`, {}, { playerId: 'p2' }), code, ddb);
   assert.equal(r.statusCode, 200);
+});
+
+test('concurrent forfeit returns the settled record instead of overwriting the winner', async () => {
+  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  // p2's forfeit lands between p1's read and p1's write; p1 must lose the
+  // race and report p2's settled record (winner 0) instead of overwriting it.
+  const send = ddb.send.bind(ddb);
+  let injected = false;
+  ddb.send = async (cmd) => {
+    if (cmd.constructor.name === 'UpdateCommand' && !injected) {
+      injected = true;
+      const rival = await L.forfeitOnlineMatch(ev('POST', `/api/matches/online/${code}/forfeit`, {}, { playerId: 'p2' }), code, ddb);
+      assert.equal(rival.statusCode, 200, rival.body);
+    }
+    return send(cmd);
+  };
+  const r = await L.forfeitOnlineMatch(ev('POST', `/api/matches/online/${code}/forfeit`, {}, { playerId: 'p1' }), code, ddb);
+  assert.equal(r.statusCode, 200, r.body);
+  const b = JSON.parse(r.body);
+  assert.equal(b.match.winnerTeam, 0);
+  assert.equal(b.match.endReason, 'surrender');
+  const meta = ddb.store.get(`ONLINE#${code}#META`);
+  assert.equal(meta.winnerTeam, 0);
 });
 
 test('getOnlineMatch returns 200 for existing match', async () => {
