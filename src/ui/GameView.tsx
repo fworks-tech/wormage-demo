@@ -83,6 +83,7 @@ export function GameView({
   const soundRef = useRef<SoundKit | null>(null);
   const pausedRef = useRef(false);
   const handoffRef = useRef<number | null>(null);
+  const pendingHandoffSpeechRef = useRef<{ event: GameEvent; sctx: SpeechContext } | null>(null);
   const finishedRef = useRef(false);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastActiveTeamRef = useRef<number | null>(null);
@@ -463,7 +464,16 @@ export function GameView({
         for (const event of engine.events.splice(0)) {
           renderer.handleEvent(event);
           const sctx = speechCtxFor(event);
-          if (sctx) renderer.speak(event, sctx);
+          // Offline handoff clears outgoing speech; the incoming turn bubble
+          // waits for Ready so it survives the clear.
+          const willHandoff =
+            event.type === 'turn' &&
+            !online &&
+            !engine.teams[event.teamId]?.isAi &&
+            lastActiveTeamRef.current !== null &&
+            event.teamId !== lastActiveTeamRef.current;
+          if (sctx && !willHandoff) renderer.speak(event, sctx);
+          if (sctx && willHandoff) pendingHandoffSpeechRef.current = { event, sctx };
           switch (event.type) {
             case 'fire':
               if (isMyTurnRef.current && WEAPONS[event.weapon].kind !== 'utility') {
@@ -1125,6 +1135,9 @@ export function GameView({
                 onClick={() => {
                   handoffRef.current = null;
                   setHandoff(null);
+                  const pending = pendingHandoffSpeechRef.current;
+                  pendingHandoffSpeechRef.current = null;
+                  if (pending) rendererRef.current?.speak(pending.event, pending.sctx);
                 }}
               >
                 Ready

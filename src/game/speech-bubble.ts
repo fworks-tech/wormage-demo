@@ -36,19 +36,30 @@ export class SpeechBubble {
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.root.visible = true;
     this.label.text = view.shown;
-    // Keep the bubble inside the camera horizontally; flip below the worm near the top.
-    const half = Math.min(SPEECH.wrapPx / 2 + SPEECH.paddingX + 24, (bounds.right - bounds.left) / 2 - SPEECH.edgeMarginPx);
-    const cx = Math.min(bounds.right - half - SPEECH.edgeMarginPx, Math.max(bounds.left + half + SPEECH.edgeMarginPx, view.x));
+    // Bounds arrive in world units while the bubble keeps screen-size text via
+    // inverse scale: convert local px footprints to world before clamping.
+    const inv = 1 / baseScale;
+    const half = Math.min(
+      (SPEECH.wrapPx / 2 + SPEECH.paddingX + 24) * inv,
+      (bounds.right - bounds.left) / 2 - SPEECH.edgeMarginPx * inv,
+    );
+    const cx = Math.min(
+      bounds.right - half - SPEECH.edgeMarginPx * inv,
+      Math.max(bounds.left + half + SPEECH.edgeMarginPx * inv, view.x),
+    );
     const w = Math.min(SPEECH.wrapPx, this.label.width) + SPEECH.paddingX * 2;
     const h = this.label.height + SPEECH.paddingY * 2;
-    const above = view.y - SPEECH.offsetY - h > bounds.top;
-    const by = above ? view.y - SPEECH.offsetY - h : view.y + 12;
-    const bob = reduced || view.phase !== 'hold' ? 0 : Math.sin(time * 3) * 2;
+    const hWorld = h * inv;
+    const offsetWorld = SPEECH.offsetY * inv;
+    const belowGapWorld = 12 * inv;
+    const above = view.y - offsetWorld - hWorld > bounds.top;
+    const by = above ? view.y - offsetWorld - hWorld : view.y + belowGapWorld;
+    const bob = reduced || view.phase !== 'hold' ? 0 : Math.sin(time * 3) * 2 * inv;
     // Enter pops with ease-out-back; exit fades. update(0) freezes via t.
     const scale = reduced ? 1 : view.phase === 'enter' ? 1 + 2.2 * (view.t - 1) ** 3 + 1.2 * (view.t - 1) ** 2 + view.t * 0 : 1;
     this.root.position.set(cx, by + bob);
     this.root.scale.set(Math.max(0.01, reduced ? 1 : view.phase === 'enter' ? Math.max(0.01, scale) : 1) / baseScale);
-    this.root.alpha = view.phase === 'exit' && !reduced ? view.t : 1;
+    this.root.alpha = view.phase === 'exit' ? view.t : 1;
 
     this.body.clear();
     // Tail points back at the worm.

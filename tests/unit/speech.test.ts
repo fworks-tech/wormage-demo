@@ -99,6 +99,18 @@ describe('SpeechQueue rules', () => {
     expect(queue.active).toHaveLength(3);
   });
 
+  test('eviction drops the oldest equal-priority bubble once time advances', () => {
+    const queue = new SpeechQueue();
+    const c = ctx();
+    for (const id of ['a', 'b', 'c']) queue.push(queue.speak(turnEvent(id), c, 'red')!);
+    // Age the three residents; the newcomer arrives with elapsed = 0.
+    queue.update(0.5);
+    queue.push(queue.speak(turnEvent('d'), c, 'red')!);
+    expect(queue.active).toHaveLength(SPEECH.maxActive);
+    expect(queue.active.map((u) => u.wormId)).not.toContain('a');
+    expect(queue.active.map((u) => u.wormId)).toContain('d');
+  });
+
   test('mob chatter cools down; death does not', () => {
     const queue = new SpeechQueue();
     const c = ctx();
@@ -137,6 +149,19 @@ describe('SpeechQueue rules', () => {
     const expected = Math.floor(Math.min(text.length, Math.floor(SPEECH.maxTypeSeconds / SPEECH.charSeconds)) / SPEECH.blipEveryChars);
     // Type the whole line straight through.
     const blips = queue.update(SPEECH.enterSeconds + text.length * SPEECH.charSeconds + 0.01);
+    expect(blips).toBe(expected);
+  });
+
+  test('blips accumulate across one-char updates', () => {
+    const queue = new SpeechQueue();
+    queue.push(queue.speak(turnEvent('t0-w0'), ctx(), 'red')!);
+    const text = queue.active[0].text;
+    const expected = Math.floor(Math.min(text.length, Math.floor(SPEECH.maxTypeSeconds / SPEECH.charSeconds)) / SPEECH.blipEveryChars);
+    let blips = 0;
+    // Reveal one char per update: partial progress must not be discarded.
+    for (let i = 0; i < text.length; i += 1) {
+      blips += queue.update(SPEECH.enterSeconds / text.length + SPEECH.charSeconds);
+    }
     expect(blips).toBe(expected);
   });
 });

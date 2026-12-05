@@ -11,7 +11,7 @@ const startMatch = async (page: Page) => {
 };
 
 const speech = (page: Page) =>
-  page.evaluate(() => (window as never as { __WORMAGE__: { speech: () => Array<{ kind: string; text: string; wormId: string }> } }).__WORMAGE__.speech());
+  page.evaluate(() => (window as never as { __WORMAGE__: { speech: () => Array<{ kind: string; text: string; shown: string; phase: string; t: number; wormId: string }> } }).__WORMAGE__.speech());
 
 const endTurn = async (page: Page) => {
   if (desktop()) await page.keyboard.press('e');
@@ -38,20 +38,31 @@ test('human turns speak, CPU turns stay silent', async ({ page }) => {
 test('pause freezes bubbles and surrender victory speaks', async ({ page }) => {
   await startMatch(page);
   await page.waitForFunction(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech().length > 0);
-  const before = await speech(page);
   if (desktop()) await page.keyboard.press('p');
   else await page.getByTestId('btn-pause').click();
+  // Wait until pause takes effect: every bubble's playback state freezes.
+  const pausedKey = await speech(page).then((bubbles) =>
+    bubbles.map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#'),
+  );
   await page.waitForFunction(
     (expected) => {
-      const actual = (window as never as { __WORMAGE__: { speech: () => Array<{ text: string }> } }).__WORMAGE__.speech().map((b) => b.text).join('|');
+      const actual = (window as never as { __WORMAGE__: { speech: () => Array<{ shown: string; phase: string; t: number }> } }).__WORMAGE__.speech().map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#');
       return actual === expected;
     },
-    before.map((b) => b.text).join('|'),
+    pausedKey,
   );
   const frozen = await speech(page);
-  expect(frozen.map((b) => b.text)).toEqual(before.map((b) => b.text));
+  expect(frozen.map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#')).toBe(pausedKey);
   if (desktop()) await page.keyboard.press('p');
   else await page.getByTestId('btn-resume').click();
+  // After resume at least one bubble advances its playback state.
+  await page.waitForFunction(
+    (expected) => {
+      const actual = (window as never as { __WORMAGE__: { speech: () => Array<{ shown: string; phase: string; t: number }> } }).__WORMAGE__.speech().map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#');
+      return actual !== expected;
+    },
+    pausedKey,
+  );
 
   // Surrender the CPU side so the human team wins: a victory bubble follows.
   await endTurn(page);
