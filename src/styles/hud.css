@@ -174,8 +174,14 @@ html:fullscreen {
 }
 
 .enemy-chip .team-bar {
+  display: block;
   height: 4px;
   margin: 2px 0 1px;
+}
+
+.enemy-chip .team-bar-fill {
+  display: block;
+  height: 100%;
 }
 
 .status-badge {

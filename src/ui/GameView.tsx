@@ -649,7 +649,7 @@ export function GameView({
     const down = (e: KeyboardEvent) => {
       if (capturingRef.current) return;
       if (handoffRef.current !== null) return;
-      if (online && !isMyTurnRef.current) return;
+      const notMyTurn = online && !isMyTurnRef.current;
       const target = e.target as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const keys = bindingsRef.current;
@@ -657,6 +657,7 @@ export function GameView({
       // resume the match the user just left.
       if (e.code === 'Escape' && document.fullscreenElement) return;
       if (e.code === 'Escape') {
+        if (notMyTurn) return;
         e.preventDefault();
         // A sub-panel closes first; only the pause card resumes the match.
         if (pausePanelRef.current) setPausePanel(null);
@@ -672,12 +673,8 @@ export function GameView({
       ) {
         return;
       }
-      if (e.code === keys.pause) {
-        e.preventDefault();
-        if (pausePanelRef.current) setPausePanel(null);
-        else setPause(!pausedRef.current);
-        return;
-      }
+      // A dialog button owns its own Space/Enter activation; do not also resume.
+      if (target?.closest('.overlay') && (target.tagName === 'BUTTON' || target.tagName === 'A')) return;
       if (e.code === keys.cycleDensity && !e.repeat) {
         e.preventDefault();
         const current = settingsRef.current.hudDensity ?? 'compact';
@@ -685,8 +682,13 @@ export function GameView({
         onSaveSettingsRef.current({ ...settingsRef.current, hudDensity: next });
         return;
       }
-      // A dialog button owns its own Space/Enter activation; do not also resume.
-      if (target?.closest('.overlay') && (target.tagName === 'BUTTON' || target.tagName === 'A')) return;
+      if (notMyTurn) return;
+      if (e.code === keys.pause) {
+        e.preventDefault();
+        if (pausePanelRef.current) setPausePanel(null);
+        else setPause(!pausedRef.current);
+        return;
+      }
       if (pausedRef.current) {
         if (e.code === 'Enter' || e.code === 'Space') {
           e.preventDefault();

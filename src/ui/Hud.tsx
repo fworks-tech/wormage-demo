@@ -82,14 +82,20 @@ export function Hud({
   }, [snapshot.turn, snapshot.activeTeam]);
   const [pulseKey, setPulseKey] = useState(0);
   const [killMsg, setKillMsg] = useState('');
-  const prevKills = useRef(kills);
+  const prevKills = useRef<Record<number, number>>({});
   useEffect(() => {
-    if (kills > prevKills.current) {
+    const teamId = myTeam?.id;
+    if (teamId === undefined) return;
+    const prev = prevKills.current[teamId] ?? kills;
+    prevKills.current[teamId] = kills;
+    if (kills > prev) {
       setPulseKey((k) => k + 1);
-      setKillMsg(`Kill confirmed. ${kills} ${kills === 1 ? 'kill' : 'kills'}.`);
+      const msg = `Kill confirmed. ${kills} ${kills === 1 ? 'kill' : 'kills'}.`;
+      setKillMsg('');
+      const id = window.setTimeout(() => setKillMsg(msg), 0);
+      return () => window.clearTimeout(id);
     }
-    prevKills.current = kills;
-  }, [kills]);
+  }, [kills, myTeam?.id]);
   const showFullEnemies = density === 'full' || peek;
   const teamLabel = (t: typeof myTeam) => teamDisplayLabel(snapshot.teams, t);
   const teamPct = (t: typeof myTeam) => teamHpPercent(t);
