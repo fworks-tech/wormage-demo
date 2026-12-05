@@ -51,7 +51,7 @@ export function ResultScreen({
                   ? 'Defeat!'
                   : 'Wiped out!'}
         </h1>
-        <p className="result-reason" data-testid="result-reason">{reasonCopy(result.endReason, result.config.mode)}</p>
+        <p className="result-reason" data-testid="result-reason">{reasonCopy(result.endReason, result.config.mode, outcome)}</p>
 
         {(saving || saveError) && (
           <div className={`save-state ${saveError ? 'save-error' : ''}`} data-testid="save-state">
