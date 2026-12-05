@@ -63,10 +63,11 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/ragdoll.test.ts',
     'tests/unit/replay.test.ts',
     'tests/unit/rope.test.ts',
+    'tests/unit/speech.test.ts',
     'tests/unit/subsoil.test.ts',
     'tests/unit/wind.test.ts',
   ]);
-  expect(result.e2e).toEqual(['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts']);
+  expect(result.e2e).toEqual(['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts']);
 });
 
 test('a changed unit test runs itself and a shared fixture runs the unit suite', () => {

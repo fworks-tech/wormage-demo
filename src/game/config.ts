@@ -52,6 +52,25 @@ export const WIND_ACCEL: Record<WindSetting, number> = {
   strong: 105,
 };
 
+/** Speech bubble timing, capacity and layout. Durations are seconds; the queue advances only on engine ticks. */
+export const SPEECH = {
+  enterSeconds: 0.14,
+  exitSeconds: 0.2,
+  holdSeconds: 1.8,
+  charSeconds: 0.025,
+  maxTypeSeconds: 0.6,
+  maxActive: 3,
+  hurtCooldownSeconds: 1.2,
+  blipEveryChars: 3,
+  fontPx: 15,
+  wrapPx: 168,
+  tailPx: 10,
+  paddingX: 8,
+  paddingY: 6,
+  offsetY: 40,
+  edgeMarginPx: 8,
+} as const;
+
 /** AI movement heuristics. */
 export const AI = {
   /** How long a blocked AI walk may keep jumping before it shoots from where it stands. */

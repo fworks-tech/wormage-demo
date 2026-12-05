@@ -33,10 +33,11 @@ const GAME_UNIT = [
   'tests/unit/parity.test.ts',
   'tests/unit/replay.test.ts',
   'tests/unit/rope.test.ts',
+  'tests/unit/speech.test.ts',
   'tests/unit/subsoil.test.ts',
   'tests/unit/wind.test.ts',
 ];
-const GAME_E2E = ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts'];
+const GAME_E2E = ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts'];
 const ONLINE_E2E = ['tests/online.spec.ts', 'tests/online-two-browsers.spec.ts'];
 const HUD_E2E = [
   'tests/combat.spec.ts',
@@ -54,6 +55,7 @@ const GAMEVIEW_E2E = [
   'tests/fullscreen.spec.ts',
   'tests/landscape-gate.spec.ts',
   'tests/settings.spec.ts',
+  'tests/speech.spec.ts',
   ...ONLINE_E2E,
 ];
 const UI_E2E = [

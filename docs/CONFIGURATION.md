@@ -108,6 +108,7 @@ CPU style (`CPU_PROFILES`: textbook, gremlin, scout, devil) only moves behavior 
 - Maps: Island, Mesa, Canyon, Desert and Arctic use seeded procedural terrain; each map keeps its existing geometry rules and selects its original sky/ground palette from the shared CSS tokens. Sea level is per map (canyon drains deepest); every map except island carves playable caverns (winding tunnels, interior halls, sloped walk-in trenches), and spawns keep clear of the entry mouths.
 - Scoring: `kills × 100 + surviving HP + 150 win bonus + max(0, 420 - elapsed)`.
 - End reasons: `wipeout`, `surrender` (the result screen also understands `time` for fixture data).
+- Speech bubbles (`SPEECH` in `config.ts`): human turns, hurt/mob hits, deaths and human-winner victories show a pooled Pixi bubble above the worm (max 3, 1.2 s hurt cooldown, 0.025 s/char typing capped at 0.6 s, 1.8 s hold). Pure view layer: no rule, RNG or replay effect.
 
 ## Settings lifecycle
 

@@ -452,6 +452,31 @@ describe('mob combat', () => {
     expect(target.hp).toBe(hp - MOB.damage);
   });
 
+  test('mob bites and kills name the worm with the mob source', () => {
+    const engine = new GameEngine(config());
+    const mob = engine.mobs[0];
+    engine.mobs.splice(1);
+    const target = engine.teams[0].worms[0];
+    for (const worm of engine.teams.flatMap((team) => team.worms)) {
+      worm.x = 3000;
+      worm.y = 500;
+    }
+    mob.x = 700;
+    mob.y = 300;
+    target.x = mob.x;
+    target.y = mob.y + 30;
+    engine.terrain.mask.fill(0);
+
+    (engine as any).hostilePhase();
+
+    expect(engine.events).toContainEqual(
+      expect.objectContaining({ type: 'hurt', wormId: target.id, source: 'mob' }),
+    );
+    target.hp = 1;
+    (engine as any).hostilePhase();
+    expect(engine.events).toContainEqual(expect.objectContaining({ type: 'death', wormId: target.id }));
+  });
+
   test('a direct bazooka blast does not kill a full-health mob', () => {
     const engine = new GameEngine(config());
     const mob = engine.mobs[0];

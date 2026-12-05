@@ -206,3 +206,10 @@ Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.r
 
 **Why:** a devil plus a scout in one match is the whole point of personalities, and one resolution helper keeps the engine's four call sites consistent.
 **Cost:** the settings UI grows one select per CPU team; per-worm profiles stay out of scope.
+
+## 30. Speech bubbles are renderer-owned views over engine events
+
+`hurt`/`death` events carry `wormId` (plus `source` on hurt); `GameView` feeds each drained event with a `SpeechContext` into `renderer.speak`, and the renderer's `SpeechQueue` owns cooldowns, FNV-1a line picks, capacity (3, one per worm, lowest-priority eviction) and phases (enter/type/hold/exit driven by `queue.update(dt)`, so `update(0)` freezes). Only human turns and human-winner victories speak; death bubbles stay anchored where the worm fell while living worms re-anchor each frame. No rule or RNG changed, so `ENGINE_VERSION` is untouched.
+
+**Why:** banter must never touch the simulation or its determinism; keeping the queue in the renderer keeps the engine DOM- and RNG-free.
+**Cost:** a 3-sprite Pixi pool plus one synthesized blip; line lists are fixed data in `speech.ts`.
