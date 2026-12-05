@@ -97,7 +97,7 @@ Damage falloff: `max(0.22, 1 - distance / (radius + 11))`. A worm on the edge st
 
 `DIFFICULTY[difficulty].angleError` and `.powerError` are the half-width of random jitter applied to the AI's best solved shot. Rookie ≈ 4.3°/9% power, Veteran ≈ 2°/4.5%, Elite ≈ 0.7°/1.5%. The solver itself is identical; a dynamite drop has no angle or power to jitter.
 
-CPU style (`CPU_PROFILES`: textbook, gremlin, scout, devil) only moves behavior weights — threat and revenge bonuses, rope cost, pickup and explore scales. Aim error stays on difficulty. Each CPU team can override the match profile via `cpuProfiles`; `?debug=1` shows the live decision overlay (profile, kind, weapon, firing spot) and never renders in the default UI.
+CPU style (`CPU_PROFILES`: textbook, gremlin, scout, devil) only moves behavior weights — threat and revenge bonuses, rope cost, pickup, explore, cover and refuge scales. Aim error stays on difficulty. Each CPU team can override the match profile via `cpuProfiles`; `?debug=1` shows the live decision overlay (profile, kind, weapon, firing spot) and never renders in the default UI.
 
 ## Match rules
 

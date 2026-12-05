@@ -111,28 +111,33 @@ export interface CpuProfileWeights {
   ropeAscentCost: number;
   pickupScale: number;
   exploreScale: number;
+  /** Firing/retreat pose hidden from enemies (line blocked by rock). */
+  coverScale: number;
+  /** Pose no live mob can walk to, when mobs are near. */
+  refugeScale: number;
 }
 
 export const CPU_PROFILES: Record<CpuProfile, { label: string; blurb: string; weights: CpuProfileWeights }> = {
+  // shortcut: cover/refuge scales are judgment calls; retune after playtest.
   textbook: {
     label: 'Textbook',
     blurb: 'Balanced fundamentals, no grudges.',
-    weights: { threatBonus: AI.threatBonus, revengeBonus: AI.revengeBonus, ropeAscentCost: AI.ropeAscentCost, pickupScale: 1, exploreScale: 1 },
+    weights: { threatBonus: AI.threatBonus, revengeBonus: AI.revengeBonus, ropeAscentCost: AI.ropeAscentCost, pickupScale: 1, exploreScale: 1, coverScale: 8, refugeScale: 12 },
   },
   gremlin: {
     label: 'Gremlin',
     blurb: 'Hoards crates and holds grudges.',
-    weights: { threatBonus: AI.threatBonus, revengeBonus: 30, ropeAscentCost: AI.ropeAscentCost, pickupScale: 2, exploreScale: 0.5 },
+    weights: { threatBonus: AI.threatBonus, revengeBonus: 30, ropeAscentCost: AI.ropeAscentCost, pickupScale: 2, exploreScale: 0.5, coverScale: 6, refugeScale: 10 },
   },
   scout: {
     label: 'Scout',
     blurb: 'Roams far, ropes light, fights late.',
-    weights: { threatBonus: 0, revengeBonus: 0, ropeAscentCost: 2, pickupScale: 0.5, exploreScale: 2 },
+    weights: { threatBonus: 0, revengeBonus: 0, ropeAscentCost: 2, pickupScale: 0.5, exploreScale: 2, coverScale: 10, refugeScale: 16 },
   },
   devil: {
     label: 'Devil',
     blurb: 'Aggressive, curious and rope-happy. No mercy.',
-    weights: { threatBonus: 34, revengeBonus: 20, ropeAscentCost: 2, pickupScale: 1, exploreScale: 1.5 },
+    weights: { threatBonus: 34, revengeBonus: 20, ropeAscentCost: 2, pickupScale: 1, exploreScale: 1.5, coverScale: 3, refugeScale: 5 },
   },
 } as const;
 

@@ -514,8 +514,17 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
 
   // Crates and novel ground only divert the CPU when no good shot exists; a real hit always wins.
   const detour = scored.length > 0 && Math.max(...scored.map((s) => s.attack)) < AI.pickupDamageThreshold;
+  // Cover is positional, not per-weapon: score each firing spot once.
+  const coverCache = new Map<number, number>();
+  const coverAt = (x: number, y: number): number => {
+    const hit = coverCache.get(x);
+    if (hit !== undefined) return hit;
+    const value = coverBonus(terrain, { x, y }, enemies, mobBlockers, weights);
+    coverCache.set(x, value);
+    return value;
+  };
   for (const s of scored) {
-    let score = s.attack;
+    let score = s.attack + coverAt(s.fireX, s.fireY);
     let kind = s.kind;
     if (detour) {
       const loot = pickupValue(terrain, worm, { x: s.fireX, y: s.fireY }, pickups, weights.pickupScale);
@@ -1015,6 +1024,77 @@ export function chooseRetreat(
  * True when the worm can walk from `from` to `toX` without hitting a wall or
  * dropping into water. Checks the body height the engine walks at.
  */
+/** True when rock intersects the segment: no line of fire or sight. 4px sampling matches the terrain mask. */
+export function segmentBlocked(terrain: ShotTerrain, ax: number, ay: number, bx: number, by: number): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const dist = Math.hypot(dx, dy);
+  if (dist === 0) return false;
+  // No step cap: a cap spaces samples beyond 4px on long segments and lets
+  // narrow rock slip between them. isSolid is a mask lookup; the cost is
+  // one lookup per 4px of segment.
+  const steps = Math.max(1, Math.ceil(dist / 4));
+  for (let i = 1; i < steps; i += 1) {
+    if (terrain.isSolid(ax + (dx * i) / steps, ay + (dy * i) / steps)) return true;
+  }
+  return false;
+}
+
+/**
+ * Mob walkability to a pose: mirrors walkMob (step at most
+ * MOB.maxGroundStep, headroom for the body, never into water) and requires
+ * the reached surface to meet the pose height. A walkable column under an
+ * elevated pose is not a refuge.
+ */
+export function mobReachable(terrain: AiTerrain, from: { x: number; y: number }, to: { x: number; y: number }): boolean {
+  const dir = Math.sign(to.x - from.x);
+  let ground = terrain.groundY(from.x, Math.max(0, from.y - MOB.groundProbe), MOB.supportRange);
+  if (ground === null) return false;
+  let x = from.x;
+  let y = from.y;
+  while (dir !== 0 && (dir > 0 ? x < to.x : x > to.x)) {
+    x = dir > 0 ? Math.min(x + 4, to.x) : Math.max(x - 4, to.x);
+    // Like walkMob: a scan starting inside ceiling rock rescans from the
+    // mob's own open level instead of mistaking the roof for the floor.
+    const scanStart = Math.max(0, y - MOB.groundProbe - MOB.maxGroundStep);
+    const next = terrain.isSolid(x, scanStart)
+      ? terrain.groundY(x, y, MOB.supportRange + MOB.maxGroundStep)
+      : terrain.groundY(x, scanStart, MOB.supportRange + MOB.maxGroundStep);
+    if (next === null || next > terrain.waterY - 30) return false;
+    if (Math.abs(next - ground) > MOB.maxGroundStep) return false;
+    for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
+      if (terrain.isSolid(x, next - dy)) return false;
+    }
+    y = next - MOB.radius;
+    ground = next;
+  }
+  return Math.abs(ground - to.y) <= MOB.maxGroundStep;
+}
+
+/**
+ * Defensive value of standing at pos: share of enemies without a line to the
+ * pose, plus a refuge bonus when mobs are near but cannot walk there. Chest
+ * height (-12) keeps standing ground out of the segment. Uses no sim budget.
+ */
+export function coverBonus(
+  terrain: AiTerrain,
+  pos: { x: number; y: number },
+  enemies: AiWorm[],
+  mobs: AiWorm[],
+  weights: CpuProfileWeights,
+): number {
+  let bonus = 0;
+  if (enemies.length > 0 && weights.coverScale > 0) {
+    const blocked = enemies.filter((e) => segmentBlocked(terrain, pos.x, pos.y - 12, e.x, e.y - 12)).length;
+    bonus += weights.coverScale * (blocked / enemies.length);
+  }
+  if (weights.refugeScale > 0 && mobs.length > 0) {
+    const near = mobs.filter((m) => Math.hypot(m.x - pos.x, m.y - pos.y) <= AI.threatRadius);
+    if (near.length > 0 && near.every((m) => !mobReachable(terrain, m, pos))) bonus += weights.refugeScale;
+  }
+  return bonus;
+}
+
 function walkablePath(terrain: AiTerrain, from: { x: number; y: number }, toX: number): boolean {
   const dir = Math.sign(toX - from.x);
   let y = from.y;
