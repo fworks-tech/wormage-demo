@@ -461,6 +461,9 @@ export function GameView({
       return null;
     };
 
+        // A handoff turn can share its batch with later hurt/death lines;
+        // gate speech for the rest of the batch so nothing carries through Ready.
+        let suppressSpeech = false;
         for (const event of engine.events.splice(0)) {
           renderer.handleEvent(event);
           const sctx = speechCtxFor(event);
@@ -472,7 +475,8 @@ export function GameView({
             !engine.teams[event.teamId]?.isAi &&
             lastActiveTeamRef.current !== null &&
             event.teamId !== lastActiveTeamRef.current;
-          if (sctx && !willHandoff) renderer.speak(event, sctx);
+          if (willHandoff) suppressSpeech = true;
+          if (sctx && !willHandoff && !suppressSpeech) renderer.speak(event, sctx);
           if (sctx && willHandoff) pendingHandoffSpeechRef.current = { event, sctx };
           switch (event.type) {
             case 'fire':
