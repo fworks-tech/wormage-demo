@@ -12,7 +12,11 @@ export function sharedSoundKit(): SoundKit {
 export function playUiClick(enabled: boolean): void {
   if (!enabled) return;
   try {
-    sharedSoundKit().play('click');
+    const kit = sharedSoundKit();
+    // A match started muted leaves the shared kit disabled; a click with sound
+    // on re-enables it so the click (and later match effects) are heard.
+    kit.setEnabled(true);
+    kit.play('click');
   } catch {
     // Audio is decoration: a blocked context must never block the click.
   }
