@@ -134,6 +134,8 @@ export class GameEngine {
   private aiRopeCount = 0;
   /** No-plan fallback: walk target while closing distance for a later retry. */
   private aiFallbackX: number | null = null;
+  /** Salvage gait: flee keeps backing off across retries, advance closes in. */
+  private aiSalvageMode: 'advance' | 'flee' | null = null;
   private aiFallbackRetry = 0;
   private projectileId = 0;
   private revengeFocusByTeam: Record<number, { x: number; y: number } | null> = {};
@@ -1054,6 +1056,7 @@ export class GameEngine {
     this.reelDir = 0;
     this.charging = false;
     this.aiThinking = false;
+    this.aiSalvageMode = null;
     this.retreatTimer = 0;
     this.projectiles = [];
     this.clearRopes();
@@ -1729,6 +1732,34 @@ export class GameEngine {
     });
   }
 
+  /**
+   * The plan died but the clock did not: retarget in place, else spend the
+   * remaining time like it matters — close distance for a later retry, or
+   * back off when weak and crowded. Only pass when time is truly out.
+   * shortcut: no hide-in-cover pose; the planner scores no cover, revisit with a cover model.
+   */
+  private aiSalvageTurn(worm: Worm, retreatX: number): boolean {
+    if (this.tryAiFallbackShot(worm, retreatX)) return true;
+    const enemy = this.nearestEnemy(worm);
+    if (!enemy || this.timeLeft <= 1.5) return false;
+    const weak = worm.hp < worm.maxHp * 0.5;
+    const crowded = Math.abs(enemy.x - worm.x) < 260;
+    this.aiSalvageMode = weak && crowded ? 'flee' : 'advance';
+    if (this.aiSalvageMode === 'flee') {
+      const dir = worm.x <= enemy.x ? -1 : 1;
+      this.aiFallbackX = Math.min(WORLD_W - 12, Math.max(12, worm.x + dir * 320));
+    } else {
+      this.aiFallbackX = enemy.x;
+    }
+    this.aiPlan = null;
+    this.aiFallbackRetry = 1;
+    this.aiStall = 0;
+    this.aiLastX = worm.x;
+    this.aiBlockedLogged = false;
+    this.logDebug('ai.salvage', 'AI reusing leftover time instead of passing', { wormId: worm.id, mode: this.aiSalvageMode, toX: this.aiFallbackX }, 'cpu', worm.id);
+    return true;
+  }
+
   /** Retarget once from the worm's actual pose when movement is blocked. */
   private tryAiFallbackShot(worm: Worm, retreatX = worm.x): boolean {
     const target = this.nearestEnemy(worm);
@@ -1893,7 +1924,12 @@ export class GameEngine {
           } else {
             this.aiFallbackRetry = 1;
             const enemy = this.nearestEnemy(worm);
-            if (enemy) this.aiFallbackX = enemy.x;
+            if (enemy && this.aiSalvageMode === 'flee') {
+              const dir = worm.x <= enemy.x ? -1 : 1;
+              this.aiFallbackX = Math.min(WORLD_W - 12, Math.max(12, worm.x + dir * 320));
+            } else if (enemy) {
+              this.aiFallbackX = enemy.x;
+            }
           }
         }
         if (!this.aiPlan) {
@@ -2033,7 +2069,8 @@ export class GameEngine {
 
       this.moveDir = 0;
       // Retarget once, then give the visible reticle time to reach this fallback shot.
-      if (this.tryAiFallbackShot(worm, plan.retreatX)) return;
+      // A dead fallback spends leftover time advancing instead of passing early.
+      if (this.aiSalvageTurn(worm, plan.retreatX)) return;
       this.aiPlan = null;
       this.aiThinking = false;
       this.finishTurn();
@@ -2047,6 +2084,8 @@ export class GameEngine {
     if (WEAPONS[plan.weapon].kind === 'drop' && !worm.onGround) return;
     if (!this.aiShotIsUseful(worm, plan.weapon, plan.retreatX)) {
       this.logDebug('ai.planInvalid', 'AI plan no longer damages an enemy from the firing pose', { wormId: worm.id, weapon: plan.weapon, angle: worm.aimAngle, power: Math.max(0.12, this.power), x: worm.x, y: worm.y }, 'cpu', worm.id, 'warn');
+      // The firing pose failed, not the turn: reuse the clock before passing.
+      if (this.aiSalvageTurn(worm, plan.retreatX)) return;
       this.aiPlan = null;
       this.aiThinking = false;
       this.finishTurn();
