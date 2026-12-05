@@ -14,6 +14,7 @@ test('winning a stage marks it complete and unlocks the next', async ({ page }) 
   // Pretend we launched stage 1-3.
   await page.evaluate(() => localStorage.setItem('wormage.currentStage', '1-3'));
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   await page.evaluate(() => {
     const key = 'wormage.profile.v1';
@@ -45,6 +46,7 @@ test('winning a stage marks it complete and unlocks the next', async ({ page }) 
   // Next stage is unlocked in the StageSelect UI.
   await page.getByTestId('btn-main-menu').click();
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('btn-stages').click();
   await expect(page.getByTestId('stage-2-3')).toBeEnabled();
   await expect(page.getByTestId('stage-1-3')).toContainText('✓');
@@ -72,6 +74,7 @@ test('winning stage 1-3 offers Next stage that starts 2-3', async ({ page }) => 
   await page.goto('/?seed=4242');
   await page.evaluate(() => localStorage.setItem('wormage.currentStage', '1-3'));
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 
   await page.evaluate(() => {
@@ -107,6 +110,7 @@ test('final stage shows campaign complete', async ({ page }) => {
     localStorage.setItem('wormage.currentStage', '3-3');
   });
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 
   await page.evaluate(() => {

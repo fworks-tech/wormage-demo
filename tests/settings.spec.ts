@@ -22,6 +22,7 @@ test.beforeEach(async ({ page }) => {
 const startMatch = async (page: Page) => {
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 };
@@ -64,6 +65,7 @@ test('Settings from the New Game menu persist into the next match', async ({ pag
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
 
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   expect((await snapshot(page)).turnSeconds).toBe(30);
 
@@ -95,6 +97,7 @@ test('a rebound fire key persists and fires the next match', async ({ page }) =>
   await page.getByTestId('btn-save-bindings').click();
 
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   await page.keyboard.down('f');
@@ -157,6 +160,7 @@ test('binding a duplicate key swaps the two actions', async ({ page }) => {
   await page.getByTestId('btn-close-bindings').click();
 
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   await page.keyboard.down('j');
@@ -382,7 +386,7 @@ test('focus enters the pause card and Tab wraps inside the dialog', async ({ pag
 
 test('Escape closes a panel on the New Game card', async ({ page }) => {
   await page.goto('/demo?seed=4242');
-  await expect.poll(() => focusedText(page)).toBe('Start Game');
+  await expect.poll(() => focusedText(page)).toBe('Deathmatch');
 
   await page.getByTestId('btn-controls').click();
   await expect(page.getByTestId('controls-dialog')).toBeVisible();

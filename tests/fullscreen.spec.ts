@@ -11,6 +11,7 @@ const snapshot = (page: import('@playwright/test').Page) =>
 const startMatch = async (page: Page) => {
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
 };
 
@@ -102,7 +103,7 @@ test('the project page never asks for fullscreen', async ({ page }) => {
   await expect(page.getByTestId('project-landing')).toBeVisible();
   expect(await fullscreenTag(page)).toBeNull();
 
-  // The project page hands off to /demo; fullscreen waits for Start Game.
+  // The project page hands off to /demo; fullscreen waits for match start.
   await page.getByTestId('btn-play').click();
   await expect(page).toHaveURL(/\/demo$/);
   expect(await fullscreenTag(page)).toBeNull();

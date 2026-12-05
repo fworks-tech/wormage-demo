@@ -15,6 +15,7 @@ test('a real tab capture shows the game without the pause menu', async ({ page }
   test.skip(test.info().project.name !== 'desktop', 'desktop only');
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
   await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   await page.keyboard.press('p');

@@ -1,15 +1,16 @@
 import { useRef, useState } from 'react';
-import { TEAM_PALETTE, humanCountFor, randomTeamName, teamMixLabel } from '../game/config';
+import { humanCountFor, teamMixLabel } from '../game/config';
 import type { GameSettings } from '../game/types';
 import type { Bindings } from '../state/bindings';
 import { ControlsDialog } from './ControlsDialog';
+import { DeathmatchDialog } from './DeathmatchDialog';
 import { MenuBackdrop } from './MenuBackdrop';
 import { SettingsDialog } from './SettingsDialog';
 import { StageSelect } from './StageSelect';
 import { OnlineMatchDialog } from './OnlineMatchDialog';
 import { useDialogFocus } from './useDialogFocus';
 
-type MenuPanel = 'settings' | 'controls' | 'stages' | 'online' | null;
+type MenuPanel = 'settings' | 'controls' | 'stages' | 'online' | 'deathmatch' | null;
 
 interface NewGameMenuProps {
   onStart: () => void;
@@ -39,7 +40,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
         className="overlay"
         role="dialog"
         aria-modal="true"
-        aria-label={panel === 'settings' ? 'Settings' : panel === 'controls' ? 'Controls' : panel === 'online' ? 'Online match' : 'New game'}
+        aria-label={panel === 'settings' ? 'Settings' : panel === 'controls' ? 'Controls' : panel === 'online' ? 'Online match' : panel === 'deathmatch' ? 'Deathmatch setup' : 'New game'}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && panel) {
             event.preventDefault();
@@ -52,6 +53,13 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
       >
         {panel === 'settings' ? (
           <SettingsDialog settings={settings} onSave={onSaveSettings} onClose={() => setPanel(null)} />
+        ) : panel === 'deathmatch' ? (
+          <DeathmatchDialog
+            settings={settings}
+            onSaveSettings={onSaveSettings}
+            onStart={onStart}
+            onClose={() => setPanel(null)}
+          />
         ) : panel === 'stages' ? (
           <StageSelect settings={settings} onSaveSettings={onSaveSettings} onStart={onStart} onClose={() => setPanel(null)} />
         ) : panel === 'controls' ? (
@@ -65,30 +73,9 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
             </p>
             <h2>New game</h2>
             <p className="muted">One island. Rival teams. Plenty of ways to miss spectacularly.</p>
-            <div className="option-row">
-              <label htmlFor="team-count-quick">
-                <span>Teams</span>
-                <small>Number of factions in the match (2-4).</small>
-              </label>
-              <select
-                id="team-count-quick"
-                value={settings.teamCount ?? 2}
-                onChange={(e) => {
-                  const n = Number(e.target.value);
-                  const names = (settings.teamNames ?? []).slice(0, n);
-                  while (names.length < n) names.push(TEAM_PALETTE[names.length]?.name ?? randomTeamName());
-                  onSaveSettings({ ...settings, teamCount: n, teamNames: names });
-                }}
-                data-testid="select-team-count-quick"
-              >
-                {[2, 3, 4].map((n) => (
-                  <option key={n} value={n}>{n}</option>
-                ))}
-              </select>
-            </div>
             <div className="overlay-actions">
-              <button type="button" className="primary-btn" onClick={onStart} data-testid="btn-play">
-                Start Game
+              <button type="button" className="primary-btn" onClick={() => setPanel('deathmatch')} data-testid="btn-play">
+                Deathmatch
               </button>
               <button
                 type="button"
