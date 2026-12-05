@@ -4,7 +4,7 @@
 
 | Key | Contents | Consumer |
 | --- | --- | --- |
-| `wormage.settings.v1` | turn timer, wind, difficulty, sound | `App` via `loadSettings`/`saveSettings` |
+| `wormage.settings.v1` | match rules, sound, HUD density | `App` via `loadSettings`/`saveSettings` |
 | `wormage.player.v1` | stable player id + display name | `App`, match registration |
 | `wormage.profile.v1` | versioned profile: id, name, XP, level, unlocks, mission progress | `App` through `LocalStorageProfileRepository`; mission wins write progress here, legacy stage progress migrates on load, cloud sync not wired yet |
 | `wormage.stages.v1` | legacy campaign completion used by StageSelect | `StageSelect`; imported into the profile on load and cleared by profile reset |

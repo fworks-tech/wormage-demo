@@ -8,6 +8,8 @@ export type Difficulty = 'rookie' | 'veteran' | 'elite';
 export type WindSetting = 'off' | 'light' | 'strong';
 /** CPU temperament. Aim error stays on difficulty; profiles only move behavior weights. */
 export type CpuProfile = 'textbook' | 'gremlin' | 'scout' | 'devil';
+/** HUD density: full cards, compact player card + thin enemy row, or minimal hidden enemies. */
+export type HudDensity = 'full' | 'compact' | 'minimal';
 export type EndReason = 'time' | 'wipeout' | 'surrender';
 
 /**
@@ -55,6 +57,8 @@ export interface GameSettings {
   teamNames?: string[];
   /** Per-team color tokens; invalid entries fall back to the palette default. */
   teamColors?: string[];
+  /** HUD density; presentation-only, applies live. Defaults to compact. */
+  hudDensity?: HudDensity;
 }
 
 export interface MatchConfig {
@@ -234,7 +238,8 @@ export interface GameSnapshot {
   charging: boolean;
   weapon: WeaponId;
   teams: TeamSnapshot[];
-  winnerTeam: number | null;
+  /** Worm kills per team; mob kills never count. Source: engine.kills. */
+  kills: number[];  winnerTeam: number | null;
   /** Why the match ended; null while it is still running. */
   endReason: EndReason | null;
   aiThinking: boolean;

@@ -3,7 +3,7 @@ import { GameEngine } from '../game/engine';
 import { ArenaRenderer } from '../game/renderer';
 import { flushDebugLog } from '../api/debugLog';
 import { SoundKit } from '../game/audio';
-import { AIM, FIXED_DT, WEAPONS } from '../game/config';
+import { AIM, FIXED_DT, HUD_DENSITIES, WEAPONS } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import type { GameEvent } from '../game/types';
@@ -90,6 +90,10 @@ export function GameView({
   const keysRef = useRef<Set<string>>(new Set());
   const bindingsRef = useRef(bindings);
   bindingsRef.current = bindings;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const onSaveSettingsRef = useRef(onSaveSettings);
+  onSaveSettingsRef.current = onSaveSettings;
   const pausePanelRef = useRef<PausePanel>(null);
   const capturingRef = useRef(false);
   // HUD pointer input lives outside the keyboard set; the fixed-step loop reads it.
@@ -674,6 +678,13 @@ export function GameView({
         else setPause(!pausedRef.current);
         return;
       }
+      if (e.code === keys.cycleDensity && !e.repeat) {
+        e.preventDefault();
+        const current = settingsRef.current.hudDensity ?? 'compact';
+        const next = HUD_DENSITIES[(HUD_DENSITIES.indexOf(current) + 1) % HUD_DENSITIES.length];
+        onSaveSettingsRef.current({ ...settingsRef.current, hudDensity: next });
+        return;
+      }
       // A dialog button owns its own Space/Enter activation; do not also resume.
       if (target?.closest('.overlay') && (target.tagName === 'BUTTON' || target.tagName === 'A')) return;
       if (pausedRef.current) {
@@ -968,6 +979,7 @@ export function GameView({
         <Hud
           snapshot={snapshot}
           paused={paused}
+          density={settings.hudDensity ?? 'compact'}
           onMove={(dir) => {
             hudMoveRef.current = dir;
           }}

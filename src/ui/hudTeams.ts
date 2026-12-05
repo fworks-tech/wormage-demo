@@ -32,3 +32,17 @@ export function pickHudTeams(snapshot: GameSnapshot) {
 export function otherHudTeams(snapshot: GameSnapshot, myTeamId: number | undefined, enemyId: number | undefined) {
   return snapshot.teams.filter((t) => t.id !== myTeamId && t.id !== enemyId);
 }
+
+/** Living worms for one team and across all teams, for the status badge. */
+export function aliveCounts(snapshot: GameSnapshot, myTeamId: number | undefined) {
+  const mine = snapshot.teams.find((t) => t.id === myTeamId)?.worms.filter((w) => w.alive).length ?? 0;
+  const total = snapshot.teams.reduce((sum, t) => sum + t.worms.filter((w) => w.alive).length, 0);
+  return { mine, total };
+}
+
+/** Worm kills credited to one team; mob kills never count (engine-side rule). */
+export function killCount(snapshot: GameSnapshot, myTeamId: number | undefined) {
+  if (myTeamId === undefined) return 0;
+  const i = snapshot.teams.findIndex((t) => t.id === myTeamId);
+  return i >= 0 ? (snapshot.kills[i] ?? 0) : 0;
+}

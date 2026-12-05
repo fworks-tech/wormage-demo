@@ -13,7 +13,8 @@ export type BindAction =
   | 'weapon3'
   | 'weapon4'
   | 'endTurn'
-  | 'pause';
+  | 'pause'
+  | 'cycleDensity';
 
 export type Bindings = Record<BindAction, string>;
 
@@ -37,6 +38,7 @@ export const BINDING_ACTIONS: readonly BindingAction[] = [
   { id: 'weapon4', label: 'Dynamite', group: 'Combat' },
   { id: 'endTurn', label: 'End turn', group: 'Combat' },
   { id: 'pause', label: 'Pause', group: 'System' },
+  { id: 'cycleDensity', label: 'Cycle HUD density', group: 'System' },
 ];
 
 export const DEFAULT_BINDINGS: Bindings = {
@@ -53,6 +55,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   weapon4: 'Digit4',
   endTurn: 'KeyE',
   pause: 'KeyP',
+  cycleDensity: 'KeyH',
 };
 
 /** Arrow keys are always available for these actions and are never stored. */
