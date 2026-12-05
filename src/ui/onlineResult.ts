@@ -106,9 +106,11 @@ export function buildSessionResult(
     },
     recordedAt: new Date().toISOString(),
   };
-  // Log what the player actually saw: online forfeits override winner and
-  // reason server-side, so the engine state alone cannot explain the card.
-  engine.logDebug('match.result', 'Result shown to player', {
+  // Log the prepared result: GameView flushes before the delayed finish
+  // callback, so this record cannot prove the card actually rendered —
+  // online forfeits override winner and reason server-side, so the engine
+  // state alone cannot explain the card.
+  engine.logDebug('match.result', 'Result prepared for player', {
     winnerTeam: result.winnerTeam,
     playerTeam: result.playerTeam,
     playerWon: result.playerWon,
