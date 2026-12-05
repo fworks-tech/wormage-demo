@@ -1768,6 +1768,9 @@ export class GameEngine {
     }
     this.aiPlan = null;
     this.aiFallbackRetry = 1;
+    // Salvage starts a fresh movement window: unlike a paper plan adoption,
+    // it always commands a walk, so the stuck detector must measure the new
+    // attempt rather than inheriting blockage from the dead plan.
     this.aiStall = 0;
     this.aiLastX = worm.x;
     this.aiBlockedLogged = false;
@@ -1932,7 +1935,8 @@ export class GameEngine {
           this.aiLastX = worm.x;
           // Failed retries must preserve blocked time or a cliff can stall until the turn timer expires.
           if (this.aiPlan) {
-            this.aiStall = 0;
+            // A fresh plan is not progress: keep the stall clock running
+            // until the worm actually moves or fires.
             this.aiBlockedLogged = false;
             this.aiFallbackX = null;
             this.logAiPlan(worm);
