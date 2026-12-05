@@ -142,4 +142,9 @@ export class SoundKit {
     this.enabled = enabled;
     if (enabled) this.ensure();
   }
+
+  /** Freeze rendering so already-scheduled nodes never leak into later screens. */
+  suspend(): void {
+    if (this.ctx?.state === 'running') void this.ctx.suspend().catch(() => {});
+  }
 }

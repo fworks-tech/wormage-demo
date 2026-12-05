@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
+import { SoundKit } from '../../src/game/audio';
 import { playUiClick, sharedSoundKit } from '../../src/ui/uiSound';
 
 describe('playUiClick', () => {
@@ -60,5 +61,44 @@ describe('playUiClick', () => {
     playUiClick(true);
     expect(kit.enabled).toBe(true);
     kit.setEnabled(false);
+  });
+});
+
+describe('SoundKit.suspend', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test('a running context is frozen without throwing', () => {
+    let suspended = 0;
+    vi.stubGlobal('window', {
+      AudioContext: class {
+        state = 'running';
+
+        suspend(): Promise<void> {
+          suspended += 1;
+          return Promise.resolve();
+        }
+
+        resume(): Promise<void> {
+          return Promise.resolve();
+        }
+      },
+    });
+    const kit = new SoundKit(true);
+    kit.setEnabled(true);
+    expect(() => kit.suspend()).not.toThrow();
+    expect(suspended).toBe(1);
+  });
+
+  test('no context means nothing to freeze', () => {
+    vi.stubGlobal('window', {
+      AudioContext: class {
+        constructor() {
+          throw new Error('NotSupportedError');
+        }
+      },
+    });
+    expect(() => new SoundKit(true).suspend()).not.toThrow();
   });
 });

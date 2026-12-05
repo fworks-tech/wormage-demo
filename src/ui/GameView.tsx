@@ -562,6 +562,8 @@ export function GameView({
       if (engine) void flushDebugLog(engine);
       engineRef.current = null;
       delete (window as unknown as { __WORMAGE__?: unknown }).__WORMAGE__;
+      // Freeze the shared context so this match's queued nodes never leak into later screens.
+      soundRef.current?.suspend();
       soundRef.current = null;
     };
 
@@ -580,7 +582,11 @@ export function GameView({
   // Sound is a page-lifetime kit: keep it in sync when toggled mid-match,
   // so muting in pause Settings silences later match effects too.
   useEffect(() => {
-    soundRef.current?.setEnabled(settings.sound);
+    const sound = soundRef.current;
+    if (!sound) return;
+    sound.setEnabled(settings.sound);
+    // Muting only blocks new scheduling; suspend also freezes nodes already queued.
+    if (!settings.sound) sound.suspend();
   }, [settings.sound]);
 
   useEffect(() => {

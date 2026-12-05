@@ -38,7 +38,7 @@ export function DeathmatchDialog({ settings, onSaveSettings, onStart, onClose }:
         >
           Start match
         </button>
-        <button type="button" className="ghost-btn" data-testid="btn-close-deathmatch" onClick={() => { playUiClick(draft.sound); onClose(); }}>
+        <button type="button" className="ghost-btn" data-testid="btn-close-deathmatch" onClick={() => { playUiClick(settings.sound); onClose(); }}>
           Back
         </button>
       </div>
