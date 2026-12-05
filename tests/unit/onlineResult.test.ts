@@ -82,3 +82,10 @@ test('returns null while the server match is undecided', () => {
   const engine = new GameEngine(config());
   expect(terminalOnlineResult({ winnerTeam: null, endReason: null }, engine, 4242, 0)).toBeNull();
 });
+
+test('scores the surrendered win with the victory bonus', () => {
+  const engine = new GameEngine(config());
+  // Fresh engine: 300 survivor HP, no kills, zero elapsed.
+  const result = buildSessionResult(engine, 4242, 0, { endReason: 'surrender', winnerTeam: 0 });
+  expect(result.score).toBe(300 + 150 + 420);
+});

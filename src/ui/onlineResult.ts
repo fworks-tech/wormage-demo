@@ -79,7 +79,9 @@ export function buildSessionResult(
     winnerTeam,
     playerTeam: viewerTeam,
     playerWon: resolvePlayerWon(winnerTeam, viewerTeam),
-    score: engine.scoreFor(viewerTeam),
+    // Score follows the effective winner, so a surrendered or settled win
+    // keeps the victory bonus even though the engine never ended locally.
+    score: engine.scoreFor(viewerTeam, winnerTeam),
     teamKills: engine.teams.map((t) => engine.kills[t.id] ?? 0),
     standings: engine.snapshot().teams,
     durationSeconds: Math.round(engine.elapsed),

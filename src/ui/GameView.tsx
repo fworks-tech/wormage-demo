@@ -784,7 +784,8 @@ export function GameView({
       finishedRef.current = true;
       onFinish(result);
     }
-  }, [online, onlineMatch.data, playerId, onFinish]);
+    // ready re-runs a terminal record that arrived before the engine existed.
+  }, [online, onlineMatch.data, playerId, onFinish, ready]);
 
   // Online: submit local commit actions to server.
   useEffect(() => {
