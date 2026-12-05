@@ -28,7 +28,7 @@ export class SoundKit {
       if (!Ctor) return null;
       this.ctx = new Ctor();
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 

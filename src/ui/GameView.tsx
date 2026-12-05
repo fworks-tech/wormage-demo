@@ -18,7 +18,7 @@ import type { GameScreenshot } from '../api/types';
 import { captureGameTab } from './screenCapture';
 import { enterDemoFullscreen, useFullscreen } from './fullscreen';
 import { useDialogFocus } from './useDialogFocus';
-import { playUiClick } from './uiSound';
+import { playUiClick, sharedSoundKit } from './uiSound';
 import { useOnlineMatch, useSubmitOnlineAction, useForfeitOnlineMatch } from '../api/queries';
 import { replayActions } from '../api/mockServer';
 import type { OnlineMatch } from '../api/types';
@@ -343,7 +343,8 @@ export function GameView({
         version: '1.0.0',
       };
     }
-    const sound = new SoundKit(settings.sound);
+    const sound = sharedSoundKit();
+    sound.setEnabled(settings.sound);
     soundRef.current = sound;
 
     const onResult = () => {
