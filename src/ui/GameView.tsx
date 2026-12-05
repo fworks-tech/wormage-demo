@@ -6,6 +6,8 @@ import { SoundKit } from '../game/audio';
 import { AIM, FIXED_DT, WEAPONS } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
+import type { GameEvent } from '../game/types';
+import type { SpeechContext } from '../game/speech';
 import { MOVEMENT_ALIASES, type Bindings, type MovementAliasAction } from '../state/bindings';
 import { buildSessionResult, friendlyOnlineError, serverErrorMessage, terminalOnlineResult } from './onlineResult';
 import type { SessionResult } from '../types';
@@ -81,6 +83,7 @@ export function GameView({
   const soundRef = useRef<SoundKit | null>(null);
   const pausedRef = useRef(false);
   const handoffRef = useRef<number | null>(null);
+  const pendingHandoffSpeechRef = useRef<{ event: GameEvent; sctx: SpeechContext } | null>(null);
   const finishedRef = useRef(false);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastActiveTeamRef = useRef<number | null>(null);
@@ -327,6 +330,11 @@ export function GameView({
     });
     engineRef.current = engine;
     if (replayEntries.length > 0) lastServerActionCountRef.current = replayEntries.length;
+    // Late join replays history through a fresh engine: its events are stale
+    // on arrival, so drop them before the first drain. Otherwise old hurt/death
+    // lines fill the speech queue (and replay old sounds) and evict the live
+    // turn line; the next real turn speaks as usual.
+    if (replayEntries.length > 0) engine.events.splice(0);
     // E2E instrumentation: lets Playwright observe the authoritative simulation
     // state instead of scraping pixels. Read-only by convention.
     if (typeof window !== 'undefined') {
@@ -436,8 +444,47 @@ export function GameView({
           engine.update(FIXED_DT);
         }
 
+    // Speech context per event: human-only turns/victories, worm-anchored hurt/death.
+    const speechCtxFor = (event: GameEvent): SpeechContext | null => {
+      if (event.type === 'turn') {
+        const team = engine.teams[event.teamId];
+        return { seed: seedRef.current, turn: engine.turn, isHuman: !team?.isAi, wormTeam: event.teamId, winnerWormId: null };
+      }
+      if (event.type === 'hurt' || event.type === 'death') {
+        const team = engine.teams.find((t) => t.worms.some((w) => w.id === event.wormId));
+        return { seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false, wormTeam: team?.id ?? -1, winnerWormId: null };
+      }
+      if (event.type === 'gameover') {
+        const winner = event.winnerTeamId !== null ? engine.teams[event.winnerTeamId] : undefined;
+        const alive = winner?.worms.filter((w) => w.alive) ?? [];
+        // The final blast can kill the shooter and still win via a teammate:
+        // only a living worm gets the victory line.
+        const wid =
+          engine.activeWormId !== null && alive.some((w) => w.id === engine.activeWormId)
+            ? engine.activeWormId
+            : (alive[0]?.id ?? engine.activeWormId);
+        return { seed: seedRef.current, turn: engine.turn, isHuman: winner ? !winner.isAi : false, wormTeam: event.winnerTeamId ?? -1, winnerWormId: wid };
+      }
+      return null;
+    };
+
+        // A handoff turn can share its batch with later hurt/death lines;
+        // gate speech for the rest of the batch so nothing carries through Ready.
+        let suppressSpeech = false;
         for (const event of engine.events.splice(0)) {
           renderer.handleEvent(event);
+          const sctx = speechCtxFor(event);
+          // Offline handoff clears outgoing speech; the incoming turn bubble
+          // waits for Ready so it survives the clear.
+          const willHandoff =
+            event.type === 'turn' &&
+            !online &&
+            !engine.teams[event.teamId]?.isAi &&
+            lastActiveTeamRef.current !== null &&
+            event.teamId !== lastActiveTeamRef.current;
+          if (willHandoff) suppressSpeech = true;
+          if (sctx && !willHandoff && !suppressSpeech) renderer.speak(event, sctx);
+          if (sctx && willHandoff) pendingHandoffSpeechRef.current = { event, sctx };
           switch (event.type) {
             case 'fire':
               if (isMyTurnRef.current && WEAPONS[event.weapon].kind !== 'utility') {
@@ -480,6 +527,7 @@ export function GameView({
                 if (lastActiveTeamRef.current !== null && event.teamId !== lastActiveTeamRef.current) {
                   handoffRef.current = event.teamId;
                   setHandoff(event.teamId);
+                  renderer.clearSpeech();
                 }
                 lastActiveTeamRef.current = event.teamId;
               }
@@ -495,7 +543,8 @@ export function GameView({
         if (engine.phase === 'gameover') onResult();
       }
 
-      renderer.render(dt, isPaused);
+      const blips = renderer.render(dt, isPaused);
+      if (blips > 0) sound.play('blip');
 
       const next = engine.snapshot();
       snapshotRef.current = next;
@@ -517,10 +566,12 @@ export function GameView({
         rendererRef.current = renderer;
         // E2E needs the painted canvas and screen-to-world bounds; the renderer owns them now.
         const instrumentation = window as unknown as {
-          __WORMAGE__: { painter: unknown; toWorld: (x: number, y: number) => { x: number; y: number } };
+          __WORMAGE__: { painter: unknown; toWorld: (x: number, y: number) => { x: number; y: number }; worldToScreen: (x: number, y: number) => { x: number; y: number }; speech: () => unknown };
         };
         instrumentation.__WORMAGE__.painter = renderer.terrainPainter;
         instrumentation.__WORMAGE__.toWorld = (x, y) => renderer.toWorld(x, y);
+        instrumentation.__WORMAGE__.worldToScreen = (x: number, y: number) => renderer.worldToScreen(x, y);
+        instrumentation.__WORMAGE__.speech = () => renderer.speechSnapshot();
         renderer.app.ticker.add(tick);
         setReady(true);
       } catch (err) {
@@ -555,6 +606,7 @@ export function GameView({
       const renderer = rendererRef.current;
       if (renderer) {
         renderer.app.ticker.remove(tick);
+        renderer.clearSpeech();
         renderer.destroy();
       }
       rendererRef.current = null;
@@ -1100,6 +1152,9 @@ export function GameView({
                 onClick={() => {
                   handoffRef.current = null;
                   setHandoff(null);
+                  const pending = pendingHandoffSpeechRef.current;
+                  pendingHandoffSpeechRef.current = null;
+                  if (pending) rendererRef.current?.speak(pending.event, pending.sctx);
                 }}
               >
                 Ready

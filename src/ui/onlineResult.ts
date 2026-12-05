@@ -75,7 +75,7 @@ export function buildSessionResult(
   override?: SurrenderOverride,
 ): SessionResult {
   const winnerTeam = override?.winnerTeam ?? engine.winnerTeam;
-  return {
+  const result: SessionResult = {
     winnerTeam,
     playerTeam: viewerTeam,
     playerWon: resolvePlayerWon(winnerTeam, viewerTeam),
@@ -106,4 +106,19 @@ export function buildSessionResult(
     },
     recordedAt: new Date().toISOString(),
   };
+  // Log the prepared result: GameView flushes before the delayed finish
+  // callback, so this record cannot prove the card actually rendered —
+  // online forfeits override winner and reason server-side, so the engine
+  // state alone cannot explain the card.
+  engine.logDebug('match.result', 'Result prepared for player', {
+    winnerTeam: result.winnerTeam,
+    playerTeam: result.playerTeam,
+    playerWon: result.playerWon,
+    endReason: result.endReason,
+    mode: result.config.mode,
+    score: result.score,
+    kills: result.kills,
+    overridden: override !== undefined,
+  }, 'system');
+  return result;
 }

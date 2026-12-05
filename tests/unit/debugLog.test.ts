@@ -56,6 +56,28 @@ describe('debug logging', () => {
     expect(end?.snapshot.winnerTeam).not.toBeNull();
   });
 
+  test('match.end carries mode and per-team survivors', () => {
+    const engine = new GameEngine(config());
+    engine.surrender();
+    const end = engine.debugLog.find((entry) => entry.category === 'match.end');
+    expect(end?.data).toMatchObject({ mode: 'deathmatch' });
+    const teams = (end?.data as { teams: Array<{ id: number; alive: number; hp: number }> }).teams;
+    expect(teams).toHaveLength(engine.teams.length);
+    expect(teams.every((t) => typeof t.alive === 'number' && typeof t.hp === 'number')).toBe(true);
+  });
+
+  test('an assassinate leader kill names the leader and the survivors', () => {
+    const engine = new GameEngine(config({ mode: 'assassinate', teamCount: 2 }));
+    const foe = engine.teams[1];
+    foe.worms[0].alive = false; foe.worms[0].hp = 0;
+    (engine as unknown as { checkWipeout: () => void }).checkWipeout();
+    expect(engine.phase).toBe('gameover');
+    const trigger = engine.debugLog.find((entry) => entry.category === 'match.assassinate');
+    expect(trigger?.data).toMatchObject({ eliminatedTeam: 1, leaderWormId: foe.worms[0].id });
+    const end = engine.debugLog.find((entry) => entry.category === 'match.end');
+    expect(end?.data).toMatchObject({ mode: 'assassinate', reason: 'wipeout' });
+  });
+
   test('clears debug state', () => {
     const engine = new GameEngine(config());
     engine.clearDebugLog();

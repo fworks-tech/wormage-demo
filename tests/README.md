@@ -80,6 +80,8 @@ Gameplay assertions read the authoritative simulation through:
 window.__WORMAGE__.snapshot()   // GameSnapshot
 window.__WORMAGE__.engine       // imperative engine (surrender, endTurn…)
 window.__WORMAGE__.painter      // TerrainPainter, for canvas assertions
+window.__WORMAGE__.speech()     // active SpeechView[] (kind, text, wormId)
+window.__WORMAGE__.worldToScreen(x, y) // world → canvas px, inverse of toWorld
 ```
 
 This hook exists only to make E2E deterministic; it is not used by the UI. Tests still drive real buttons, keys and pointer gestures for anything the user can do.
@@ -91,6 +93,7 @@ Seeds: `/demo?seed=4242` fixes terrain generation and AI jitter so combat tests 
 | File | Covers |
 | --- | --- |
 | `unit/engine.test.ts` | seeded construction without a DOM, wind, ammo, turn transitions, wipeout, surrender, scoring, blast falloff, mob terrain physics, 2–4 team turn order and last-surviving win |
+| `unit/speech.test.ts` | deterministic FNV-1a picks, speechFor table, queue capacity/priority/cooldown/phases/blips, word limits, engine wormId/source on turn/hurt/death events |
 | `unit/ai.test.ts` | reticle radius, AI weapon/firing-spot choice, jump-reach limit, left-facing aim, retreat and dynamite escape, preview and aim clamp |
 | `unit/mockServer.test.ts` | leaderboard pagination and ranking, ruleset filter, idempotent registration |
 | `unit/replay.test.ts` | a recorded action log (walk, grenade bounce, kill) replays to the same final snapshot; jump/end-turn dispatch |
@@ -113,6 +116,7 @@ Seeds: `/demo?seed=4242` fixes terrain generation and AI jitter so combat tests 
 | `hud-layout.spec.ts` | 360/390/412 portrait and 667/844/915/932 landscape: target sizes, overlaps, equal team cards, Jump, compact landscape HUD |
 | `jump.spec.ts` | Jump button hop, in-air press ignored, front/back jumps, key-repeat guard, Jump stays enabled through retreat |
 | `rope.spec.ts` | HUD rope card anchors, reels in, and Jump lets go |
+| `speech.spec.ts` | human-turn bubble, CPU-turn silence, pause freeze, surrender-victory line, reduced-motion rendering |
 | `data.spec.ts` | result screen, match registration, history/ranking visibility, persistence after refresh |
 | `settings.spec.ts` | Settings/Controls dialogs, persistence, rebind/swap/reset/cancel, reserved-key rejection, arrow aliases, paused settings apply to the next match, Restart Match, focus trap and restore, focus pulled back from behind the dialog, Escape/backdrop/fullscreen close rules |
 | `bug-report.spec.ts` | pause-card report, real frame preview without the menu, payload in mock storage, denied/unsupported/wrong-surface fallback, failed send retry |

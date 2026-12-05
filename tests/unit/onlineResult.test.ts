@@ -89,3 +89,23 @@ test('scores the surrendered win with the victory bonus', () => {
   const result = buildSessionResult(engine, 4242, 0, { endReason: 'surrender', winnerTeam: 0 });
   expect(result.score).toBe(300 + 150 + 420);
 });
+
+test('logs the result the player saw, including forfeit overrides', () => {
+  const engine = new GameEngine(config());
+  buildSessionResult(engine, 4242, 1, { endReason: 'surrender', winnerTeam: 0 });
+  const logged = engine.debugLog.find((entry) => entry.category === 'match.result');
+  expect(logged?.data).toMatchObject({
+    winnerTeam: 0,
+    playerTeam: 1,
+    playerWon: false,
+    endReason: 'surrender',
+    overridden: true,
+  });
+});
+
+test('logs a non-overridden result as seen', () => {
+  const engine = new GameEngine(config());
+  buildSessionResult(engine, 4242, 0);
+  const logged = engine.debugLog.find((entry) => entry.category === 'match.result');
+  expect(logged?.data).toMatchObject({ overridden: false, mode: 'deathmatch' });
+});

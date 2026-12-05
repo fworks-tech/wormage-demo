@@ -19,6 +19,11 @@ const step = (engine: GameEngine, seconds: number) => {
   for (let i = 0; i < Math.round(seconds / DT); i += 1) engine.update(DT);
 };
 
+/** Narrow accessor for the private mob phase, keeping tests off `any`. */
+const hostilePhase = (engine: GameEngine): void => {
+  (engine as unknown as { hostilePhase(): void }).hostilePhase();
+};
+
 describe('engine rules without a browser', () => {
   test('constructs a seeded match with no DOM', () => {
     const engine = new GameEngine(config());
@@ -450,6 +455,31 @@ describe('mob combat', () => {
     (engine as any).hostilePhase();
 
     expect(target.hp).toBe(hp - MOB.damage);
+  });
+
+  test('mob bites and kills name the worm with the mob source', () => {
+    const engine = new GameEngine(config());
+    const mob = engine.mobs[0];
+    engine.mobs.splice(1);
+    const target = engine.teams[0].worms[0];
+    for (const worm of engine.teams.flatMap((team) => team.worms)) {
+      worm.x = 3000;
+      worm.y = 500;
+    }
+    mob.x = 700;
+    mob.y = 300;
+    target.x = mob.x;
+    target.y = mob.y + 30;
+    engine.terrain.mask.fill(0);
+
+    hostilePhase(engine);
+
+    expect(engine.events).toContainEqual(
+      expect.objectContaining({ type: 'hurt', wormId: target.id, source: 'mob' }),
+    );
+    target.hp = 1;
+    hostilePhase(engine);
+    expect(engine.events).toContainEqual(expect.objectContaining({ type: 'death', wormId: target.id }));
   });
 
   test('a direct bazooka blast does not kill a full-health mob', () => {

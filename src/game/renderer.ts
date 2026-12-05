@@ -8,6 +8,8 @@ import { TerrainPainter } from './terrain-painter';
 import { paintSky } from './sky';
 import { readPixiColor } from './canvasPalette';
 import { GAMEPLAY_COLOR_TOKENS } from './palette';
+import { SpeechQueue, type SpeechContext, type SpeechView } from './speech';
+import { SpeechBubble } from './speech-bubble';
 
 const FONT_DISPLAY = 'Anton, Impact, sans-serif';
 const FONT_BODY = '"Space Grotesk", system-ui, sans-serif';
@@ -261,6 +263,7 @@ export class ArenaRenderer {
   private readonly lootGfx = new Graphics();
   private readonly projectileLayer = new Container();
   private readonly fxLayer = new Container();
+  private readonly speechLayer = new Container();
   private readonly aimLayer = new Container();
   private readonly overlay = new Container();
 
@@ -275,8 +278,11 @@ export class ArenaRenderer {
   private readonly particles: Particle[] = [];
   private readonly texts: FloatText[] = [];
   private projectileGfx = new Map<number, Graphics>();
+  private readonly speechQueue = new SpeechQueue();
+  private readonly speechBubbles: SpeechBubble[] = [];
 
   private time = 0;
+  private speechTime = 0;
   private shake = 0;
   private baseScale = 1;
   private cameraX = 0;
@@ -292,7 +298,7 @@ export class ArenaRenderer {
     app.stage.addChild(this.root);
     app.stage.addChild(this.overlay);
     this.root.addChild(this.world);
-    this.world.addChild(this.terrainLayer, this.projectileLayer, this.mobLayer, this.lootLayer, this.wormLayer, this.fxLayer, this.aimLayer);
+    this.world.addChild(this.terrainLayer, this.projectileLayer, this.mobLayer, this.lootLayer, this.wormLayer, this.fxLayer, this.speechLayer, this.aimLayer);
 
     const sky = this.buildSky();
     this.terrainLayer.addChild(sky);
@@ -320,6 +326,12 @@ export class ArenaRenderer {
       }
     }
 
+    for (let i = 0; i < 3; i += 1) {
+      const bubble = new SpeechBubble(readPixiColor(GAMEPLAY_COLOR_TOKENS.bone));
+      this.speechBubbles.push(bubble);
+      this.speechLayer.addChild(bubble.root);
+    }
+
     this.buildVignette();
     this.resize();
     app.renderer.on('resize', () => this.resize());
@@ -345,6 +357,60 @@ export class ArenaRenderer {
 
   get canvas(): HTMLCanvasElement {
     return this.app.canvas;
+  }
+
+  get scale(): number {
+    return this.baseScale;
+  }
+
+  worldToScreen(x: number, y: number): { x: number; y: number } {
+    return {
+      x: x * this.baseScale + this.root.position.x,
+      y: y * this.baseScale + this.root.position.y,
+    };
+  }
+
+  speak(event: GameEvent, ctx: SpeechContext): void {
+    // Resolve the speaker's team color and anchor from the engine; the queue
+    // owns cooldowns, line picks and capacity.
+    const findTeam = (wormId: string) => this.engine.teams.find((t) => t.worms.some((w) => w.id === wormId));
+    const anchorOf = (wormId: string): { x: number; y: number } | undefined => {
+      for (const t of this.engine.teams) {
+        const worm = t.worms.find((w) => w.id === wormId);
+        if (worm) return { x: worm.x, y: worm.y - 26 };
+      }
+      return undefined;
+    };
+    let color = 'var(--bone)';
+    let anchor: { x: number; y: number } | undefined;
+    if (event.type === 'turn') {
+      const team = this.engine.teams[event.teamId];
+      if (team) color = team.color;
+      anchor = anchorOf(event.wormId);
+    } else if (event.type === 'hurt' || event.type === 'death') {
+      const team = findTeam(event.wormId);
+      if (team) color = team.color;
+      anchor = event.type === 'death' ? { x: event.x, y: event.y } : anchorOf(event.wormId);
+    } else if (event.type === 'gameover') {
+      const team = event.winnerTeamId !== null ? this.engine.teams[event.winnerTeamId] : undefined;
+      if (team) {
+        color = team.color;
+        anchor = anchorOf(ctx.winnerWormId ?? '');
+      }
+    } else {
+      return;
+    }
+    const u = this.speechQueue.speak(event, ctx, color, anchor);
+    if (u) this.speechQueue.push(u);
+  }
+
+  clearSpeech(): void {
+    this.speechQueue.clear();
+    for (const bubble of this.speechBubbles) bubble.hide();
+  }
+
+  speechSnapshot(): SpeechView[] {
+    return this.speechQueue.snapshot();
   }
 
   private buildSky(): Sprite {
@@ -610,8 +676,21 @@ export class ArenaRenderer {
     this.texts.push({ view, vy: -46, life: 1 });
   }
 
-  render(dt: number, paused: boolean): void {
+  render(dt: number, paused: boolean): number {
     this.time += dt;
+    if (!paused) this.speechTime += dt;
+    const blips = this.speechQueue.update(paused ? 0 : dt);
+    // Live worms carry their bubble; the dead stay where they fell.
+    for (const u of this.speechQueue.active) {
+      if (u.kind === 'death' || u.kind === 'victory') continue;
+      for (const team of this.engine.teams) {
+        const worm = team.worms.find((w) => w.id === u.wormId);
+        if (worm) {
+          u.x = worm.x;
+          u.y = worm.y - 26;
+        }
+      }
+    }
     const snapshot = this.engine.snapshot();
     this.lastSnapshot = snapshot;
     if (this.engine.phase === 'aim' && this.lastPhase !== 'aim') this.mobFocusTimer = 1.4;
@@ -776,6 +855,7 @@ export class ArenaRenderer {
     this.drawRope(paused);
     this.drawAim(snapshot, dt, paused);
     this.drawFx(dt, paused);
+    this.drawSpeech();
     this.drawWater();
     this.animateClouds(dt, paused);
 
@@ -789,6 +869,36 @@ export class ArenaRenderer {
       (Math.random() - 0.5) * shake,
       (Math.random() - 0.5) * shake,
     );
+    return blips;
+  }
+
+  private drawSpeech(): void {
+    const { width } = this.app.screen;
+    const bounds = {
+      left: this.cameraX,
+      right: this.cameraX + width / this.baseScale,
+      top: this.cameraY,
+    };
+    // DOM reads stay at the canvas boundary: the bubble itself is Pixi-only.
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const bone = readPixiColor(GAMEPLAY_COLOR_TOKENS.bone);
+    const views = this.speechQueue.snapshot();
+    for (let i = 0; i < this.speechBubbles.length; i += 1) {
+      const bubble = this.speechBubbles[i];
+      const view = views[i];
+      if (!view) {
+        bubble.hide();
+        continue;
+      }
+      bubble.render(view, this.baseScale, this.speechTime, bounds, {
+        reducedMotion,
+        bone,
+        accent: readPixiColor(view.color),
+      });
+    }
   }
 
   private drawProjectile(weapon: WeaponId): Graphics {
@@ -970,6 +1080,9 @@ export class ArenaRenderer {
     this.engine.terrain.onCarve = null;
     for (const view of this.wormViews.values()) view.destroy();
     this.wormViews.clear();
+    for (const bubble of this.speechBubbles) bubble.destroy();
+    this.speechBubbles.length = 0;
+    this.speechQueue.clear();
     this.app.ticker.stop();
     this.app.destroy(true, { children: true, texture: true, textureSource: true });
   }

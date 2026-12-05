@@ -969,7 +969,7 @@ export class GameEngine {
         // Surface the hit the same way weapon damage does: without a hurt
         // event the HUD total moves with no visible cause (reported in #337).
         // Physics stay untouched; a mob bite must not ragdoll the worm.
-        this.events.push({ type: 'hurt', x: best.w.x, y: best.w.y - 26, amount: mob.damage });
+        this.events.push({ type: 'hurt', x: best.w.x, y: best.w.y - 26, amount: mob.damage, wormId: best.w.id, source: 'mob' });
         this.logDebug('combat.hurt', 'Worm hurt by mob', {
           wormId: best.w.id,
           teamId: best.w.teamId,
@@ -980,7 +980,7 @@ export class GameEngine {
         }, 'mob', `mob-${mob.id}`);
         if (best.w.hp <= 0) {
           best.w.alive = false;
-          this.events.push({ type: 'death', x: best.w.x, y: best.w.y, color: this.teams[best.w.teamId].color });
+          this.events.push({ type: 'death', x: best.w.x, y: best.w.y, color: this.teams[best.w.teamId].color, wormId: best.w.id });
         }
       }
       this.logDebug('mob.order', 'Mob movement ordered', {
@@ -1077,7 +1077,7 @@ export class GameEngine {
       // damage all alive worms per turn after threshold (threshold stored in config? use 6 turns)
       if (this.turn >= 6) {
         for (const t of this.teams) for (const w of t.worms) {
-          if (w.alive) { w.hp = Math.max(0, w.hp - 5); if (w.hp <= 0) { w.alive = false; this.events.push({ type: 'death', x: w.x, y: w.y, color: t.color }); } }
+          if (w.alive) { w.hp = Math.max(0, w.hp - 5); if (w.hp <= 0) { w.alive = false; this.events.push({ type: 'death', x: w.x, y: w.y, color: t.color, wormId: w.id }); } }
         }
         this.checkWipeout();
       }
@@ -1089,7 +1089,15 @@ export class GameEngine {
 
   private finish(winner: number | null, reason: EndReason): void {
     if (this.phase === 'gameover') return;
-    this.logDebug('match.end', 'Match ended', { winnerTeam: winner, reason, elapsed: Math.round(this.elapsed) }, 'system');
+    // Mode + per-team survivors go with match.end: a wipeout in assassinate
+    // (leader fell, others standing) is otherwise indistinguishable from a
+    // real deathmatch wipeout in the logs.
+    const teams = this.teams.map((t) => ({
+      id: t.id,
+      alive: t.worms.filter((w) => w.alive).length,
+      hp: Math.round(t.worms.reduce((sum, w) => sum + (w.alive ? w.hp : 0), 0)),
+    }));
+    this.logDebug('match.end', 'Match ended', { winnerTeam: winner, reason, mode: this.config.mode ?? 'deathmatch', elapsed: Math.round(this.elapsed), teams }, 'system');
     this.phase = 'gameover';
     this.winnerTeam = winner;
     this.endReason = reason;
@@ -1103,10 +1111,10 @@ export class GameEngine {
     this.captureDebugSnapshot('match.end');
   }
 
-  private hurt(worm: Worm, amount: number, sourceX: number, sourceY: number, sourceTeam: number | null, impulseScale = 1.0): void {
+  private hurt(worm: Worm, amount: number, sourceX: number, sourceY: number, sourceTeam: number | null, impulseScale = 1.0, source: 'mob' | 'weapon' | 'fall' = 'weapon'): void {
     if (!worm.alive || amount <= 0) return;
     worm.hp = Math.max(0, worm.hp - amount);
-    this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount) });
+    this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source });
     this.logDebug('combat.hurt', 'Worm hurt', { wormId: worm.id, teamId: worm.teamId, amount: Math.round(amount), sourceTeam, x: worm.x, y: worm.y }, 'system');
     // A hit cancels any in-progress charge so it is not released while tumbling.
     if (worm.id === this.activeWormId) {
@@ -1132,7 +1140,7 @@ export class GameEngine {
     if (worm.hp <= 0) {
       worm.alive = false;
       worm.rope = null;
-      this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color });
+      this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
       this.logDebug('combat.death', 'Worm died', { wormId: worm.id, teamId: worm.teamId, sourceTeam, x: worm.x, y: worm.y }, 'system');
       if (sourceTeam !== null && sourceTeam !== worm.teamId) this.kills[sourceTeam] += 1;
       this.checkWipeout();
@@ -1150,6 +1158,16 @@ export class GameEngine {
         const leader = team.worms[0];
         if (leader && !leader.alive) {
           const survivors = this.teams.filter((t) => t.id !== team.id && t.worms.some((w) => w.alive));
+          // Name the fallen leader and who is still standing: the end screen
+          // claims a wipeout while enemy HP may remain on the field.
+          this.logDebug('match.assassinate', 'Leader fell, match ends at once', {
+            eliminatedTeam: team.id,
+            leaderWormId: leader.id,
+            survivors: survivors.map((t) => ({
+              id: t.id,
+              alive: t.worms.filter((w) => w.alive).length,
+            })),
+          }, 'system');
           this.finish(survivors.length === 1 ? survivors[0].id : null, 'wipeout');
           return;
         }
@@ -1522,7 +1540,7 @@ export class GameEngine {
     worm.hp = 0;
     worm.alive = false;
     this.events.push({ type: 'splash', x: worm.x, y: this.terrain.waterY });
-    this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color });
+    this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
     this.checkWipeout();
   }
 
@@ -1533,11 +1551,11 @@ export class GameEngine {
       const amount = (drop - WORM.fallSafePx) * WORM.fallDamagePerPx;
       if (amount < 1) return;
       worm.hp = Math.max(0, worm.hp - amount);
-      this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount) });
+      this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source: 'fall' });
       if (worm.hp <= 0 && worm.alive) {
         worm.alive = false;
         worm.rope = null;
-        this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color });
+        this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
         this.checkWipeout();
       }
     }
