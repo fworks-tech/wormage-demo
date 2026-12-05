@@ -103,8 +103,9 @@ describe('SoundKit.suspend', () => {
   });
 
   test('scheduled sources stop before the context freezes', () => {
-    const stopped: string[] = [];
-    let suspended = 0;
+    // Full event sequence: a suspend-first regression would read
+    // ['suspend', 'stop:src', 'stop:osc'] and fail the order check below.
+    const events: string[] = [];
     const chain = { connect: () => chain };
     const param = () => ({ setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, value: 0 });
     vi.stubGlobal('window', {
@@ -122,7 +123,7 @@ describe('SoundKit.suspend', () => {
             frequency: param(),
             connect: () => chain,
             start: () => {},
-            stop: (...args: unknown[]) => { if (args.length === 0) stopped.push('osc'); },
+            stop: (...args: unknown[]) => { if (args.length === 0) events.push('stop:osc'); },
             disconnect: () => {},
             onended: null,
           };
@@ -132,7 +133,7 @@ describe('SoundKit.suspend', () => {
             buffer: null,
             connect: () => chain,
             start: () => {},
-            stop: (...args: unknown[]) => { if (args.length === 0) stopped.push('src'); },
+            stop: (...args: unknown[]) => { if (args.length === 0) events.push('stop:src'); },
             disconnect: () => {},
             onended: null,
           };
@@ -144,7 +145,7 @@ describe('SoundKit.suspend', () => {
           return { getChannelData: () => new Float32Array(10) };
         }
         suspend(): Promise<void> {
-          suspended += 1;
+          events.push('suspend');
           return Promise.resolve();
         }
         resume(): Promise<void> {
@@ -154,10 +155,9 @@ describe('SoundKit.suspend', () => {
     });
     const kit = new SoundKit(true);
     kit.play('boom');
-    expect(stopped).toHaveLength(0);
+    expect(events).toHaveLength(0);
     expect(() => kit.suspend()).not.toThrow();
-    // boom schedules one oscillator + one buffer source: both stop first.
-    expect(stopped).toHaveLength(2);
-    expect(suspended).toBe(1);
+    // boom schedules one buffer source then one oscillator; both stop before the freeze.
+    expect(events).toEqual(['stop:src', 'stop:osc', 'suspend']);
   });
 });
