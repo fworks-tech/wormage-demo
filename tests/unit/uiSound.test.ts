@@ -101,4 +101,63 @@ describe('SoundKit.suspend', () => {
     });
     expect(() => new SoundKit(true).suspend()).not.toThrow();
   });
+
+  test('scheduled sources stop before the context freezes', () => {
+    const stopped: string[] = [];
+    let suspended = 0;
+    const chain = { connect: () => chain };
+    const param = () => ({ setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {}, value: 0 });
+    vi.stubGlobal('window', {
+      AudioContext: class {
+        state = 'running';
+        sampleRate = 44100;
+        currentTime = 0;
+        destination = {};
+        createGain(): unknown {
+          return { gain: param(), connect: () => {} };
+        }
+        createOscillator(): unknown {
+          return {
+            type: '',
+            frequency: param(),
+            connect: () => chain,
+            start: () => {},
+            stop: (...args: unknown[]) => { if (args.length === 0) stopped.push('osc'); },
+            disconnect: () => {},
+            onended: null,
+          };
+        }
+        createBufferSource(): unknown {
+          return {
+            buffer: null,
+            connect: () => chain,
+            start: () => {},
+            stop: (...args: unknown[]) => { if (args.length === 0) stopped.push('src'); },
+            disconnect: () => {},
+            onended: null,
+          };
+        }
+        createBiquadFilter(): unknown {
+          return { type: '', frequency: param(), connect: () => chain };
+        }
+        createBuffer(): unknown {
+          return { getChannelData: () => new Float32Array(10) };
+        }
+        suspend(): Promise<void> {
+          suspended += 1;
+          return Promise.resolve();
+        }
+        resume(): Promise<void> {
+          return Promise.resolve();
+        }
+      },
+    });
+    const kit = new SoundKit(true);
+    kit.play('boom');
+    expect(stopped).toHaveLength(0);
+    expect(() => kit.suspend()).not.toThrow();
+    // boom schedules one oscillator + one buffer source: both stop first.
+    expect(stopped).toHaveLength(2);
+    expect(suspended).toBe(1);
+  });
 });
