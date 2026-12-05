@@ -330,6 +330,11 @@ export function GameView({
     });
     engineRef.current = engine;
     if (replayEntries.length > 0) lastServerActionCountRef.current = replayEntries.length;
+    // Late join replays history through a fresh engine: its events are stale
+    // on arrival, so drop them before the first drain. Otherwise old hurt/death
+    // lines fill the speech queue (and replay old sounds) and evict the live
+    // turn line; the next real turn speaks as usual.
+    if (replayEntries.length > 0) engine.events.splice(0);
     // E2E instrumentation: lets Playwright observe the authoritative simulation
     // state instead of scraping pixels. Read-only by convention.
     if (typeof window !== 'undefined') {
@@ -452,8 +457,10 @@ export function GameView({
       if (event.type === 'gameover') {
         const winner = event.winnerTeamId !== null ? engine.teams[event.winnerTeamId] : undefined;
         const alive = winner?.worms.filter((w) => w.alive) ?? [];
+        // The final blast can kill the shooter and still win via a teammate:
+        // only a living worm gets the victory line.
         const wid =
-          engine.activeWormId && winner?.worms.some((w) => w.id === engine.activeWormId)
+          engine.activeWormId !== null && alive.some((w) => w.id === engine.activeWormId)
             ? engine.activeWormId
             : (alive[0]?.id ?? engine.activeWormId);
         return { seed: seedRef.current, turn: engine.turn, isHuman: winner ? !winner.isAi : false, wormTeam: event.winnerTeamId ?? -1, winnerWormId: wid };
