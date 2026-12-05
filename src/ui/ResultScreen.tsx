@@ -37,7 +37,7 @@ export function ResultScreen({
   return (
     <div className="result-shell">
       <div className={`result-card result-card-${outcome}`} data-testid="result-screen">
-        <p className="eyebrow">{hotseat ? 'Match complete' : won ? 'Island secured' : 'Island lost'}</p>
+        <p className="eyebrow">{outcome === 'draw' || hotseat ? 'Match complete' : won ? 'Island secured' : 'Island lost'}</p>
         <h1>
           {hotseat
             ? result.winnerTeam === null
@@ -45,14 +45,16 @@ export function ResultScreen({
               : result.winnerTeam === 0
                 ? 'Player 1 wins!'
                 : 'Player 2 wins!'
-            : won
-              ? 'Victory!'
-              : result.endReason === 'surrender'
-                ? 'Retreat!'
-                : result.endReason === 'time' ||
-                    (result.config.mode === 'assassinate' && outcome === 'loss')
-                  ? 'Defeat!'
-                  : 'Wiped out!'}
+            : outcome === 'draw'
+              ? 'Draw!'
+              : won
+                ? 'Victory!'
+                : result.endReason === 'surrender'
+                  ? 'Retreat!'
+                  : result.endReason === 'time' ||
+                      (result.config.mode === 'assassinate' && outcome === 'loss')
+                    ? 'Defeat!'
+                    : 'Wiped out!'}
         </h1>
         <p className="result-reason" data-testid="result-reason">{reasonCopy(result.endReason, result.config.mode, outcome)}</p>
 
