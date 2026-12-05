@@ -1058,6 +1058,14 @@ export function GameView({
           </button>
         </div>
       )}
+      {online && onlineCode && onlineMatch.error && !onlineMatch.data && (
+        <div className="online-waiting-banner" data-testid="online-room-error">
+          <span>Could not load room {onlineCode}.</span>
+          <button type="button" className="ghost-btn" onClick={() => void refetchOnlineMatch()} data-testid="btn-retry-room">
+            Retry
+          </button>
+        </div>
+      )}
       {toast && (
         <div className="online-toast" data-testid="online-toast" role="status">
           {toast}
