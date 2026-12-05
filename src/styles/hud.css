@@ -111,6 +111,33 @@ html:fullscreen {
   transition: width 220ms ease;
 }
 
+/* Compact strip for 3+ team matches: every team gets a bar, not just two. */
+.team-strip {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.team-chip {
+  min-width: 150px;
+  max-width: 220px;
+  flex: 1;
+  background: var(--panel-solid);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+}
+
+.team-chip .team-name {
+  font-size: 12px;
+}
+
+.team-chip .team-bar {
+  height: 6px;
+  margin: 4px 0 2px;
+}
+
 .worm-pips {
   display: flex;
   gap: 5px;

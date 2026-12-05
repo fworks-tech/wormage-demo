@@ -4,7 +4,7 @@ import { RETREAT_SECONDS, WEAPONS, WEAPON_ORDER, windLabel, windTier } from '../
 import type { GameSnapshot, WeaponId } from '../game/types';
 import { readCssColor } from '../game/canvasPalette';
 import { GAMEPLAY_COLOR_TOKENS } from '../game/palette';
-import { pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
+import { otherHudTeams, pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
 import { WeaponIcon } from './WeaponIcon';
 
 interface HudProps {
@@ -69,6 +69,7 @@ export function Hud({
   // Show the active human's ammo on their turn (hotseat); otherwise the player's team.
   // The right panel opposes the displayed team, never the active team (#344).
   const { myTeam, enemy } = pickHudTeams(snapshot);
+  const others = otherHudTeams(snapshot, myTeam?.id, enemy?.id);
   const teamLabel = (t: typeof myTeam) => teamDisplayLabel(snapshot.teams, t);
   const teamPct = (t: typeof myTeam) => teamHpPercent(t);
   const weapon = WEAPONS[snapshot.weapon];
@@ -237,6 +238,32 @@ export function Hud({
           </button>
         </div>
       </div>
+      {others.length > 0 && (
+        <div className="team-strip" data-testid="team-strip">
+          {others.map((t) => {
+            const i = snapshot.teams.findIndex((s) => s.id === t.id);
+            return (
+              <div
+                key={t.id}
+                className="team-chip"
+                data-testid={`team-panel-${i}`}
+                style={{ '--team-accent': t.accent } as CSSProperties}
+              >
+                <span className="team-name">{teamLabel(t)}</span>
+                <span className="team-hp" data-testid={`team-${i}-hp`}>
+                  {teamPct(t)}
+                </span>
+                <div className="team-bar">
+                  <div
+                    className="team-bar-fill"
+                    style={{ width: `${Math.min(100, (t.hp / (t.maxHp || 1)) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
 
       <div className="hud-bottom">
         <div className="move-cluster">

@@ -87,4 +87,10 @@ test('quick team select starts a 4-team match from the main card', async ({ page
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   const count = await page.evaluate(() => (window as never as { __WORMAGE__: { snapshot: () => { teams: unknown[] } } }).__WORMAGE__.snapshot().teams.length);
   expect(count).toBe(4);
+  // Every team gets a bar: two main panels plus the overflow strip.
+  await expect(page.getByTestId('team-panel-0')).toBeVisible();
+  await expect(page.getByTestId('team-panel-1')).toBeVisible();
+  await expect(page.getByTestId('team-strip')).toBeVisible();
+  await expect(page.getByTestId('team-2-hp')).toBeVisible();
+  await expect(page.getByTestId('team-3-hp')).toBeVisible();
 });

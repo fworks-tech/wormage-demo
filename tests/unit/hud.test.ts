@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { GameSnapshot } from '../../src/game/types';
-import { pickHudTeams, teamDisplayLabel, teamHpPercent } from '../../src/ui/hudTeams';
+import { otherHudTeams, pickHudTeams, teamDisplayLabel, teamHpPercent } from '../../src/ui/hudTeams';
 
 const worm = (id: string, hp: number, alive = true) => ({
   id, name: id, hp, maxHp: 100, alive, active: false, x: 0, y: 0,
@@ -42,5 +42,25 @@ describe('HUD team panels', () => {
     expect(teamDisplayLabel(snap.teams, snap.teams[1])).toBe('TEAM B (RUSTBELT)');
     expect(teamHpPercent(snap.teams[0])).toBe('73%');
     expect(teamHpPercent(snap.teams[1])).toBe('100%');
+  });
+
+  test('otherHudTeams lists every team outside the two main panels', () => {
+    const snap = {
+      activeTeam: 0,
+      teams: [
+        team(0, 'Ironclad', false, [80]),
+        team(1, 'Rustbelt', true, [50]),
+        team(2, 'Moss', true, [60]),
+        team(3, 'Dune', true, [70]),
+      ],
+    } as unknown as GameSnapshot;
+    const { myTeam, enemy } = pickHudTeams(snap);
+    expect(otherHudTeams(snap, myTeam?.id, enemy?.id).map((t) => t.id)).toEqual([2, 3]);
+  });
+
+  test('otherHudTeams is empty for two-team matches', () => {
+    const snap = snapshot(0);
+    const { myTeam, enemy } = pickHudTeams(snap);
+    expect(otherHudTeams(snap, myTeam?.id, enemy?.id)).toEqual([]);
   });
 });
