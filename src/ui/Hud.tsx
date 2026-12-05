@@ -83,11 +83,15 @@ export function Hud({
   const [pulseKey, setPulseKey] = useState(0);
   const [killMsg, setKillMsg] = useState('');
   const prevKills = useRef<Record<number, number>>({});
+  const killsByTeamRef = useRef(snapshot.kills);
+  killsByTeamRef.current = snapshot.kills;
   useEffect(() => {
     const teamId = myTeam?.id;
     if (teamId === undefined) return;
+    const all = killsByTeamRef.current;
     const prev = prevKills.current[teamId] ?? kills;
-    prevKills.current[teamId] = kills;
+    // Advance every team so a same-snapshot turn change cannot defer a missed kill.
+    for (let i = 0; i < all.length; i++) prevKills.current[i] = all[i] ?? 0;
     if (kills > prev) {
       setPulseKey((k) => k + 1);
       const msg = `Kill confirmed. ${kills} ${kills === 1 ? 'kill' : 'kills'}.`;

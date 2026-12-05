@@ -673,8 +673,14 @@ export function GameView({
       ) {
         return;
       }
-      // A dialog button owns its own Space/Enter activation; do not also resume.
-      if (target?.closest('.overlay') && (target.tagName === 'BUTTON' || target.tagName === 'A')) return;
+      // A dialog button owns its own Enter/Space activation; other keys (e.g. pause) must pass through.
+      if (
+        (e.code === 'Enter' || e.code === 'Space') &&
+        target?.closest('.overlay') &&
+        (target.tagName === 'BUTTON' || target.tagName === 'A')
+      ) {
+        return;
+      }
       if (e.code === keys.cycleDensity && !e.repeat) {
         e.preventDefault();
         const current = settingsRef.current.hudDensity ?? 'compact';

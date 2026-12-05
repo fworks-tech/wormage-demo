@@ -200,11 +200,14 @@ export function sanitizeBindings(raw: unknown): Bindings {
   // A new default may collide with a stored key (upgrade case); keep keys one-to-one.
   for (const { id } of BINDING_ACTIONS) {
     if (explicit.has(id)) continue;
-    const holder = BINDING_ACTIONS.find((a) => a.id !== id && next[a.id] === next[id]);
-    if (!holder || !explicit.has(holder.id)) continue;
-    const displaced = DEFAULT_BINDINGS[holder.id];
-    const free = !BINDING_ACTIONS.some((a) => a.id !== id && next[a.id] === displaced);
-    if (free) next[id] = displaced;
+    for (let i = 0; i < BINDING_ACTIONS.length; i++) {
+      const holder = BINDING_ACTIONS.find((a) => a.id !== id && next[a.id] === next[id]);
+      if (!holder || !explicit.has(holder.id)) break;
+      const displaced = DEFAULT_BINDINGS[holder.id];
+      const free = !BINDING_ACTIONS.some((a) => a.id !== id && next[a.id] === displaced);
+      next[id] = displaced;
+      if (free) break;
+    }
   }
   return next;
 }

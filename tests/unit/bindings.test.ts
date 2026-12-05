@@ -29,6 +29,14 @@ test('a stored key that collides with a new action default is kept and the new a
   expect(new Set(Object.values(next)).size).toBe(Object.values(next).length);
 });
 
+test('collision resolution walks the displacement chain when the displaced default is taken', () => {
+  const next = sanitizeBindings({ fire: 'KeyH', jump: 'Space' });
+  expect(next.fire).toBe('KeyH');
+  expect(next.jump).toBe('Space');
+  expect(next.cycleDensity).toBe('KeyJ');
+  expect(new Set(Object.values(next)).size).toBe(Object.values(next).length);
+});
+
 test('modifier-only and reserved codes fall back per action', () => {
   expect(sanitizeBindings({ fire: 'ControlLeft' }).fire).toBe('Space');
   expect(sanitizeBindings({ jump: 'ShiftRight' }).jump).toBe('KeyJ');
