@@ -11,7 +11,7 @@ interface GameSettingsFieldsProps {
 /** Win conditions, as implemented: assassinate ends on the first worm falling. */
 const MODE_BLURB: Record<ModeId, string> = {
   deathmatch: 'Wipe out every enemy worm.',
-  assassinate: 'Kill the enemy leader — the first worm — to win at once.',
+  assassinate: 'Kill an enemy leader — the first worm — to end the match at once. With 3+ teams standing, there may be no winner.',
   'sudden-death': 'Wipe out the enemy; all worms take damage from round 6.',
   fort: 'Wipe out the enemy.',
 };
