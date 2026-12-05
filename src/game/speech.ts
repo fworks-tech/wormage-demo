@@ -104,7 +104,7 @@ export class SpeechQueue {
       for (let i = 1; i < this.items.length; i += 1) {
         const a = this.items[i];
         const b = this.items[victim];
-        if (a.priority < b.priority || (a.priority === b.priority && a.elapsed < b.elapsed)) victim = i;
+        if (a.priority < b.priority || (a.priority === b.priority && a.elapsed > b.elapsed)) victim = i;
       }
       this.items.splice(victim, 1);
     }
@@ -121,11 +121,11 @@ export class SpeechQueue {
       const typeSeconds = Math.min(SPEECH.maxTypeSeconds, u.text.length * SPEECH.charSeconds);
       const total = SPEECH.enterSeconds + typeSeconds + SPEECH.holdSeconds + SPEECH.exitSeconds;
       const target = Math.min(u.text.length, Math.floor(Math.max(0, u.elapsed - SPEECH.enterSeconds) / SPEECH.charSeconds));
-      // Blip every N newly typed chars.
-      while (u.shown + SPEECH.blipEveryChars <= target) {
-        u.shown += SPEECH.blipEveryChars;
-        u.blips += 1;
-        blips += 1;
+      // Blip every N newly typed chars, counting across updates.
+      const due = Math.floor(target / SPEECH.blipEveryChars) - u.blips;
+      if (due > 0) {
+        u.blips += due;
+        blips += due;
       }
       u.shown = Math.max(u.shown, Math.min(target, u.text.length));
       if (u.elapsed >= total) this.items.splice(i, 1);
