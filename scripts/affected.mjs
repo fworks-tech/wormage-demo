@@ -21,6 +21,7 @@ const GAME_UNIT = [
   'tests/unit/engine.test.ts',
   'tests/unit/humanCount.test.ts',
   'tests/unit/mines.test.ts',
+  'tests/unit/onlineResult.test.ts',
   'tests/unit/ragdoll.test.ts',
   'tests/unit/debugLog.test.ts',
   'tests/unit/jump.test.ts',
@@ -154,6 +155,11 @@ const RULES = [
     files: ['src/ui/OnlineMatchDialog.tsx'],
     unit: ['tests/unit/design-system.test.ts'],
     e2e: UI_E2E,
+  },
+  {
+    files: ['src/ui/onlineResult.ts'],
+    unit: ['tests/unit/onlineResult.test.ts'],
+    e2e: ONLINE_E2E,
   },
   // A new screen or component still runs every spec: over-selecting is cheap.
   { dirs: ['src/ui/'], unit: [], e2e: UI_E2E },

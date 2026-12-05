@@ -8,6 +8,7 @@ export interface SessionConfig {
   map?: 'island' | 'mesa' | 'canyon' | 'desert' | 'arctic';
   mode?: 'deathmatch' | 'assassinate' | 'sudden-death' | 'fort';
   loadout?: 'default' | 'heavy' | 'scout';
+  wormsPerTeam?: number;
   hotseat?: boolean;
   humanCount?: number;
   cpuProfile?: CpuProfile;
@@ -34,4 +35,4 @@ export interface SessionResult {
   stageId?: string;
 }
 
-export type Screen = 'menu' | 'game' | 'result' | 'online-game';
+export type Screen = 'menu' | 'game' | 'result' | 'online-game' | 'online-result';

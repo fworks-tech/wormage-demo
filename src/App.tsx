@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { GameView } from './ui/GameView';
 import { MainMenu } from './ui/MainMenu';
+import { createOnlineMatchInput } from './ui/OnlineMatchDialog';
+import { friendlyOnlineError, serverErrorMessage } from './ui/onlineResult';
 import { NewGameMenu } from './ui/NewGameMenu';
 import { ResultScreen } from './ui/ResultScreen';
 import { enterDemoFullscreen } from './ui/fullscreen';
@@ -9,9 +11,10 @@ import {
   loadPlayer,
   loadSettings,
   saveBindings,
+  saveOnlineSession,
   saveSettings,
 } from './state/storage';
-import { useRegisterMatch } from './api/queries';
+import { useCreateOnlineMatch, useRegisterMatch } from './api/queries';
 import { humanCountFor } from './game/config';
 import type { GameSettings } from './game/types';
 import type { Bindings } from './state/bindings';
@@ -34,6 +37,9 @@ export default function App() {
   const [onlinePlayerIndex, setOnlinePlayerIndex] = useState(0);
   const [matchKey, setMatchKey] = useState(0);
   const [result, setResult] = useState<SessionResult | null>(null);
+  const [onlineResult, setOnlineResult] = useState<SessionResult | null>(null);
+  const [rematchError, setRematchError] = useState<string | null>(null);
+  const rematchSeqRef = useRef(0);
   const profileRepositoryRef = useRef<LocalStorageProfileRepository | null>(null);
   if (!profileRepositoryRef.current) {
     profileRepositoryRef.current = new LocalStorageProfileRepository();
@@ -42,11 +48,47 @@ export default function App() {
   const clientMatchId = useRef<string>('');
   const register = useRegisterMatch();
 
+  const createOnline = useCreateOnlineMatch();
+
   const startOnlineMatch = useCallback((code: string, playerIndex: number) => {
     setOnlineCode(code);
     setOnlinePlayerIndex(playerIndex);
+    setOnlineResult(null);
     setScreen('online-game');
   }, []);
+
+  // Rematch replays the finished match's rules (guests never owned the lobby
+  // settings); the menu is only a fallback for missing fields.
+  const rematchOnline = useCallback(async () => {
+    if (createOnline.isPending) return;
+    setRematchError(null);
+    const seq = ++rematchSeqRef.current;
+    const fromMatch = onlineResult?.config;
+    const base: GameSettings = {
+      ...settings,
+      turnSeconds: fromMatch?.turnSeconds ?? settings.turnSeconds,
+      wind: fromMatch?.wind ?? settings.wind,
+      difficulty: fromMatch?.difficulty ?? settings.difficulty,
+      map: fromMatch?.map ?? settings.map,
+      mode: fromMatch?.mode ?? settings.mode,
+      loadout: fromMatch?.loadout ?? settings.loadout,
+      wormsPerTeam: fromMatch?.wormsPerTeam ?? settings.wormsPerTeam ?? 3,
+      teamCount: 2,
+      teamNames: fromMatch?.teamNames?.slice(0, 2) ?? settings.teamNames?.slice(0, 2),
+    };
+    try {
+      const res = await createOnline.mutateAsync(
+        createOnlineMatchInput(base, player, fromMatch?.teamNames?.[0] ?? settings.teamNames?.[0]),
+      );
+      // The player may have left meanwhile; a stale success must not navigate.
+      if (rematchSeqRef.current !== seq) return;
+      saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
+      startOnlineMatch(res.match.code, 0);
+    } catch (e) {
+      if (rematchSeqRef.current !== seq) return;
+      setRematchError(friendlyOnlineError(serverErrorMessage(e) ?? (e instanceof Error ? e.message : e)));
+    }
+  }, [createOnline, player, settings, onlineResult, startOnlineMatch]);
 
   const startMatch = useCallback(() => {
     // Start and Play Again are the user gesture the Fullscreen API requires.
@@ -164,7 +206,10 @@ export default function App() {
           bindings={bindings}
           onSaveSettings={handleSaveSettings}
           onSaveBindings={handleSaveBindings}
-          onFinish={() => setScreen('menu')}
+          onFinish={(finished) => {
+            setOnlineResult(finished);
+            setScreen('online-result');
+          }}
           onRestart={() => setScreen('menu')}
           onExit={() => setScreen('menu')}
           online
@@ -172,6 +217,27 @@ export default function App() {
           playerId={player.id}
           playerTeamIndex={onlinePlayerIndex}
         />
+      )}
+
+      {screen === 'online-result' && onlineResult && (
+        <>
+          {rematchError && <p className="banner banner-danger" data-testid="rematch-error">{rematchError}</p>}
+          <ResultScreen
+            // Display-only: the engine runs two-human hotseat config, but the
+            // screen must present the viewer-relative outcome, not the shared-device copy.
+            result={{ ...onlineResult, config: { ...onlineResult.config, hotseat: false } }}
+            saving={false}
+            saveError={false}
+            onRetry={() => {}}
+            onPlayAgain={() => void rematchOnline()}
+            onMenu={() => {
+              rematchSeqRef.current += 1;
+              setScreen('menu');
+            }}
+            nextStage={null}
+            isStage={false}
+          />
+        </>
       )}
 
       {screen === 'game' && (

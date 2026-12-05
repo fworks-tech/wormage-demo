@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useCreateOnlineMatch, useJoinOnlineMatch, useOnlineMatch } from '../api/queries';
-import type { OnlineMatch } from '../api/types';
+import type { CreateOnlineMatchInput, OnlineMatch } from '../api/types';
 import type { GameSettings } from '../game/types';
 import type { PlayerIdentity as Player } from '../state/storage';
 import { loadOnlineSession, saveOnlineSession, clearOnlineSession } from '../state/storage';
+import { friendlyOnlineError, serverErrorMessage } from './onlineResult';
 
 interface Props {
   player: Player;
@@ -13,6 +14,31 @@ interface Props {
 }
 
 type View = 'home' | 'create' | 'join';
+
+// Single source for the create-room payload; App rematch reuses it so the
+// two paths cannot drift apart (team count, roster, carried settings).
+export function createOnlineMatchInput(
+  settings: GameSettings,
+  player: Player,
+  teamName?: string,
+): CreateOnlineMatchInput {
+  return {
+    playerId: player.id,
+    playerName: player.name,
+    teamName: teamName?.trim() || undefined,
+    settings: {
+      turnSeconds: settings.turnSeconds,
+      wind: settings.wind,
+      difficulty: settings.difficulty,
+      map: settings.map,
+      mode: settings.mode,
+      loadout: settings.loadout,
+      wormsPerTeam: settings.wormsPerTeam ?? 3,
+      teamCount: 2,
+      teamNames: settings.teamNames?.slice(0, 2),
+    },
+  };
+}
 
 export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props) {
   const [view, setView] = useState<View>('home');
@@ -51,27 +77,12 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
   const handleCreate = async () => {
     setError(null);
     try {
-      const res = await create.mutateAsync({
-        playerId: player.id,
-        playerName: player.name,
-        teamName: teamName.trim() || undefined,
-        settings: {
-          turnSeconds: settings.turnSeconds,
-          wind: settings.wind,
-          difficulty: settings.difficulty,
-          map: settings.map,
-          mode: settings.mode,
-          loadout: settings.loadout,
-          wormsPerTeam: settings.wormsPerTeam ?? 3,
-          teamCount: 2,
-          teamNames: settings.teamNames?.slice(0, 2),
-        },
-      });
+      const res = await create.mutateAsync(createOnlineMatchInput(settings, player, teamName));
       setMatch(res.match);
       saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
       setView('create');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create match');
+      setError(friendlyOnlineError(serverErrorMessage(e) ?? (e instanceof Error ? e.message : e)));
     }
   };
 
@@ -85,7 +96,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
       saveOnlineSession({ code: res.match.code, playerId: player.id, playerName: player.name, teamName: res.match.players.find((pl) => pl.playerId === player.id)?.teamName ?? 'Team 1' });
       setView('join');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not join match');
+      setError(friendlyOnlineError(serverErrorMessage(e) ?? (e instanceof Error ? e.message : e)));
     }
   };
 
@@ -129,7 +140,7 @@ export function OnlineMatchDialog({ player, settings, onClose, onStart }: Props)
             <button type="button" className="ghost-btn" onClick={handleJoin} disabled={join.isPending || !codeInput.trim()} data-testid="btn-join-online">
               {join.isPending ? 'Joining…' : 'Join'}
             </button>
-            {error && <p className="banner banner-danger">{error}</p>}
+            {error && <p className="banner banner-danger" data-testid="online-error">{error}</p>}
             <button type="button" className="ghost-btn" onClick={onClose} data-testid="btn-close-online">
               Close
             </button>

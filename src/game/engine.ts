@@ -2158,11 +2158,11 @@ export class GameEngine {
     };
   }
 
-  scoreFor(teamId: number): number {
+  scoreFor(teamId: number, winner: number | null = this.winnerTeam): number {
     const team = this.teams[teamId];
     const survivors = team.worms.reduce((sum, w) => sum + (w.alive ? w.hp : 0), 0);
-    const bonus = this.winnerTeam === teamId ? 150 : 0;
-    const timeBonus = this.winnerTeam === teamId ? Math.max(0, Math.round(420 - this.elapsed)) : 0;
+    const bonus = winner === teamId ? 150 : 0;
+    const timeBonus = winner === teamId ? Math.max(0, Math.round(420 - this.elapsed)) : 0;
     return Math.round(this.kills[teamId] * 100 + survivors + bonus + timeBonus);
   }
 }

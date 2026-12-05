@@ -55,6 +55,7 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/lambdaReplay.test.ts',
     'tests/unit/lootPhysics.test.ts',
     'tests/unit/mines.test.ts',
+    'tests/unit/onlineResult.test.ts',
     'tests/unit/parity.test.ts',
     'tests/unit/ragdoll.test.ts',
     'tests/unit/replay.test.ts',

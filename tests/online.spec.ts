@@ -35,6 +35,42 @@ test('@smoke can create and join an online match', async ({ page }) => {
   await expect(page.getByTestId('btn-start-online')).toBeVisible({ timeout: 5000 });
 });
 
+test('forfeit asks to confirm and lands on the surrender result', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto('/demo?seed=4242');
+  await page.getByTestId('btn-online').click();
+  await page.getByTestId('btn-create-online').click();
+  await expect(page.getByTestId('online-code')).toBeVisible({ timeout: 5000 });
+  const code = (await page.getByTestId('online-code').textContent())!.trim();
+
+  await joinAsBob(page, code);
+  await expect(page.getByTestId('btn-start-online')).toBeVisible({ timeout: 5000 });
+  await page.getByTestId('btn-start-online').click();
+  await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('btn-forfeit')).toBeVisible();
+
+  // A single click only arms the confirm step; the match keeps running.
+  await page.getByTestId('btn-forfeit').click();
+  await expect(page.getByTestId('btn-forfeit-confirm')).toBeVisible();
+  await expect(page.getByTestId('result-screen')).toHaveCount(0);
+
+  await page.getByTestId('btn-forfeit-confirm').click();
+  await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10000 });
+  // Surrender copy: viewer-relative defeat, not the shared-device branch.
+  await expect(page.getByTestId('result-screen')).toContainText('You called the retreat');
+  await expect(page.getByTestId('result-screen')).toContainText('Retreat!');
+
+  // Play again opens a fresh room with the same settings; the waiting banner
+  // exposes the new code until Bob joins, then it disappears.
+  await page.getByTestId('btn-play-again').click();
+  await expect(page.getByTestId('online-waiting')).toBeVisible({ timeout: 10000 });
+  const rematchCode = (await page.getByTestId('online-waiting').textContent())?.match(/[A-Z2-9]{6}/)?.[0];
+  expect(rematchCode).toBeTruthy();
+  expect(rematchCode).not.toBe(code);
+  await joinAsBob(page, rematchCode!);
+  await expect(page.getByTestId('online-waiting')).toBeHidden({ timeout: 15000 });
+});
+
 test('@smoke a shot hands the online turn to the other human before the timer', async ({ page }) => {
   // Hosted mobile emulation can spend several seconds on actionability alone.
   test.setTimeout(60_000);
