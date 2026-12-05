@@ -99,7 +99,9 @@ test('quick team select starts a 4-team match from the main card', async ({ page
     return ids.length > 0 && ids.length === new Set(ids).size;
   });
   expect(await uniquePanels()).toBe(true);
-  await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { endTurn: () => void } } }).__WORMAGE__.engine.endTurn());
+  // Desktop hides the touch End-turn button; the keyboard covers it there.
+  if (test.info().project.name === 'desktop') await page.keyboard.press('e');
+  else await page.getByTestId('btn-end-turn').click();
   await page.waitForFunction(() => (window as never as { __WORMAGE__: { snapshot: () => { activeTeam: number } } }).__WORMAGE__.snapshot().activeTeam !== 0);
   expect(await uniquePanels()).toBe(true);
 });
