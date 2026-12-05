@@ -1743,7 +1743,8 @@ export class GameEngine {
     const enemy = this.nearestEnemy(worm);
     if (!enemy || this.timeLeft <= 1.5) return false;
     const weak = worm.hp < worm.maxHp * 0.5;
-    const crowded = Math.abs(enemy.x - worm.x) < 260;
+    // Full distance: a worm far below the enemy is not crowded by it.
+    const crowded = Math.hypot(enemy.x - worm.x, enemy.y - worm.y) < 260;
     this.aiSalvageMode = weak && crowded ? 'flee' : 'advance';
     if (this.aiSalvageMode === 'flee') {
       const dir = worm.x <= enemy.x ? -1 : 1;

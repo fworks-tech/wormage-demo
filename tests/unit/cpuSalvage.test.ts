@@ -73,7 +73,8 @@ test(
     expect(wormId).toBeDefined();
 
     const lasted = runCpuTurn(engine);
-    if (engine.phase === 'gameover') return;
+    // The turn must survive: gameover here is a failure, not a pass.
+    expect(engine.phase).not.toBe('gameover');
 
     const logged = (category: string): boolean =>
       engine.debugLog.some((e) => e.category === category && e.turn === turnAtStart);
@@ -114,7 +115,8 @@ test(
     const startX = worm!.x;
 
     runCpuTurn(engine);
-    if (engine.phase === 'gameover') return;
+    // The turn must survive: gameover here is a failure, not a pass.
+    expect(engine.phase).not.toBe('gameover');
 
     const salvage = engine.debugLog.find((e) => e.category === 'ai.salvage' && e.turn === turnAtStart);
     expect(salvage?.data?.['mode']).toBe('flee');
