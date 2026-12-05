@@ -1337,21 +1337,26 @@ async function forfeitOnlineMatch(event, rawCode, ddbClient, authenticatedPlayer
   const winner = opponentIdx >= 0 ? opponentIdx : null;
   const now = new Date().toISOString();
   // Conditional write: a concurrent forfeit may have settled the match after
-  // our read. The loser of the race returns the settled record instead of
+  // our read. Undecided matches store winnerTeam as an explicit NULL, which
+  // DynamoDB treats as present, so the condition must accept absent OR null.
+  // The loser of the race re-reads and returns the settled record instead of
   // overwriting the winner the other response already reported as final.
   try {
     await ddbClient.send(new UpdateCommand({
       TableName: TABLE,
       Key: { pk: 'ONLINE#' + code, sk: 'META' },
       UpdateExpression: 'SET #s = :finished, winnerTeam = :w, endReason = :r, finishedAt = :f, expiresAt = :exp',
-      ConditionExpression: 'attribute_not_exists(winnerTeam)',
+      ConditionExpression: 'attribute_not_exists(winnerTeam) OR winnerTeam = :nowinner',
       ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt() },
+      ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt(), ':nowinner': null },
     }));
   } catch (err) {
     if (err && err.name === 'ConditionalCheckFailedException') {
-      const settled = await ddbClient.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + code, sk: 'META' } }));
+      const settled = await ddbClient.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + code, sk: 'META' }, ConsistentRead: true }));
       const cur = settled.Item || match;
+      // The condition only refuses a settled match; confirm terminal before
+      // reporting success so the caller can rely on the response.
+      if (cur.winnerTeam == null) return json(409, { message: 'concurrent action, retry' });
       return json(200, { code: cur.code, match: toOnlineMatch(cur) });
     }
     throw err;
