@@ -1329,20 +1329,39 @@ async function forfeitOnlineMatch(event, rawCode, ddbClient, authenticatedPlayer
   const players = Array.isArray(match.players) ? match.players : [];
   if (!players.some((p) => p && p.playerId === body.playerId)) return json(403, { message: 'not a participant' });
 
-  if (match.winnerTeam != null) {
+  // A draw has no winnerTeam; phase is the authoritative terminal marker.
+  if (match.winnerTeam != null || match.phase === 'gameover') {
     return json(200, { code: match.code, match: toOnlineMatch(match) });
   }
 
   const opponentIdx = players.findIndex((p) => p && p.playerId !== body.playerId);
   const winner = opponentIdx >= 0 ? opponentIdx : null;
   const now = new Date().toISOString();
-  await ddbClient.send(new UpdateCommand({
-    TableName: TABLE,
-    Key: { pk: 'ONLINE#' + code, sk: 'META' },
-    UpdateExpression: 'SET #s = :finished, winnerTeam = :w, endReason = :r, finishedAt = :f, expiresAt = :exp',
-    ExpressionAttributeNames: { '#s': 'status' },
-    ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt() },
-  }));
+  // Conditional write: a concurrent forfeit may have settled the match after
+  // our read. Undecided matches store winnerTeam as an explicit NULL, which
+  // DynamoDB treats as present, so the condition must accept absent OR null.
+  // The loser of the race re-reads and returns the settled record instead of
+  // overwriting the winner the other response already reported as final.
+  try {
+    await ddbClient.send(new UpdateCommand({
+      TableName: TABLE,
+      Key: { pk: 'ONLINE#' + code, sk: 'META' },
+      UpdateExpression: 'SET #s = :finished, winnerTeam = :w, endReason = :r, finishedAt = :f, expiresAt = :exp',
+      ConditionExpression: '(attribute_not_exists(winnerTeam) OR winnerTeam = :nowinner) AND (attribute_not_exists(#p) OR #p <> :over)',
+      ExpressionAttributeNames: { '#s': 'status', '#p': 'phase' },
+      ExpressionAttributeValues: { ':finished': 'finished', ':w': winner, ':r': 'surrender', ':f': now, ':exp': onlineExpiresAt(), ':nowinner': null, ':over': 'gameover' },
+    }));
+  } catch (err) {
+    if (err && err.name === 'ConditionalCheckFailedException') {
+      const settled = await ddbClient.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + code, sk: 'META' }, ConsistentRead: true }));
+      const cur = settled.Item || match;
+      // The condition only refuses a settled match; confirm terminal before
+      // reporting success so the caller can rely on the response.
+      if (cur.winnerTeam == null && cur.phase !== 'gameover') return json(409, { message: 'concurrent action, retry' });
+      return json(200, { code: cur.code, match: toOnlineMatch(cur) });
+    }
+    throw err;
+  }
 
   const after = await ddbClient.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + code, sk: 'META' } }));
   const stored = after.Item || match;
