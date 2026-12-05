@@ -13,7 +13,8 @@ export type BindAction =
   | 'weapon3'
   | 'weapon4'
   | 'endTurn'
-  | 'pause';
+  | 'pause'
+  | 'cycleDensity';
 
 export type Bindings = Record<BindAction, string>;
 
@@ -37,6 +38,7 @@ export const BINDING_ACTIONS: readonly BindingAction[] = [
   { id: 'weapon4', label: 'Dynamite', group: 'Combat' },
   { id: 'endTurn', label: 'End turn', group: 'Combat' },
   { id: 'pause', label: 'Pause', group: 'System' },
+  { id: 'cycleDensity', label: 'Cycle HUD density', group: 'System' },
 ];
 
 export const DEFAULT_BINDINGS: Bindings = {
@@ -53,6 +55,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   weapon4: 'Digit4',
   endTurn: 'KeyE',
   pause: 'KeyP',
+  cycleDensity: 'KeyH',
 };
 
 /** Arrow keys are always available for these actions and are never stored. */
@@ -186,9 +189,22 @@ export function sanitizeBindings(raw: unknown): Bindings {
   const parsed = STORED_BINDINGS.safeParse(raw);
   const source: Record<string, unknown> = parsed.success && !Array.isArray(raw) ? parsed.data : {};
   const next = { ...DEFAULT_BINDINGS };
+  const explicit = new Set<BindAction>();
   for (const { id } of BINDING_ACTIONS) {
     const code = parseKeyCode(source[id]);
-    if (code) next[id] = code;
+    if (code) {
+      next[id] = code;
+      explicit.add(id);
+    }
+  }
+  // A new default may collide with a stored key (upgrade case); keep keys one-to-one.
+  for (const { id } of BINDING_ACTIONS) {
+    if (explicit.has(id)) continue;
+    const holder = BINDING_ACTIONS.find((a) => a.id !== id && next[a.id] === next[id]);
+    if (!holder || !explicit.has(holder.id)) continue;
+    const displaced = DEFAULT_BINDINGS[holder.id];
+    const free = !BINDING_ACTIONS.some((a) => a.id !== id && next[a.id] === displaced);
+    if (free) next[id] = displaced;
   }
   return next;
 }

@@ -44,6 +44,7 @@ const HUD_E2E = [
   'tests/player-facing-text.spec.ts',
   'tests/jump.spec.ts',
   'tests/mobile-hud.spec.ts',
+  'tests/hud-density.spec.ts',
   'tests/hud-layout.spec.ts',
   'tests/rope.spec.ts',
 ];
@@ -64,6 +65,7 @@ const UI_E2E = [
   'tests/combat.spec.ts',
   'tests/data.spec.ts',
   'tests/fullscreen.spec.ts',
+  'tests/hud-density.spec.ts',
   'tests/hud-layout.spec.ts',
   'tests/player-facing-text.spec.ts',
   'tests/jump.spec.ts',
@@ -109,7 +111,7 @@ const RULES = [
   },
   {
     files: ['src/ui/Hud.tsx', 'src/ui/hudTeams.ts'],
-    unit: ['tests/unit/hud.test.ts'],
+    unit: ['tests/unit/hud.test.ts', 'tests/unit/hudDensity.test.ts'],
     e2e: HUD_E2E,
   },
   {

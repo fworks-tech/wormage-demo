@@ -296,6 +296,23 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
           <span>{settings.sound ? 'On' : 'Off'}</span>
         </label>
       </div>
+
+      <div className="option-row">
+        <label htmlFor="hud-density">
+          <span>HUD density</span>
+          <small>Compact keeps your card, a thin enemy row and a kills badge. Applies instantly.</small>
+        </label>
+        <select
+          id="hud-density"
+          value={settings.hudDensity ?? 'compact'}
+          onChange={(e) => update('hudDensity', e.target.value as GameSettings['hudDensity'])}
+          data-testid="select-hud-density"
+        >
+          <option value="full">Full</option>
+          <option value="compact">Compact</option>
+          <option value="minimal">Minimal</option>
+        </select>
+      </div>
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { configKey } from './types';
-import type { CpuProfile, Difficulty, GameSettings, MapId, WeaponId, WindSetting } from './types';
+import type { CpuProfile, Difficulty, GameSettings, HudDensity, LoadoutId, MapId, WeaponId, WindSetting } from './types';
 import { WEAPONS as CONTENT_WEAPONS, WEAPON_ORDER as CONTENT_WEAPON_ORDER } from '../content/weapons';
 import { TEAM_COLOR_TOKENS } from './palette';
 
@@ -303,6 +303,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   hotseat: false,
 };
 
+export const HUD_DENSITIES: readonly HudDensity[] = ['full', 'compact', 'minimal'];
+
 export function sanitizeSettings(input: Partial<GameSettings> | null | undefined): GameSettings {
   const merged = { ...DEFAULT_SETTINGS, ...(input ?? {}) };
   const turns = Number(merged.turnSeconds);
@@ -349,6 +351,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     teamColors: Array.isArray(merged.teamColors)
       ? merged.teamColors.slice(0, 4).map((c) => ((TEAM_COLOR_TOKENS as readonly string[]).includes(c) ? c : ''))
       : undefined,
+    hudDensity: HUD_DENSITIES.includes(merged.hudDensity as HudDensity) ? merged.hudDensity : 'compact',
   };
 }
 
