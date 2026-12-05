@@ -340,6 +340,17 @@ describe('multi-team matches', () => {
     expect(engine.endReason).toBe('wipeout');
   });
 
+  test('no other mode ends on a leader falling with survivors standing', () => {
+    for (const mode of ['deathmatch', 'sudden-death', 'fort'] as const) {
+      const engine = new GameEngine(config({ mode, teamCount: 2, hotseat: false }));
+      const foe = engine.teams[1];
+      foe.worms[0].alive = false; foe.worms[0].hp = 0;
+      expect(foe.worms.some((w) => w.alive)).toBe(true);
+      (engine as any).checkWipeout();
+      expect(engine.phase).not.toBe('gameover');
+    }
+  });
+
   test('surrender ends match', () => {
     const engine = new GameEngine(cfg());
     engine.surrender();
