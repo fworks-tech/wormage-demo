@@ -577,6 +577,12 @@ export function GameView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Sound is a page-lifetime kit: keep it in sync when toggled mid-match,
+  // so muting in pause Settings silences later match effects too.
+  useEffect(() => {
+    soundRef.current?.setEnabled(settings.sound);
+  }, [settings.sound]);
+
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (capturingRef.current) return;
