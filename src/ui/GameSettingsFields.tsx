@@ -8,6 +8,14 @@ interface GameSettingsFieldsProps {
   onChange: (settings: GameSettings) => void;
 }
 
+/** Win conditions, as implemented: assassinate ends on the first worm falling. */
+const MODE_BLURB: Record<ModeId, string> = {
+  deathmatch: 'Wipe out every enemy worm.',
+  assassinate: 'Kill an enemy leader — the first worm — to end the match at once. With 3+ teams standing, there may be no winner.',
+  'sudden-death': 'Wipe out the enemy; all worms take damage from round 6.',
+  fort: 'Wipe out the enemy.',
+};
+
 /** Match rules edited from the /demo Settings dialog. */
 export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsProps) {
   const update = <K extends keyof GameSettings>(key: K, value: GameSettings[K]) =>
@@ -241,7 +249,7 @@ export function GameSettingsFields({ settings, onChange }: GameSettingsFieldsPro
       <div className="option-row">
         <label htmlFor="mode">
           <span>Mode</span>
-          <small>Win condition.</small>
+          <small data-testid="mode-blurb">{MODE_BLURB[settings.mode ?? 'deathmatch']}</small>
         </label>
         <select
           id="mode"

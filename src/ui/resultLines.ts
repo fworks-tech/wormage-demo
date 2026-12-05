@@ -1,31 +1,30 @@
+import type { EndReason } from '../game/types';
 import type { SessionResult } from '../types';
 
-const WINS = [
-  'You brought a bazooka to a worm fight.',
-  'Rustbelt is compost.',
-  'Total carnage. The island is yours.',
-  'Textbook artillery — frame that last arc.',
-  'The tide came in. They did not.',
-  'They dug in. You dug them under.',
-];
+export type ResultOutcome = 'win' | 'loss' | 'draw';
 
-const LOSSES = [
-  'Your worm is now a landmark.',
-  'The wind never read the plan.',
-  'Rustbelt keeps the ridge and the bragging rights.',
-  'That last shot had character. It also had gravity.',
-  'Scattered, smoking and out of ammo.',
-  'The island wins this round. You get the crater.',
-];
+const REASON_COPY: Record<EndReason, string> = {
+  wipeout: 'Enemy team wiped out',
+  surrender: 'You called the retreat',
+  time: 'Clock ran out',
+};
 
-/** Same match, same line: a refresh must not rewrite the story. */
-export function resultLine(result: SessionResult): string {
-  if (result.endReason === 'surrender') return 'The worms will talk.';
-  if (result.endReason === 'time') {
-    return result.playerWon ? 'The clock ran out. The island is still yours.' : 'The clock won. The worms blame each other.';
+/**
+ * Assassinate ends the moment any leader falls, winner or not, so the copy
+ * must name whose leader died. A defeat wipeout must never claim the enemy
+ * was wiped out while they are standing on the field.
+ */
+export function reasonCopy(
+  endReason: EndReason,
+  mode?: SessionResult['config']['mode'],
+  outcome: ResultOutcome = 'win',
+): string {
+  if (endReason === 'wipeout' && mode === 'assassinate') {
+    if (outcome === 'loss') return 'Your leader was eliminated';
+    if (outcome === 'draw') return 'A leader fell';
+    return 'Enemy leader eliminated';
   }
-
-  const pool = result.playerWon ? WINS : LOSSES;
-  const pick = (result.config.seed ^ (result.kills * 0x9e3779b1) ^ (result.durationSeconds * 0x85ebca6b)) >>> 0;
-  return pool[pick % pool.length];
+  if (endReason === 'wipeout' && outcome === 'loss') return 'Your team was wiped out';
+  if (endReason === 'wipeout' && outcome === 'draw') return 'No team left standing';
+  return REASON_COPY[endReason] ?? endReason;
 }

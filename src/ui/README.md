@@ -14,7 +14,7 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | `Leaderboard.tsx` | paginated ranking table + shared `Pager` and `formatDuration` (currently unmounted: `/project` is landing-only, data still persists; remount with M4b+) |
 | `MatchHistory.tsx` | the player's paginated match archive (currently unmounted: same as above) |
 | `ResultScreen.tsx` | compact outcome, campaign progression and replay actions |
-| `resultLines.ts` | the deterministic win/defeat copy shown on the result card |
+| `resultLines.ts` | the end-reason copy shown on the result card (assassinate-aware) |
 | `GameView.tsx` | mounts engine + Pixi renderer, owns the loop, input, pause rules |
 | `Hud.tsx` | team panels, timer, wind, weapons, power, touch controls (hidden on a fine pointer) |
 | `WeaponIcon.tsx` | inline SVG weapon and rope art for the HUD |
