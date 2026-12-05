@@ -30,7 +30,9 @@ export function ResultScreen({
 }: ResultScreenProps) {
   const hotseat = Boolean(result.config.hotseat);
   const won = result.playerWon;
-  const outcome = hotseat ? (result.winnerTeam === null ? 'draw' : 'win') : won ? 'win' : 'loss';
+  // A null winner is a draw in every mode: sudden-death can leave no team
+  // alive, and multiplayer assassinate can end with 3+ teams standing.
+  const outcome = result.winnerTeam === null ? 'draw' : hotseat || won ? 'win' : 'loss';
 
   return (
     <div className="result-shell">
@@ -47,7 +49,8 @@ export function ResultScreen({
               ? 'Victory!'
               : result.endReason === 'surrender'
                 ? 'Retreat!'
-                : result.endReason === 'time'
+                : result.endReason === 'time' ||
+                    (result.config.mode === 'assassinate' && outcome === 'loss')
                   ? 'Defeat!'
                   : 'Wiped out!'}
         </h1>
