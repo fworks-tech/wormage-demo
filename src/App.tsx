@@ -228,6 +228,7 @@ export default function App() {
             result={{ ...onlineResult, config: { ...onlineResult.config, hotseat: false } }}
             saving={false}
             saveError={false}
+            sound={settings.sound}
             onRetry={() => {}}
             onPlayAgain={() => void rematchOnline()}
             onMenu={() => {
@@ -258,6 +259,7 @@ export default function App() {
           result={result}
           saving={register.isPending}
           saveError={register.isError}
+          sound={settings.sound}
           onRetry={() => result && submitResult(result)}
           onPlayAgain={startMatch}
           onMenu={() => window.location.assign('/project')}

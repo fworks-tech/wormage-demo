@@ -160,6 +160,11 @@ const RULES = [
     e2e: UI_E2E,
   },
   {
+    files: ['src/ui/uiSound.ts'],
+    unit: ['tests/unit/uiSound.test.ts'],
+    e2e: [],
+  },
+  {
     files: ['src/ui/onlineResult.ts'],
     unit: ['tests/unit/onlineResult.test.ts'],
     e2e: ONLINE_E2E,

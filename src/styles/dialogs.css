@@ -244,3 +244,21 @@
   color: var(--amber);
 }
 
+/* Decorative entrances: opacity and transform only, never layout. */
+@media (prefers-reduced-motion: no-preference) {
+  .overlay-card {
+    animation: card-in var(--motion-normal) ease-out;
+  }
+  .overlay-actions > * {
+    animation: card-in var(--motion-normal) ease-out backwards;
+  }
+  .overlay-actions > *:nth-child(2) { animation-delay: 50ms; }
+  .overlay-actions > *:nth-child(3) { animation-delay: 100ms; }
+  .overlay-actions > *:nth-child(4) { animation-delay: 150ms; }
+  .overlay-actions > *:nth-child(5) { animation-delay: 200ms; }
+  .overlay-actions > *:nth-child(6) { animation-delay: 250ms; }
+  @keyframes card-in {
+    from { opacity: 0; }
+  }
+}
+

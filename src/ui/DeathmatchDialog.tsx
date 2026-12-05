@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { humanCountFor, teamMixLabel } from '../game/config';
 import type { GameSettings } from '../game/types';
 import { GameSettingsFields } from './GameSettingsFields';
+import { playUiClick } from './uiSound';
 
 interface DeathmatchDialogProps {
   settings: GameSettings;
@@ -30,13 +31,14 @@ export function DeathmatchDialog({ settings, onSaveSettings, onStart, onClose }:
           className="primary-btn"
           data-testid="btn-start-match"
           onClick={() => {
+            playUiClick(draft.sound);
             onSaveSettings(draft);
             onStart();
           }}
         >
           Start match
         </button>
-        <button type="button" className="ghost-btn" data-testid="btn-close-deathmatch" onClick={onClose}>
+        <button type="button" className="ghost-btn" data-testid="btn-close-deathmatch" onClick={() => { playUiClick(draft.sound); onClose(); }}>
           Back
         </button>
       </div>
