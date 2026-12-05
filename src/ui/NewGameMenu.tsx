@@ -12,6 +12,14 @@ import { useDialogFocus } from './useDialogFocus';
 
 type MenuPanel = 'settings' | 'controls' | 'stages' | 'online' | 'deathmatch' | null;
 
+const PANEL_LABELS: Record<Exclude<MenuPanel, null>, string> = {
+  settings: 'Settings',
+  controls: 'Controls',
+  stages: 'New game',
+  online: 'Online match',
+  deathmatch: 'Deathmatch setup',
+};
+
 interface NewGameMenuProps {
   onStart: () => void;
   settings: GameSettings;
@@ -40,7 +48,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
         className="overlay"
         role="dialog"
         aria-modal="true"
-        aria-label={panel === 'settings' ? 'Settings' : panel === 'controls' ? 'Controls' : panel === 'online' ? 'Online match' : panel === 'deathmatch' ? 'Deathmatch setup' : 'New game'}
+        aria-label={panel ? PANEL_LABELS[panel] : 'New game'}
         onKeyDown={(event) => {
           if (event.key === 'Escape' && panel) {
             event.preventDefault();
