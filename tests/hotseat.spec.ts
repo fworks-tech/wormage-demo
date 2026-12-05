@@ -78,3 +78,13 @@ test('debug overlay shows the CPU decision only with ?debug=1', async ({ page })
   await page.waitForTimeout(3000);
   await expect(page.getByTestId('ai-decision-overlay')).toHaveCount(0);
 });
+
+test('quick team select starts a 4-team match from the main card', async ({ page }) => {
+  await page.goto('/demo?seed=4242');
+  await page.getByTestId('select-team-count-quick').selectOption('4');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('arena').locator('canvas').waitFor();
+  await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
+  const count = await page.evaluate(() => (window as never as { __WORMAGE__: { snapshot: () => { teams: unknown[] } } }).__WORMAGE__.snapshot().teams.length);
+  expect(count).toBe(4);
+});

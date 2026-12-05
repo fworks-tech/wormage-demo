@@ -150,7 +150,8 @@
   text-align: left;
 }
 
-.settings-dialog .option-row {
+.settings-dialog .option-row,
+.menu-shell .option-row {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   padding: 12px 0;
