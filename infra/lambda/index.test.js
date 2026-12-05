@@ -48,13 +48,21 @@ function makeMockDdb() {
           err.name = 'ConditionalCheckFailedException';
           throw err;
         }
-        // DynamoDB treats an explicit NULL as present: the forfeit condition
-        // accepts absent-or-null winnerTeam, but never a settled record.
-        if (String(input.ConditionExpression || '').includes('attribute_not_exists(winnerTeam)')
-          && (item.winnerTeam != null || item.phase === 'gameover')) {
-          const err = new Error('ConditionalCheckFailed');
-          err.name = 'ConditionalCheckFailedException';
-          throw err;
+        // Mirror the forfeit condition clause by clause: an absent-or-null
+        // winner is eligible, and the phase guard only protects when the
+        // supplied condition carries it. If production drops the phase
+        // clause, a settled draw must slip through here so the draw tests
+        // catch the missing protection instead of passing silently.
+        if (String(input.ConditionExpression || '').includes('attribute_not_exists(winnerTeam)')) {
+          const vals = input.ExpressionAttributeValues || {};
+          const winnerSet = item.winnerTeam != null;
+          const phaseSet = String(input.ConditionExpression || '').includes(':over')
+            && item.phase !== undefined && item.phase === vals[':over'];
+          if (winnerSet || phaseSet) {
+            const err = new Error('ConditionalCheckFailed');
+            err.name = 'ConditionalCheckFailedException';
+            throw err;
+          }
         }
         // Condition: turnStartedAt = :old (turn expiry concurrency)
         if (String(input.ConditionExpression || '').includes('turnStartedAt = :old') && item.turnStartedAt !== vals[':old']) {
