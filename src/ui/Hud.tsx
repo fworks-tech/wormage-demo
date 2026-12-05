@@ -240,8 +240,10 @@ export function Hud({
       </div>
       {others.length > 0 && (
         <div className="team-strip" data-testid="team-strip">
-          {others.map((t) => {
-            const i = snapshot.teams.findIndex((s) => s.id === t.id);
+          {others.map((t, slot) => {
+            // Display slots, not roster indices: the main panels own
+            // team-panel-0/1, and roster members rotate through them (#401).
+            const i = slot + 2;
             return (
               <div
                 key={t.id}

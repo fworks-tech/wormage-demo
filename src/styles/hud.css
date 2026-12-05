@@ -117,6 +117,8 @@ html:fullscreen {
   gap: 8px;
   justify-content: center;
   pointer-events: none;
+  /* Pin beneath .hud-top: the auto margin absorbs the space-between slack. */
+  margin-bottom: auto;
 }
 
 .team-chip {

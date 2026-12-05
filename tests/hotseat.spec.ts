@@ -93,4 +93,13 @@ test('quick team select starts a 4-team match from the main card', async ({ page
   await expect(page.getByTestId('team-strip')).toBeVisible();
   await expect(page.getByTestId('team-2-hp')).toBeVisible();
   await expect(page.getByTestId('team-3-hp')).toBeVisible();
+  // Panel testids stay unique when the turn rotates and panels recompute.
+  const uniquePanels = () => page.evaluate(() => {
+    const ids = [...document.querySelectorAll('[data-testid^="team-panel-"]')].map((el) => el.getAttribute('data-testid'));
+    return ids.length > 0 && ids.length === new Set(ids).size;
+  });
+  expect(await uniquePanels()).toBe(true);
+  await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { endTurn: () => void } } }).__WORMAGE__.engine.endTurn());
+  await page.waitForFunction(() => (window as never as { __WORMAGE__: { snapshot: () => { activeTeam: number } } }).__WORMAGE__.snapshot().activeTeam !== 0);
+  expect(await uniquePanels()).toBe(true);
 });
