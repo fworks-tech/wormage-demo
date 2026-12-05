@@ -98,7 +98,7 @@ test('the Main menu waits while the result is still being filed', async ({ page 
 test('the result card focuses on outcome and story, not match statistics', async ({ page }) => {
   await finishMatch(page);
 
-  await expect(page.getByTestId('result-line')).not.toBeEmpty();
+  await expect(page.getByTestId('result-reason')).not.toBeEmpty();
   await expect(page.getByTestId('result-screen').locator('.score-block, .result-meta')).toHaveCount(0);
   await expect(page.getByTestId('btn-copy-result')).toHaveCount(0);
   await expect(page.getByTestId('btn-change-setup')).toHaveCount(0);

@@ -141,7 +141,7 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
   });
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10_000 });
   await expect(page.getByTestId('result-screen').getByRole('heading', { level: 1 })).toHaveText('Retreat!');
-  await expect(page.getByTestId('result-line')).not.toBeEmpty();
+  await expect(page.getByTestId('result-reason')).not.toBeEmpty();
   await expect(page.locator('.result-actions .primary-btn')).toHaveCount(1);
   await expect(page.getByTestId('btn-change-setup')).toHaveCount(0);
   await expect(page.getByTestId('btn-main-menu')).toHaveText('Quit to main menu');

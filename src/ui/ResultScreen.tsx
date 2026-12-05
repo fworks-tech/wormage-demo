@@ -1,8 +1,6 @@
-import type { CSSProperties } from 'react';
 import type { SessionResult } from '../types';
 import type { Stage } from '../state/stages';
-import { resultLine } from './resultLines';
-import { teamDisplayLabel, teamHpPercent } from './hudTeams';
+import { reasonCopy } from './resultLines';
 import { playUiClick } from './uiSound';
 
 interface ResultScreenProps {
@@ -17,12 +15,6 @@ interface ResultScreenProps {
   isStage: boolean;
   onNextStage?: () => void;
 }
-
-const REASON_COPY: Record<string, string> = {
-  wipeout: 'Enemy team wiped out',
-  surrender: 'You called the retreat',
-  time: 'Clock ran out',
-};
 
 export function ResultScreen({
   result,
@@ -39,8 +31,6 @@ export function ResultScreen({
   const hotseat = Boolean(result.config.hotseat);
   const won = result.playerWon;
   const outcome = hotseat ? (result.winnerTeam === null ? 'draw' : 'win') : won ? 'win' : 'loss';
-  // Local alias so the length guard below narrows the array for the whole block.
-  const standings = result.standings;
 
   return (
     <div className="result-shell">
@@ -61,32 +51,7 @@ export function ResultScreen({
                   ? 'Defeat!'
                   : 'Wiped out!'}
         </h1>
-        <p className="result-reason">{REASON_COPY[result.endReason] ?? result.endReason}</p>
-        <p className="result-line" data-testid="result-line">
-          {resultLine(result)}
-        </p>
-
-        {standings && standings.length > 0 && (
-          <div className="standings" data-testid="result-standings">
-            <p className="standings-title">Final standings</p>
-            {standings.map((t) => (
-              <div
-                key={t.id}
-                className="standings-row"
-                style={{ '--team-accent': t.accent } as CSSProperties}
-              >
-                <span className="team-name">{teamDisplayLabel(standings, t)}</span>
-                <span className="team-hp">{teamHpPercent(t)}</span>
-                <div className="team-bar">
-                  <div
-                    className="team-bar-fill"
-                    style={{ width: `${Math.min(100, (t.hp / (t.maxHp || 1)) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <p className="result-reason" data-testid="result-reason">{reasonCopy(result.endReason, result.config.mode)}</p>
 
         {(saving || saveError) && (
           <div className={`save-state ${saveError ? 'save-error' : ''}`} data-testid="save-state">

@@ -110,9 +110,8 @@ describe('design system source of truth', () => {
     const readyLine = dialog.split('\n').find((line) => line.includes('online-ready-msg'));
     expect(readyLine).toContain('banner-success');
     const resultScreen = readFileSync(new URL('../../src/ui/ResultScreen.tsx', import.meta.url), 'utf8');
-    expect(resultScreen).toContain('result-standings');
-    expect(resultScreen).toContain('team-bar-fill');
-    expect(ruleBody('.standings-row .team-bar')).toContain('10px');
+    expect(resultScreen).toContain('result-reason');
+    expect(resultScreen).not.toContain('result-standings');
   });
 
   test('maps team, signal, and every existing terrain preset to canonical CSS colors', () => {

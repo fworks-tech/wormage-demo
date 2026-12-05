@@ -329,6 +329,17 @@ describe('multi-team matches', () => {
     expect(engine.winnerTeam).toBe(0);
   });
 
+  test('assassinate ends on the leader falling even with survivors standing', () => {
+    const engine = new GameEngine(config({ mode: 'assassinate', teamCount: 2, hotseat: false }));
+    const foe = engine.teams[1];
+    foe.worms[0].alive = false; foe.worms[0].hp = 0;
+    expect(foe.worms.some((w) => w.alive)).toBe(true);
+    (engine as any).checkWipeout();
+    expect(engine.phase).toBe('gameover');
+    expect(engine.winnerTeam).toBe(0);
+    expect(engine.endReason).toBe('wipeout');
+  });
+
   test('surrender ends match', () => {
     const engine = new GameEngine(cfg());
     engine.surrender();
