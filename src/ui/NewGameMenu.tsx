@@ -9,6 +9,7 @@ import { SettingsDialog } from './SettingsDialog';
 import { StageSelect } from './StageSelect';
 import { OnlineMatchDialog } from './OnlineMatchDialog';
 import { useDialogFocus } from './useDialogFocus';
+import { playUiClick } from './uiSound';
 
 type MenuPanel = 'settings' | 'controls' | 'stages' | 'online' | 'deathmatch' | null;
 
@@ -82,13 +83,13 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
             <h2>New game</h2>
             <p className="muted">One island. Rival teams. Plenty of ways to miss spectacularly.</p>
             <div className="overlay-actions">
-              <button type="button" className="primary-btn" onClick={() => setPanel('deathmatch')} data-testid="btn-play">
+              <button type="button" className="primary-btn" onClick={() => { playUiClick(settings.sound); setPanel('deathmatch'); }} data-testid="btn-play">
                 Deathmatch
               </button>
               <button
                 type="button"
                 className="ghost-btn"
-                onClick={() => setPanel('controls')}
+                onClick={() => { playUiClick(settings.sound); setPanel('controls'); }}
                 data-testid="btn-controls"
                 autoFocus={lastPanel.current === 'controls'}
               >
@@ -97,7 +98,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
               <button
                 type="button"
                 className="ghost-btn"
-                onClick={() => setPanel('settings')}
+                onClick={() => { playUiClick(settings.sound); setPanel('settings'); }}
                 data-testid="btn-settings"
                 autoFocus={lastPanel.current === 'settings'}
               >
@@ -106,7 +107,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
               <button
                 type="button"
                 className="ghost-btn"
-                onClick={() => setPanel('stages')}
+                onClick={() => { playUiClick(settings.sound); setPanel('stages'); }}
                 data-testid="btn-stages"
               >
                 Stages
@@ -114,7 +115,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
               <button
                 type="button"
                 className="ghost-btn"
-                onClick={() => setPanel('online')}
+                onClick={() => { playUiClick(settings.sound); setPanel('online'); }}
                 data-testid="btn-online"
               >
                 Online match

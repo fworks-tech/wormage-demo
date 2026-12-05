@@ -3,11 +3,13 @@ import type { SessionResult } from '../types';
 import type { Stage } from '../state/stages';
 import { resultLine } from './resultLines';
 import { teamDisplayLabel, teamHpPercent } from './hudTeams';
+import { playUiClick } from './uiSound';
 
 interface ResultScreenProps {
   result: SessionResult;
   saving: boolean;
   saveError: boolean;
+  sound: boolean;
   onRetry: () => void;
   onPlayAgain: () => void;
   onMenu: () => void;
@@ -26,6 +28,7 @@ export function ResultScreen({
   result,
   saving,
   saveError,
+  sound,
   onRetry,
   onPlayAgain,
   onMenu,
@@ -91,7 +94,7 @@ export function ResultScreen({
             {saveError && (
               <span>
                 Could not save match.{' '}
-                <button type="button" className="link-btn" onClick={onRetry} data-testid="btn-retry-save">
+                <button type="button" className="link-btn" onClick={() => { playUiClick(sound); onRetry(); }} data-testid="btn-retry-save">
                   Retry
                 </button>
               </span>
@@ -101,7 +104,7 @@ export function ResultScreen({
 
         <div className="result-actions">
           {isStage && won && nextStage && (
-            <button type="button" className="primary-btn big" onClick={onNextStage} data-testid="btn-next-stage">
+            <button type="button" className="primary-btn big" onClick={() => { playUiClick(sound); onNextStage?.(); }} data-testid="btn-next-stage">
               Next stage
             </button>
           )}
@@ -113,7 +116,7 @@ export function ResultScreen({
           <button
             type="button"
             className={isStage && won && nextStage ? 'ghost-btn' : 'primary-btn big'}
-            onClick={onPlayAgain}
+            onClick={() => { playUiClick(sound); onPlayAgain(); }}
             data-testid="btn-play-again"
           >
             Play again
@@ -121,7 +124,7 @@ export function ResultScreen({
           <button
             type="button"
             className="ghost-btn"
-            onClick={onMenu}
+            onClick={() => { playUiClick(sound); onMenu(); }}
             disabled={saving}
             data-testid="btn-main-menu"
           >

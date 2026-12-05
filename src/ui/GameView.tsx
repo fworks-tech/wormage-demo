@@ -18,6 +18,7 @@ import type { GameScreenshot } from '../api/types';
 import { captureGameTab } from './screenCapture';
 import { enterDemoFullscreen, useFullscreen } from './fullscreen';
 import { useDialogFocus } from './useDialogFocus';
+import { playUiClick } from './uiSound';
 import { useOnlineMatch, useSubmitOnlineAction, useForfeitOnlineMatch } from '../api/queries';
 import { replayActions } from '../api/mockServer';
 import type { OnlineMatch } from '../api/types';
@@ -952,7 +953,7 @@ export function GameView({
                 The battle is paused. Clock, wind and fuses are frozen. Catch your breath, commander.
               </p>
               <div className="overlay-actions">
-                <button type="button" className="primary-btn" onClick={() => setPause(false)} data-testid="btn-resume">
+                <button type="button" className="primary-btn" onClick={() => { playUiClick(settings.sound); setPause(false); }} data-testid="btn-resume">
                   Resume
                 </button>
                 <button
@@ -960,7 +961,7 @@ export function GameView({
                   className="ghost-btn"
                   data-testid="btn-controls"
                   autoFocus={lastPanel.current === 'controls'}
-                  onClick={() => setPausePanel('controls')}
+                  onClick={() => { playUiClick(settings.sound); setPausePanel('controls'); }}
                 >
                   Controls
                 </button>
@@ -969,7 +970,7 @@ export function GameView({
                   className="ghost-btn"
                   data-testid="btn-settings"
                   autoFocus={lastPanel.current === 'settings'}
-                  onClick={() => setPausePanel('settings')}
+                  onClick={() => { playUiClick(settings.sound); setPausePanel('settings'); }}
                 >
                   Settings
                 </button>
@@ -978,7 +979,7 @@ export function GameView({
                   className="ghost-btn"
                   data-testid="btn-report"
                   autoFocus={lastPanel.current === 'report'}
-                  onClick={() => setPausePanel('report')}
+                  onClick={() => { playUiClick(settings.sound); setPausePanel('report'); }}
                 >
                   Report bug
                 </button>
@@ -986,16 +987,16 @@ export function GameView({
                   <button
                     type="button"
                     className="ghost-btn"
-                    onClick={() => void enterDemoFullscreen()}
+                    onClick={() => { playUiClick(settings.sound); void enterDemoFullscreen(); }}
                     data-testid="btn-fullscreen"
                   >
                     Fullscreen
                   </button>
                 )}
-                <button type="button" className="ghost-btn" data-testid="btn-restart" onClick={onRestart}>
+                <button type="button" className="ghost-btn" data-testid="btn-restart" onClick={() => { playUiClick(settings.sound); onRestart(); }}>
                   Restart Match
                 </button>
-                <button type="button" className="danger-btn outline" onClick={onExit}>
+                <button type="button" className="danger-btn outline" onClick={() => { playUiClick(settings.sound); onExit(); }}>
                   Quit to Menu
                 </button>
               </div>
