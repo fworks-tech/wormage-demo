@@ -40,28 +40,30 @@ test('pause freezes bubbles and surrender victory speaks', async ({ page }) => {
   await page.waitForFunction(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech().length > 0);
   if (desktop()) await page.keyboard.press('p');
   else await page.getByTestId('btn-pause').click();
-  // Wait until pause takes effect: every bubble's playback state freezes.
-  const pausedKey = await speech(page).then((bubbles) =>
-    bubbles.map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#'),
+  // Pause takes effect when the resume control owns the screen.
+  await expect(page.getByTestId('btn-resume')).toBeVisible();
+  const stateKey = (bubbles: Array<{ shown: string; phase: string; t: number }>) =>
+    bubbles.map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#');
+  const pausedKey = stateKey(await speech(page));
+  // Span at least one renderer frame while paused: a ticker that keeps
+  // advancing speech lands here, with no fixed sleep involved.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
   );
-  await page.waitForFunction(
-    (expected) => {
-      const actual = (window as never as { __WORMAGE__: { speech: () => Array<{ shown: string; phase: string; t: number }> } }).__WORMAGE__.speech().map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#');
-      return actual === expected;
-    },
-    pausedKey,
-  );
-  const frozen = await speech(page);
-  expect(frozen.map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#')).toBe(pausedKey);
+  const frozenKey = stateKey(await speech(page));
+  expect(frozenKey).toBe(pausedKey);
   if (desktop()) await page.keyboard.press('p');
   else await page.getByTestId('btn-resume').click();
-  // After resume at least one bubble advances its playback state.
+  // After resume at least one bubble advances past the frozen baseline.
   await page.waitForFunction(
     (expected) => {
       const actual = (window as never as { __WORMAGE__: { speech: () => Array<{ shown: string; phase: string; t: number }> } }).__WORMAGE__.speech().map((b) => `${b.shown}|${b.phase}|${b.t}`).join('#');
       return actual !== expected;
     },
-    pausedKey,
+    frozenKey,
   );
 
   // Surrender the CPU side so the human team wins: a victory bubble follows.

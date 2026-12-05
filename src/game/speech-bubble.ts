@@ -1,10 +1,18 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { SPEECH } from './config';
-import { readPixiColor } from './canvasPalette';
-import { GAMEPLAY_COLOR_TOKENS } from './palette';
 import type { SpeechView } from './speech';
 
 const FONT_DISPLAY = 'Anton, Impact, sans-serif';
+
+/**
+ * Browser- and palette-free inputs the renderer resolves: reduced motion and
+ * the bone/accent colors. This file stays a pure Pixi view with no DOM reads.
+ */
+export interface SpeechStyle {
+  reducedMotion: boolean;
+  bone: number;
+  accent: number;
+}
 
 /** Single pooled bubble: rounded body, tail, and wrapped label. */
 export class SpeechBubble {
@@ -12,13 +20,13 @@ export class SpeechBubble {
   private readonly body = new Graphics();
   private readonly label: Text;
 
-  constructor() {
+  constructor(bone: number) {
     this.label = new Text({
       text: '',
       style: {
         fontFamily: FONT_DISPLAY,
         fontSize: SPEECH.fontPx,
-        fill: readPixiColor(GAMEPLAY_COLOR_TOKENS.bone),
+        fill: bone,
         wordWrap: true,
         wordWrapWidth: SPEECH.wrapPx,
         lineHeight: SPEECH.fontPx + 4,
@@ -29,11 +37,8 @@ export class SpeechBubble {
     this.root.visible = false;
   }
 
-  render(view: SpeechView, baseScale: number, time: number, bounds: { left: number; right: number; top: number }): void {
-    const reduced =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  render(view: SpeechView, baseScale: number, time: number, bounds: { left: number; right: number; top: number }, style: SpeechStyle): void {
+    const reduced = style.reducedMotion;
     this.root.visible = true;
     this.label.text = view.shown;
     // Bounds arrive in world units while the bubble keeps screen-size text via
@@ -64,9 +69,9 @@ export class SpeechBubble {
     this.body.clear();
     // Tail points back at the worm.
     const tailDir = above ? 1 : -1;
-    this.body.moveTo(-6, tailDir > 0 ? h : 0).lineTo(6, tailDir > 0 ? h : 0).lineTo(0, tailDir > 0 ? h + SPEECH.tailPx : -SPEECH.tailPx).closePath().fill(readPixiColor(GAMEPLAY_COLOR_TOKENS.bone));
-    this.body.roundRect(-w / 2, 0, w, h, 8).fill(readPixiColor(GAMEPLAY_COLOR_TOKENS.bone));
-    this.body.roundRect(-w / 2, 0, w, h, 8).stroke({ width: 2, color: readPixiColor(view.color), alpha: 0.9 });
+    this.body.moveTo(-6, tailDir > 0 ? h : 0).lineTo(6, tailDir > 0 ? h : 0).lineTo(0, tailDir > 0 ? h + SPEECH.tailPx : -SPEECH.tailPx).closePath().fill(style.bone);
+    this.body.roundRect(-w / 2, 0, w, h, 8).fill(style.bone);
+    this.body.roundRect(-w / 2, 0, w, h, 8).stroke({ width: 2, color: style.accent, alpha: 0.9 });
     // Label sits inside the body; dark text reads on the bone fill.
     this.label.position.set(0, h - SPEECH.paddingY);
     this.label.style.fill = 0x15201f;

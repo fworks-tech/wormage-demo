@@ -327,7 +327,7 @@ export class ArenaRenderer {
     }
 
     for (let i = 0; i < 3; i += 1) {
-      const bubble = new SpeechBubble();
+      const bubble = new SpeechBubble(readPixiColor(GAMEPLAY_COLOR_TOKENS.bone));
       this.speechBubbles.push(bubble);
       this.speechLayer.addChild(bubble.root);
     }
@@ -879,6 +879,12 @@ export class ArenaRenderer {
       right: this.cameraX + width / this.baseScale,
       top: this.cameraY,
     };
+    // DOM reads stay at the canvas boundary: the bubble itself is Pixi-only.
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const bone = readPixiColor(GAMEPLAY_COLOR_TOKENS.bone);
     const views = this.speechQueue.snapshot();
     for (let i = 0; i < this.speechBubbles.length; i += 1) {
       const bubble = this.speechBubbles[i];
@@ -887,7 +893,11 @@ export class ArenaRenderer {
         bubble.hide();
         continue;
       }
-      bubble.render(view, this.baseScale, this.speechTime, bounds);
+      bubble.render(view, this.baseScale, this.speechTime, bounds, {
+        reducedMotion,
+        bone,
+        accent: readPixiColor(view.color),
+      });
     }
   }
 
