@@ -136,6 +136,9 @@ export class GameEngine {
   private aiFallbackX: number | null = null;
   /** Salvage gait: flee keeps backing off across retries, advance closes in. */
   private aiSalvageMode: 'advance' | 'flee' | null = null;
+  /** In-place retargets since the worm last moved: bound the aim-reject loop. */
+  private aiSalvageX: number | null = null;
+  private aiSalvageShots = 0;
   private aiFallbackRetry = 0;
   private projectileId = 0;
   private revengeFocusByTeam: Record<number, { x: number; y: number } | null> = {};
@@ -1057,6 +1060,8 @@ export class GameEngine {
     this.charging = false;
     this.aiThinking = false;
     this.aiSalvageMode = null;
+    this.aiSalvageX = null;
+    this.aiSalvageShots = 0;
     this.retreatTimer = 0;
     this.projectiles = [];
     this.clearRopes();
@@ -1739,7 +1744,16 @@ export class GameEngine {
    * shortcut: no hide-in-cover pose; the planner scores no cover, revisit with a cover model.
    */
   private aiSalvageTurn(worm: Worm, retreatX: number): boolean {
-    if (this.tryAiFallbackShot(worm, retreatX)) return true;
+    // A rejected replacement shot from the same spot must not loop forever:
+    // one in-place retarget, then move. Progress resets the bound.
+    if (this.aiSalvageX === null || Math.abs(worm.x - this.aiSalvageX) > 6) {
+      this.aiSalvageX = worm.x;
+      this.aiSalvageShots = 0;
+    }
+    if (this.aiSalvageShots < 1 && this.tryAiFallbackShot(worm, retreatX)) {
+      this.aiSalvageShots += 1;
+      return true;
+    }
     const enemy = this.nearestEnemy(worm);
     if (!enemy || this.timeLeft <= 1.5) return false;
     const weak = worm.hp < worm.maxHp * 0.5;
