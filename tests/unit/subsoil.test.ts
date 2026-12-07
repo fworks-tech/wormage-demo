@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { WATER_Y, clampWaterY, waterYFor } from '../../src/game/config';
+import { CAVE_CLEARANCE, CRUST_MIN, WATER_Y, WORLD_W, clampWaterY, waterYFor } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { Terrain } from '../../src/game/terrain';
 import type { MatchConfig, Phase, Projectile } from '../../src/game/types';
@@ -28,7 +28,13 @@ test('island generation is unchanged: classic water, no shafts', () => {
   expect(terrain.shafts).toHaveLength(0);
 });
 
-test('tunnel and hall cuts never open a hole to the sky', () => {
+test('cave layout is per map: arctic is one wide level', () => {
+  expect(new Terrain(SEED, 'island').caveLevels).toHaveLength(0);
+  expect(new Terrain(SEED, 'canyon').caveLevels).toHaveLength(2);
+  expect(new Terrain(SEED, 'arctic').caveLevels).toHaveLength(1);
+});
+
+test('tunnel and hall cuts keep the crust and stay above the water', () => {
   for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
     for (const seed of [SEED, 777, 1]) {
       const terrain = new Terrain(seed, map);
@@ -40,13 +46,72 @@ test('tunnel and hall cuts never open a hole to the sky', () => {
           const top = cut.y - Math.sqrt(Math.max(0, cut.radius * cut.radius - dx * dx));
           expect(
             top,
-            `${map} seed ${seed} cut at (${Math.round(x)},${Math.round(top)}) stays below the surface`,
-          ).toBeGreaterThan(terrain.surfaceY(x));
+            `${map} seed ${seed} cut at (${Math.round(x)},${Math.round(top)}) keeps the crust`,
+            // 0.01 for the float union bound: the circle edge is computed per dx.
+          ).toBeGreaterThanOrEqual(terrain.surfaceY(x) + CRUST_MIN - 0.01);
+        }
+        expect(cut.y + cut.radius, `${map} seed ${seed} cut floor stays above water`).toBeLessThanOrEqual(terrain.waterY - 60);
+      }
+    }
+  }
+}, 20000);
+
+test('tunnels keep room for a mob body and a projectile arc', () => {
+  for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
+    for (const seed of [SEED, 777]) {
+      const terrain = new Terrain(seed, map);
+      for (const cut of terrain.generationCuts) {
+        if (cut.radius < 20) continue;
+        // The 4 px cell grid still lands inside the 24 px minimum radius at
+        // CAVE_CLEARANCE from the centre.
+        for (const [dx, dy] of [[CAVE_CLEARANCE, 0], [-CAVE_CLEARANCE, 0], [0, CAVE_CLEARANCE], [0, -CAVE_CLEARANCE]] as const) {
+          expect(
+            terrain.isSolid(cut.x + dx, cut.y + dy),
+            `${map} seed ${seed} cut at (${Math.round(cut.x)},${Math.round(cut.y)}) clears ${dx},${dy}`,
+          ).toBe(false);
         }
       }
     }
   }
 }, 20000);
+
+test('painted surface and collision surface agree within half a cell', () => {
+  for (const map of ['island', 'mesa', 'arctic', 'canyon'] as const) {
+    const terrain = new Terrain(SEED, map);
+    // Sample cell centres, the exact x the mask was built from; at an arbitrary
+    // x the 4 px cell adds up to one slope-dependent cell of horizontal error.
+    for (let x = 2; x < WORLD_W; x += 4) {
+      if (terrain.shelves.some((s) => Math.abs(x - s.x) <= s.rx + 4)) continue;
+      // Trench mouths carve the surface open on purpose; the ramp runs far, so
+      // keep a wide berth instead of guessing its extent.
+      if (terrain.shafts.some((s) => Math.abs(x - s) < 400)) continue;
+      const top = terrain.groundY(x, 0, terrain.waterY);
+      expect(top, `${map} x ${x} has ground`).not.toBeNull();
+      expect(
+        Math.abs((top as number) - terrain.surfaceY(x)),
+        `${map} x ${x} painter and mask agree`,
+      ).toBeLessThanOrEqual(2);
+    }
+  }
+});
+
+const maskHash = (mask: Uint8Array): number => {
+  let h = 0x811c9dc5;
+  for (const b of mask) {
+    h ^= b;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+};
+
+test('island mask is pinned', () => {
+  // Island is the classic map: any change here is a rules change. The hashes
+  // were regenerated when surface smoothing landed (ENGINE_VERSION 6) and now
+  // guard against accidental drift.
+  expect([424242, 777, 1].map((seed) => maskHash(new Terrain(seed, 'island').mask))).toEqual([
+    875994834, 681515508, 746891035,
+  ]);
+});
 
 test('cavern entries are walkable ramps, not pits', () => {
   const terrain = new Terrain(SEED, 'canyon');
@@ -70,7 +135,7 @@ test('cavern entries are walkable ramps, not pits', () => {
     // Arriving inside a tunnel band (open ground, no floor in reach) counts:
     // the max-step bound already proves nobody fell to get there. The envelope
     // covers the full carved air (sway 38 + radius 28, plus cell margin).
-    const bands = [terrain.waterY - 130, terrain.waterY - 235];
+    const bands = terrain.caveLevels;
     const inBand = (y: number) => bands.some((b) => Math.abs(y - b) <= 66);
     let reached = false;
     let maxStep = 0;
@@ -139,6 +204,8 @@ test('canyon spawns keep clear of shaft mouths', () => {
       expect(Math.abs(item.x - shaft)).toBeGreaterThanOrEqual(48);
     }
   }
+  // Relocation never drops a worm: every team keeps its full roster.
+  expect(engine.teams.map((team) => team.worms.length)).toEqual([3, 3]);
 });
 
 test('sea levels clamp into small worlds', () => {
@@ -151,7 +218,7 @@ test('sea levels clamp into small worlds', () => {
 
 test('every shaft reaches both tunnel bands', () => {
   const terrain = new Terrain(SEED, 'canyon');
-  const bands = [terrain.waterY - 130, terrain.waterY - 235];
+  const bands = terrain.caveLevels;
   for (const shaftX of terrain.shafts) {
     const air: Array<[number, number]> = [];
     const seen = new Set<number>();

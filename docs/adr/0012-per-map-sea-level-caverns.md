@@ -63,3 +63,17 @@ from those sources. Follow-up (#386) covers a general replay-schema version.
 
 Sea levels clamp into small worlds (`clampWaterY`): the `?mapSize=1` debug
 arena keeps visible water instead of drowning the map off-screen.
+
+## Revision 2026-12-07 (ENGINE_VERSION 6)
+
+- The cavern pass now keeps `CRUST_MIN` (48 px) of solid ground between the
+  surface and any tunnel or hall roof. Tunnel radius is 24-32 px so a 36 px mob
+  body and a projectile arc fit, the cave band sways with the map depth, and
+  every cut stays 60 px above the water line (`CAVE_BY_MAP`).
+- Arctic has a single wide ice level: two full-height tunnels did not fit
+  between the crust and its sea.
+- The surface silhouette is averaged over five taps on every map, island
+  included, and the mask starts at the rounded 4 px row instead of the floor.
+  This supersedes the "island generation is untouched" limit above: island
+  geometry changed with v6. `tests/unit/subsoil.test.ts` pins island mask
+  hashes as a regression guard, and v5 online matches still return 409.

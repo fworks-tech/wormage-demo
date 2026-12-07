@@ -120,19 +120,22 @@ describe('cave awareness: mobs, mines and CPU respect rock', () => {
     worm.vy = 0;
     worm.onGround = true;
     let placed = false;
-    for (let dx = 20; dx <= 50 && !placed; dx += 5) {
-      const mx = worm.x - dx;
-      const mf = tunnelFloor(engine, mx, worm.y - 20);
-      if (mf === null || Math.abs(mf - worm.y) > 20) continue;
-      if (terrain.isSolid(mx, mf - MOB.radius)) continue;
-      const dd = Math.hypot(worm.x - mx, worm.y - (mf - MOB.radius));
-      if (dd > MOB.attackRange) continue;
-      if (!los(engine, { x: mx, y: mf - MOB.radius }, worm)) continue;
-      const mob = engine.mobs[0];
-      mob.x = mx;
-      mob.y = mf - MOB.radius;
-      placed = true;
-      break;
+    for (const dir of [1, -1] as const) {
+      for (let dx = 20; dx <= 100 && !placed; dx += 5) {
+        const mx = worm.x + dir * dx;
+        const mf = tunnelFloor(engine, mx, worm.y - 20);
+        if (mf === null || Math.abs(mf - worm.y) > 4) continue;
+        if (terrain.isSolid(mx, mf - MOB.radius)) continue;
+        const dd = Math.hypot(worm.x - mx, worm.y - (mf - MOB.radius));
+        if (dd > MOB.attackRange) continue;
+        if (!los(engine, { x: mx, y: mf - MOB.radius }, worm)) continue;
+        const mob = engine.mobs[0];
+        mob.x = mx;
+        mob.y = mf - MOB.radius;
+        placed = true;
+        break;
+      }
+      if (placed) break;
     }
     expect(placed, 'adjacent tunnel spot with open sight').toBe(true);
     hostilePhase(engine);
@@ -142,33 +145,34 @@ describe('cave awareness: mobs, mines and CPU respect rock', () => {
   test('a surface mine does not arm for a worm in the tunnel below', () => {
     const engine = new GameEngine(config({ map: 'mesa' }));
     engine.loot.length = 0;
-    const terrain = engine.terrain;
+    engine.mobs.length = 0;
+    // The crust rule keeps generated tunnels deeper than the mine fuse, so pin
+    // the logic that must still hold after a blast opens a thin roof: a 60 px
+    // gap between the surface slab and the tunnel floor, rock in between.
+    Object.assign(engine.terrain, {
+      isSolid: (_x: number, y: number) => (y >= 500 && y < 520) || y >= 560,
+      groundY: (_x: number, fromY: number, maxDown = 260) => {
+        for (const top of [500, 560]) if (fromY <= top && fromY + maxDown >= top) return top;
+        return null;
+      },
+    });
     const worm = engine.teams[0].worms[0];
-    // Upper tunnel floor with the surface 55-70px above: inside the old
-    // proximity fuse, with solid soil between.
-    let placed = false;
-    for (let x = 1500; x <= 2100 && !placed; x += 20) {
-      const s = terrain.surfaceY(x);
-      let y = s + 20;
-      while (y < s + 200 && terrain.isSolid(x, y)) y += 4;
-      if (y >= s + 200) continue;
-      let f = y;
-      while (f < s + 200 && !terrain.isSolid(x, f)) f += 4;
-      if (f >= s + 200) continue;
-      const gap = f - s;
-      if (gap < 55 || gap > 70) continue;
-      // The fuse sees the chest; the feet graze the floor by design.
-      if (los(engine, { x, y: s - 8 }, { x, y: f - 12 })) continue;
-      worm.x = x;
-      worm.y = f;
-      worm.vx = 0;
-      worm.vy = 0;
-      worm.onGround = true;
-      engine.loot.push({ id: 9999, x, y: s - 8, vx: 0, vy: 0, kind: 'mine', armed: false, fuse: 1.5, ammoGrant: 0 });
-      placed = true;
-      break;
+    // Keep the other team's worms out of the mine's 80 px fuse so the test
+    // measures the rock between the mine and the tunnel worm.
+    for (const team of engine.teams) {
+      for (const other of team.worms) {
+        if (other === worm) continue;
+        other.x = 3500;
+        other.y = 560;
+        other.onGround = true;
+      }
     }
-    expect(placed, 'tunnel floor just under the surface').toBe(true);
+    worm.x = 2000;
+    worm.y = 560;
+    worm.vx = 0;
+    worm.vy = 0;
+    worm.onGround = true;
+    engine.loot.push({ id: 9999, x: 2000, y: 492, vx: 0, vy: 0, kind: 'mine', armed: false, fuse: 1.5, ammoGrant: 0 });
     for (let i = 0; i < 10; i += 1) engine.update(DT);
     const mine = engine.loot.find((l) => l.id === 9999)!;
     expect(mine.armed, 'mine stays asleep through rock').toBe(false);
