@@ -83,23 +83,33 @@ export function Hud({
   const [pulseKey, setPulseKey] = useState(0);
   const [killMsg, setKillMsg] = useState('');
   const prevKills = useRef<Record<number, number>>({});
-  const killsByTeamRef = useRef(snapshot.kills);
-  killsByTeamRef.current = snapshot.kills;
+  const killsKey = (snapshot.kills ?? []).join(',');
   useEffect(() => {
     const teamId = myTeam?.id;
     if (teamId === undefined) return;
-    const all = killsByTeamRef.current;
-    const prev = prevKills.current[teamId] ?? kills;
-    // Advance every team so a same-snapshot turn change cannot defer a missed kill.
+    const all = snapshot.kills ?? [];
+    let displayedIncreased = false;
+    let anyIncrease = false;
+    for (let i = 0; i < all.length; i++) {
+      const now = all[i] ?? 0;
+      const prev = prevKills.current[i] ?? now;
+      if (now > prev) {
+        anyIncrease = true;
+        if (i === teamId) displayedIncreased = true;
+      }
+    }
+    // Advance baselines after comparison so same-snapshot turn changes don't hide kills.
     for (let i = 0; i < all.length; i++) prevKills.current[i] = all[i] ?? 0;
-    if (kills > prev) {
+    if (anyIncrease) {
       setPulseKey((k) => k + 1);
-      const msg = `Kill confirmed. ${kills} ${kills === 1 ? 'kill' : 'kills'}.`;
+      const msg = displayedIncreased
+        ? `Kill confirmed. ${kills} ${kills === 1 ? 'kill' : 'kills'}.`
+        : 'Kill confirmed.';
       setKillMsg('');
       const id = window.setTimeout(() => setKillMsg(msg), 0);
       return () => window.clearTimeout(id);
     }
-  }, [kills, myTeam?.id]);
+  }, [killsKey, kills, myTeam?.id]);
   const showFullEnemies = density === 'full' || peek;
   const teamLabel = (t: typeof myTeam) => teamDisplayLabel(snapshot.teams, t);
   const teamPct = (t: typeof myTeam) => teamHpPercent(t);
