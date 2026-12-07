@@ -54,8 +54,14 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
   const cards = await Promise.all([
     box(page, '[data-testid="team-panel-0"]'),
     box(page, '[data-testid="team-panel-1"]'),
-  ]);
-  expect(Math.abs(cards[0].width - cards[1].width), 'team cards match').toBeLessThanOrEqual(1);
+  ]).catch(() => null);
+  if (cards) {
+    expect(Math.abs(cards[0].width - cards[1].width), 'team cards match').toBeLessThanOrEqual(1);
+  } else {
+    // Compact default: the player card stays, enemies collapse into one thin row.
+    await expect(page.getByTestId('enemy-row')).toBeVisible();
+    await expect(page.getByTestId('hud-status-badge')).toBeVisible();
+  }
   await expect(page.getByTestId('hud-wind')).toBeVisible();
   await expect(page.getByTestId('hud-wind')).toHaveAttribute('aria-label', /^Wind: /);
   const windGauge = await box(page, '[data-testid="hud-wind"]');
@@ -64,7 +70,7 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
 
   const top = [
     '[data-testid="team-panel-0"]',
-    '[data-testid="team-panel-1"]',
+    ...(cards ? ['[data-testid="team-panel-1"]'] : ['[data-testid="hud-status-badge"]']),
     '[data-testid="btn-pause"]',
     '.turn-block',
   ];
@@ -131,8 +137,9 @@ test.describe('HUD layout 412x839', () => {
   test.use({ viewport: { width: 412, height: 839 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2.625 });
 
   test('portrait 412', async ({ page }) => {
-    const { bottomBox } = await checkViewport(page, { width: 412, height: 839 });
+    const { bottomBox, topBox } = await checkViewport(page, { width: 412, height: 839 });
     expect(bottomBox.height).toBeLessThanOrEqual(170);
+    expect(topBox.height).toBeLessThanOrEqual(170);
   });
 });
 
@@ -140,8 +147,9 @@ test.describe('HUD layout 390x664', () => {
   test.use({ viewport: { width: 390, height: 664 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 });
 
   test('portrait 390', async ({ page }) => {
-    const { bottomBox } = await checkViewport(page, { width: 390, height: 664 });
+    const { bottomBox, topBox } = await checkViewport(page, { width: 390, height: 664 });
     expect(bottomBox.height).toBeLessThanOrEqual(170);
+    expect(topBox.height).toBeLessThanOrEqual(170);
   });
 });
 
@@ -149,8 +157,9 @@ test.describe('HUD layout 360x640', () => {
   test.use({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 
   test('portrait 360', async ({ page }) => {
-    const { bottomBox } = await checkViewport(page, { width: 360, height: 640 });
+    const { bottomBox, topBox } = await checkViewport(page, { width: 360, height: 640 });
     expect(bottomBox.height).toBeLessThanOrEqual(170);
+    expect(topBox.height).toBeLessThanOrEqual(170);
   });
 });
 
@@ -197,6 +206,17 @@ test.describe('HUD layout 667x375 compact iPhone landscape', () => {
 test('the desktop HUD hides the touch controls and centers the weapon dock', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop', 'desktop-only layout');
   await startMatch(page);
+
+  // Compact is the default everywhere: badge plus thin enemy row, no second card.
+  await expect(page.getByTestId('hud-status-badge')).toBeVisible();
+  await expect(page.getByTestId('enemy-row')).toBeVisible();
+  await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
+
+  // H cycles compact -> minimal -> full; full renders exactly as before.
+  await page.keyboard.press('h');
+  await expect(page.getByTestId('enemy-row')).toHaveCount(0);
+  await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
+  await page.keyboard.press('h');
 
   const [mine, theirs] = await Promise.all([
     box(page, '[data-testid="team-panel-0"]'),

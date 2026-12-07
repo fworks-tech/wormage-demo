@@ -22,6 +22,21 @@ test('old-schema payloads keep only recognised top-level actions', () => {
   expect(sanitizeBindings({ fire: 'KeyF', unknown: true })).toEqual({ ...DEFAULT_BINDINGS, fire: 'KeyF' });
 });
 
+test('a stored key that collides with a new action default is kept and the new action moves', () => {
+  const next = sanitizeBindings({ fire: 'KeyH' });
+  expect(next.fire).toBe('KeyH');
+  expect(next.cycleDensity).toBe('Space');
+  expect(new Set(Object.values(next)).size).toBe(Object.values(next).length);
+});
+
+test('collision resolution walks the displacement chain when the displaced default is taken', () => {
+  const next = sanitizeBindings({ fire: 'KeyH', jump: 'Space' });
+  expect(next.fire).toBe('KeyH');
+  expect(next.jump).toBe('Space');
+  expect(next.cycleDensity).toBe('KeyJ');
+  expect(new Set(Object.values(next)).size).toBe(Object.values(next).length);
+});
+
 test('modifier-only and reserved codes fall back per action', () => {
   expect(sanitizeBindings({ fire: 'ControlLeft' }).fire).toBe('Space');
   expect(sanitizeBindings({ jump: 'ShiftRight' }).jump).toBe('KeyJ');

@@ -3,7 +3,7 @@ import { GameEngine } from '../game/engine';
 import { ArenaRenderer } from '../game/renderer';
 import { flushDebugLog } from '../api/debugLog';
 import { SoundKit } from '../game/audio';
-import { AIM, FIXED_DT, WEAPONS } from '../game/config';
+import { AIM, FIXED_DT, HUD_DENSITIES, WEAPONS } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import type { GameEvent } from '../game/types';
@@ -90,6 +90,10 @@ export function GameView({
   const keysRef = useRef<Set<string>>(new Set());
   const bindingsRef = useRef(bindings);
   bindingsRef.current = bindings;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  const onSaveSettingsRef = useRef(onSaveSettings);
+  onSaveSettingsRef.current = onSaveSettings;
   const pausePanelRef = useRef<PausePanel>(null);
   const capturingRef = useRef(false);
   // HUD pointer input lives outside the keyboard set; the fixed-step loop reads it.
@@ -645,7 +649,7 @@ export function GameView({
     const down = (e: KeyboardEvent) => {
       if (capturingRef.current) return;
       if (handoffRef.current !== null) return;
-      if (online && !isMyTurnRef.current) return;
+      const notMyTurn = online && !isMyTurnRef.current;
       const target = e.target as HTMLElement | null;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const keys = bindingsRef.current;
@@ -653,6 +657,7 @@ export function GameView({
       // resume the match the user just left.
       if (e.code === 'Escape' && document.fullscreenElement) return;
       if (e.code === 'Escape') {
+        if (notMyTurn) return;
         e.preventDefault();
         // A sub-panel closes first; only the pause card resumes the match.
         if (pausePanelRef.current) setPausePanel(null);
@@ -668,14 +673,28 @@ export function GameView({
       ) {
         return;
       }
+      // A dialog button owns its own Enter/Space activation; other keys (e.g. pause) must pass through.
+      if (
+        (e.code === 'Enter' || e.code === 'Space') &&
+        target?.closest('.overlay') &&
+        (target.tagName === 'BUTTON' || target.tagName === 'A')
+      ) {
+        return;
+      }
+      if (e.code === keys.cycleDensity && !e.repeat) {
+        e.preventDefault();
+        const current = settingsRef.current.hudDensity ?? 'compact';
+        const next = HUD_DENSITIES[(HUD_DENSITIES.indexOf(current) + 1) % HUD_DENSITIES.length];
+        onSaveSettingsRef.current({ ...settingsRef.current, hudDensity: next });
+        return;
+      }
+      if (notMyTurn) return;
       if (e.code === keys.pause) {
         e.preventDefault();
         if (pausePanelRef.current) setPausePanel(null);
         else setPause(!pausedRef.current);
         return;
       }
-      // A dialog button owns its own Space/Enter activation; do not also resume.
-      if (target?.closest('.overlay') && (target.tagName === 'BUTTON' || target.tagName === 'A')) return;
       if (pausedRef.current) {
         if (e.code === 'Enter' || e.code === 'Space') {
           e.preventDefault();
@@ -968,6 +987,7 @@ export function GameView({
         <Hud
           snapshot={snapshot}
           paused={paused}
+          density={settings.hudDensity ?? 'compact'}
           onMove={(dir) => {
             hudMoveRef.current = dir;
           }}

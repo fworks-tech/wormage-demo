@@ -109,12 +109,13 @@ CPU style (`CPU_PROFILES`: textbook, gremlin, scout, devil) only moves behavior 
 - Scoring: `kills × 100 + surviving HP + 150 win bonus + max(0, 420 - elapsed)`.
 - End reasons: `wipeout`, `surrender` (the result screen also understands `time` for fixture data).
 - Speech bubbles (`SPEECH` in `config.ts`): human turns, hurt/mob hits, deaths and human-winner victories show a pooled Pixi bubble above the worm (max 3, 1.2 s hurt cooldown, 0.025 s/char typing capped at 0.6 s, 1.8 s hold). Pure view layer: no rule, RNG or replay effect.
+- HUD density (`hudDensity`: full/compact/minimal, default compact): Compact keeps the player card, collapses enemies into one thin row (name + HP % + bar) and shows a `Kills N · Alive X/Y` badge. `GameSnapshot.kills` (worm kills only) and an alive-count derivation feed the badge; the HUD stays a pure function of snapshot + density.
 
 ## Settings lifecycle
 
 1. `loadSettings()` reads localStorage, passes it through `sanitizeSettings()`, and clamps invalid values.
 2. The /project Options panel and the /demo Settings dialog edit drafts; saving persists and updates React state.
-3. Starting a match freezes those values into `MatchConfig` (plus a seed). Later edits apply to the next match only.
+3. Starting a match freezes those values into `MatchConfig` (plus a seed). Later edits apply to the next match only — except `hudDensity`, which is presentation-only and applies live.
 4. `configKey` = `` `${turnSeconds}s-${wind}-${difficulty}` `` travels with every match record so the leaderboard only compares like with like.
 
 ## Controls lifecycle
@@ -122,7 +123,7 @@ CPU style (`CPU_PROFILES`: textbook, gremlin, scout, devil) only moves behavior 
 1. `loadBindings()` reads `wormage.bindings.v1`, parses it with Zod and merges the valid fields over `DEFAULT_BINDINGS` through `sanitizeBindings()`. Corrupt JSON, an old schema or a reserved code falls back per action instead of throwing.
 2. A binding is a `KeyboardEvent.code` of 1–32 capitalised alphanumeric characters (for example `KeyF`, `Numpad1`, `IntlBackslash`). Modifier-only codes (`Shift*`, `Control*`, `Alt*`, `Meta*`, `OS*`), the fixed movement aliases (`Arrow*`) and browser keys (`Escape`, `Tab`, `F5`, `F12`, `ContextMenu`, `Unidentified`) are rejected.
 3. The Controls dialog (New Game card and pause card) edits a draft. Capture rejects a reserved code with an inline message and stays in capture mode; `Esc` cancels capture and `Tab` cancels it to keep focus moving. Outside capture, `Esc` closes an open Settings or Controls panel back to the card that opened it and returns focus to that button; on the pause card `Esc` resumes, and while fullscreen the browser owns `Esc` (nothing else happens — the pause key still closes the panel). The overlay moves focus into the dialog, wraps Tab, pulls back focus that lands behind it and returns focus when the dialog closes; the backdrop closes an open panel. A key already in use swaps the two actions; **Reset** restores the defaults.
-4. Saving persists the map and updates App state; `GameView` reads it immediately. Arrow keys remain fixed aliases for walking and aiming, so a rebind never removes them; `Ctrl`/`Meta`/`Alt` combinations stay with the browser.
+4. Saving persists the map and updates App state; `GameView` reads it immediately. Arrow keys remain fixed aliases for walking and aiming, so a rebind never removes them; `Ctrl`/`Meta`/`Alt` combinations stay with the browser. `H` cycles HUD density and is rebindable like every other action.
 
 ## Demo network scenarios
 

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { RETREAT_SECONDS, WEAPONS, WEAPON_ORDER, windLabel, windTier } from '../game/config';
-import type { GameSnapshot, WeaponId } from '../game/types';
+import type { GameSnapshot, HudDensity, WeaponId } from '../game/types';
 import { readCssColor } from '../game/canvasPalette';
 import { GAMEPLAY_COLOR_TOKENS } from '../game/palette';
-import { otherHudTeams, pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
+import { aliveCounts, killCount, otherHudTeams, pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
 import { WeaponIcon } from './WeaponIcon';
 
 interface HudProps {
   snapshot: GameSnapshot;
   paused: boolean;
+  /** Presentation-only density; the HUD stays a pure function of snapshot + density. */
+  density: HudDensity;
   onMove: (dir: -1 | 0 | 1) => void;
   onAim: (dir: -1 | 1) => void;
   onAimStop: () => void;
@@ -37,6 +39,7 @@ function useHoldRepeat(callback: () => void, active: boolean) {
 export function Hud({
   snapshot,
   paused,
+  density,
   onMove,
   onAim,
   onAimStop,
@@ -70,6 +73,44 @@ export function Hud({
   // The right panel opposes the displayed team, never the active team (#344).
   const { myTeam, enemy } = pickHudTeams(snapshot);
   const others = otherHudTeams(snapshot, myTeam?.id, enemy?.id);
+  const kills = killCount(snapshot, myTeam?.id);
+  const alive = aliveCounts(snapshot, myTeam?.id);
+  // Tap-to-peek shows the full enemy cards until the turn passes, then collapses.
+  const [peek, setPeek] = useState(false);
+  useEffect(() => {
+    setPeek(false);
+  }, [snapshot.turn, snapshot.activeTeam]);
+  const [pulseKey, setPulseKey] = useState(0);
+  const [killMsg, setKillMsg] = useState('');
+  const prevKills = useRef<Record<number, number>>({});
+  const killsKey = (snapshot.kills ?? []).join(',');
+  useEffect(() => {
+    const teamId = myTeam?.id;
+    if (teamId === undefined) return;
+    const all = snapshot.kills ?? [];
+    let displayedIncreased = false;
+    let anyIncrease = false;
+    for (let i = 0; i < all.length; i++) {
+      const now = all[i] ?? 0;
+      const prev = prevKills.current[i] ?? now;
+      if (now > prev) {
+        anyIncrease = true;
+        if (i === teamId) displayedIncreased = true;
+      }
+    }
+    // Advance baselines after comparison so same-snapshot turn changes don't hide kills.
+    for (let i = 0; i < all.length; i++) prevKills.current[i] = all[i] ?? 0;
+    if (anyIncrease) {
+      setPulseKey((k) => k + 1);
+      const msg = displayedIncreased
+        ? `Kill confirmed. ${kills} ${kills === 1 ? 'kill' : 'kills'}.`
+        : 'Kill confirmed.';
+      setKillMsg('');
+      const id = window.setTimeout(() => setKillMsg(msg), 0);
+      return () => window.clearTimeout(id);
+    }
+  }, [killsKey, kills, myTeam?.id]);
+  const showFullEnemies = density === 'full' || peek;
   const teamLabel = (t: typeof myTeam) => teamDisplayLabel(snapshot.teams, t);
   const teamPct = (t: typeof myTeam) => teamHpPercent(t);
   const weapon = WEAPONS[snapshot.weapon];
@@ -203,42 +244,66 @@ export function Hud({
           </div>
         </div>
 
-        <div className="enemy-block">
-          <div
-            className="team-panel team-panel-enemy"
-            data-testid="team-panel-1"
-            style={{ '--team-accent': enemy?.accent } as CSSProperties}
-          >
-            <div className="team-head">
-              <span className="team-name">{teamLabel(enemy)}</span>
-              <span className="team-hp" data-testid="team-1-hp">
-                {teamPct(enemy)}
-              </span>
-            </div>
-            <div className="team-bar">
-              <div
-                className="team-bar-fill"
-                style={{ width: `${Math.min(100, ((enemy?.hp ?? 0) / (enemy?.maxHp || 1)) * 100)}%` }}
-              />
-            </div>
-            <div className="worm-pips">
-              {enemy?.worms.map((w) => (
-                <span
-                  key={w.id}
-                  className={`pip ${w.alive ? '' : 'pip-dead'} ${w.active ? 'pip-active' : ''}`}
-                  title={`${w.name}: ${w.hp} HP`}
-                >
-                  {w.alive ? w.name.slice(0, 1) : '×'}
+        {showFullEnemies ? (
+          <div className="enemy-block">
+            <div
+              className="team-panel team-panel-enemy"
+              data-testid="team-panel-1"
+              style={{ '--team-accent': enemy?.accent } as CSSProperties}
+            >
+              <div className="team-head">
+                <span className="team-name">{teamLabel(enemy)}</span>
+                <span className="team-hp" data-testid="team-1-hp">
+                  {teamPct(enemy)}
                 </span>
-              ))}
+              </div>
+              <div className="team-bar">
+                <div
+                  className="team-bar-fill"
+                  style={{ width: `${Math.min(100, ((enemy?.hp ?? 0) / (enemy?.maxHp || 1)) * 100)}%` }}
+                />
+              </div>
+              <div className="worm-pips">
+                {enemy?.worms.map((w) => (
+                  <span
+                    key={w.id}
+                    className={`pip ${w.alive ? '' : 'pip-dead'} ${w.active ? 'pip-active' : ''}`}
+                    title={`${w.name}: ${w.hp} HP`}
+                  >
+                    {w.alive ? w.name.slice(0, 1) : '×'}
+                  </span>
+                ))}
+              </div>
             </div>
+            <button className="ghost-btn pause-btn" type="button" onClick={onPause} data-testid="btn-pause">
+              Pause
+            </button>
           </div>
-          <button className="ghost-btn pause-btn" type="button" onClick={onPause} data-testid="btn-pause">
-            Pause
-          </button>
-        </div>
+        ) : (
+          <div className="enemy-block">
+            <button
+              className="status-badge"
+              type="button"
+              data-testid="hud-status-badge"
+              onClick={() => setPeek((v) => !v)}
+              aria-label={`Enemy details. ${kills} kills, ${alive.mine} of ${alive.total} worms alive. Activate to ${
+                peek ? 'collapse' : 'expand'
+              }.`}
+            >
+              <span key={pulseKey} className="badge-kills" data-testid="hud-kills">
+                Kills {kills}
+              </span>
+              <span className="badge-alive" data-testid="hud-alive">
+                Alive {alive.mine}/{alive.total}
+              </span>
+            </button>
+            <button className="ghost-btn pause-btn" type="button" onClick={onPause} data-testid="btn-pause">
+              Pause
+            </button>
+          </div>
+        )}
       </div>
-      {others.length > 0 && (
+      {(density === 'full' || peek) && others.length > 0 && (
         <div className="team-strip" data-testid="team-strip">
           {others.map((t, slot) => {
             // Display slots, not roster indices: the main panels own
@@ -265,6 +330,30 @@ export function Hud({
             );
           })}
         </div>
+      )}
+      {density === 'compact' && !peek && (
+        <button
+          className="enemy-row"
+          type="button"
+          data-testid="enemy-row"
+          onClick={() => setPeek(true)}
+          aria-label="Show full enemy cards for this turn"
+        >
+          {[enemy, ...others].map((t) =>
+            t ? (
+              <span key={t.id} className="enemy-chip" style={{ '--team-accent': t.accent } as CSSProperties}>
+                <span className="team-name">{teamLabel(t)}</span>
+                <span className="team-hp">{teamPct(t)}</span>
+                <span className="team-bar">
+                  <span
+                    className="team-bar-fill"
+                    style={{ width: `${Math.min(100, (t.hp / (t.maxHp || 1)) * 100)}%` }}
+                  />
+                </span>
+              </span>
+            ) : null,
+          )}
+        </button>
       )}
 
       <div className="hud-bottom">
@@ -476,6 +565,7 @@ export function Hud({
               snapshot.timeLeft,
             )} seconds left`
           : ''}
+        {killMsg ? ` ${killMsg}` : ''}
       </div>
       {snapshot.aiThinking && <div className="ai-banner">{snapshot.teams[snapshot.activeTeam]?.name ?? 'CPU'} is ranging the shot…</div>}
       {paused && <div className="sr-only">Game paused</div>}

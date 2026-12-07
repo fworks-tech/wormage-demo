@@ -2216,7 +2216,7 @@ export class GameEngine {
       charging: this.charging,
       weapon: this.weapon,
       teams,
-      winnerTeam: this.winnerTeam,
+      kills: [...this.kills],      winnerTeam: this.winnerTeam,
       endReason: this.endReason,
       aiThinking: this.aiThinking,
       retreatLeft: this.retreatActive ? this.retreatTimer : 0,
