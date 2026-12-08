@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
 import { AIM, BASE_H, BASE_W, WEAPONS, WORM, WORLD_H, WORLD_W, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine } from './engine';
@@ -46,7 +46,18 @@ interface CaveMote {
   life: number;
   maxLife: number;
   alpha: number;
+  sway: number;
+  twinkle: number;
 }
+
+/** How each biome's cave motes move: rise (px/s, negative floats up), sway (px), twinkle rate. */
+const MOTE_STYLE: Record<string, { rise: number; sway: number; twinkle: number }> = {
+  island: { rise: -7, sway: 8, twinkle: 1.4 },
+  mesa: { rise: -2, sway: 4, twinkle: 0.5 },
+  desert: { rise: -2, sway: 5, twinkle: 0.4 },
+  canyon: { rise: -10, sway: 6, twinkle: 1.8 },
+  arctic: { rise: 3, sway: 7, twinkle: 0.9 },
+};
 
 /** Per-weapon trail look; indexed by `Projectile.weapon`. */
 const PROJECTILE_TRAILS: Partial<Record<WeaponId, { color: number; size: number; life: number }>> = {
@@ -69,6 +80,8 @@ class WormView {
   private lastWeapon: WeaponId | null = null;
   private lastHp = -1;
   private lastActive = false;
+  private readonly flash = new ColorMatrixFilter();
+  private flashLeft = 0;
   private bob = Math.random() * Math.PI * 2;
 
   constructor(worm: Worm, color: number, name: string) {
@@ -100,6 +113,7 @@ class WormView {
     this.hpText.position.set(0, -43);
     this.root.addChild(this.hpText);
 
+    this.flash.tint(0xff6b5b);
     this.drawWorm(color, 1);
   }
 
@@ -176,6 +190,11 @@ class WormView {
     this.marker.visible = worm.alive && active;
 
     if (worm.hp !== this.lastHp || active !== this.lastActive) {
+      // A hit flashes the worm; the filter only exists for those few frames.
+      if (this.lastHp >= 0 && worm.hp < this.lastHp) {
+        this.flashLeft = 0.18;
+        this.root.filters = [this.flash];
+      }
       this.lastHp = worm.hp;
       this.lastActive = active;
       this.bar.clear();
@@ -191,6 +210,10 @@ class WormView {
       this.hpText.style.fill = ratio > 0.25
         ? readPixiColor(GAMEPLAY_COLOR_TOKENS.bone)
         : readPixiColor(GAMEPLAY_COLOR_TOKENS.damage);
+    }
+    if (this.flashLeft > 0) {
+      this.flashLeft = Math.max(0, this.flashLeft - dt);
+      if (this.flashLeft === 0) this.root.filters = [];
     }
 
     this.marker.clear();
@@ -296,6 +319,7 @@ export class ArenaRenderer {
   private readonly particles: Particle[] = [];
   private readonly texts: FloatText[] = [];
   private projectileGfx = new Map<number, Graphics>();
+  private readonly projectileGlow = new Map<number, Sprite>();
   private readonly speechQueue = new SpeechQueue();
   private readonly speechBubbles: SpeechBubble[] = [];
 
@@ -333,6 +357,8 @@ export class ArenaRenderer {
     engine.terrain.onCarve = (x, y, radius) => {
       this.terrainPainter.carve(x, y, radius);
       this.terrainSprite.texture.source.update();
+      // A fresh crater gets the same interior light as a generated tunnel.
+      if (y > engine.terrain.surfaceY(x) + 8 && y < engine.terrain.waterY) this.addCaveLight(x, y, radius);
     };
 
     this.fxLayer.addChild(this.fx);
@@ -842,6 +868,7 @@ export class ArenaRenderer {
     const alive = new Set<number>();
     for (const p of this.engine.projectilesInFlight) {
       alive.add(p.id);
+      const trail = PROJECTILE_TRAILS[p.weapon] ?? PROJECTILE_TRAILS.bazooka!;
       let g = this.projectileGfx.get(p.id);
       if (!g) {
         g = this.drawProjectile(p.weapon);
@@ -854,8 +881,20 @@ export class ArenaRenderer {
         const blink = p.age > p.fuse - 0.9 ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
         g.scale.set(blink);
       }
+      let glow = this.projectileGlow.get(p.id);
+      if (!glow) {
+        glow = new Sprite(this.caveGlowTexture());
+        glow.anchor.set(0.5);
+        glow.blendMode = 'add';
+        this.projectileGlow.set(p.id, glow);
+        // Behind every projectile graphic.
+        this.projectileLayer.addChildAt(glow, 0);
+      }
+      glow.position.set(p.x, p.y);
+      glow.tint = trail.color;
+      glow.width = glow.height = trail.size * 9;
+      glow.alpha = 0.55 + Math.sin(this.time * 14 + p.id) * 0.2;
       if (Math.random() < 0.55) {
-        const trail = PROJECTILE_TRAILS[p.weapon] ?? PROJECTILE_TRAILS.bazooka!;
         this.particles.push({
           x: p.x,
           y: p.y,
@@ -875,6 +914,12 @@ export class ArenaRenderer {
       if (!alive.has(id)) {
         g.destroy();
         this.projectileGfx.delete(id);
+      }
+    }
+    for (const [id, glow] of this.projectileGlow) {
+      if (!alive.has(id)) {
+        glow.destroy();
+        this.projectileGlow.delete(id);
       }
     }
 
@@ -900,10 +945,12 @@ export class ArenaRenderer {
   }
 
   private drawSpeech(): void {
-    const { width } = this.app.screen;
+    const { width, height } = this.app.screen;
+    const viewW = width / this.baseScale;
+    const viewH = height / this.baseScale;
     const bounds = {
       left: this.cameraX,
-      right: this.cameraX + width / this.baseScale,
+      right: this.cameraX + viewW,
       top: this.cameraY,
     };
     // DOM reads stay at the canvas boundary: the bubble itself is Pixi-only.
@@ -917,6 +964,16 @@ export class ArenaRenderer {
       const bubble = this.speechBubbles[i];
       const view = views[i];
       if (!view) {
+        bubble.hide();
+        continue;
+      }
+      // A bubble and its worm belong together: off camera, neither shows.
+      const inView =
+        view.x >= bounds.left &&
+        view.x <= bounds.right &&
+        view.y >= bounds.top &&
+        view.y <= bounds.top + viewH;
+      if (!inView) {
         bubble.hide();
         continue;
       }
@@ -1136,9 +1193,11 @@ export class ArenaRenderer {
     );
     if (cuts.length === 0) return;
     const texture = this.caveGlowTexture();
+    for (const cut of cuts) this.addCaveLight(cut.x, cut.y, cut.radius);
 
     const rng = mulberry32((this.engine.terrain.seed ^ 0x7ea51) >>> 0);
     const tint = this.caveMoteTint();
+    const style = MOTE_STYLE[this.engine.terrain.theme] ?? MOTE_STYLE.island!;
     for (let i = 0; i < 120; i += 1) {
       const home = cuts[Math.floor(rng() * cuts.length)];
       const view = new Sprite(texture);
@@ -1152,11 +1211,13 @@ export class ArenaRenderer {
         homeY: home.y,
         spread: home.radius,
         vx: (rng() - 0.5) * 10,
-        vy: -4 - rng() * 8,
+        vy: style.rise - rng() * 4,
         phase: rng() * Math.PI * 2,
         life: rng() * 5,
         maxLife: 5 + rng() * 5,
         alpha: 0.18 + rng() * 0.3,
+        sway: style.sway,
+        twinkle: style.twinkle,
       };
       view.x = mote.homeX + (rng() - 0.5) * mote.spread;
       view.y = mote.homeY + (rng() - 0.5) * mote.spread;
@@ -1172,9 +1233,9 @@ export class ArenaRenderer {
       mote.life += dt;
       mote.phase += dt * 1.4;
       const view = mote.view;
-      view.x += (mote.vx + Math.sin(mote.phase) * 6) * dt;
+      view.x += (mote.vx + Math.sin(mote.phase) * mote.sway) * dt;
       view.y += mote.vy * dt;
-      view.alpha = Math.sin(Math.min(1, mote.life / mote.maxLife) * Math.PI) * mote.alpha;
+      view.alpha = Math.sin(Math.min(1, mote.life / mote.maxLife) * Math.PI) * mote.alpha * (0.7 + 0.3 * Math.sin(mote.phase * mote.twinkle));
       // Motes are drawn above the sky, so they must stay in cave air.
       const underground = view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4;
       view.visible = underground;
@@ -1185,6 +1246,17 @@ export class ArenaRenderer {
         view.y = mote.homeY + Math.cos(mote.phase * 1.3) * mote.spread * 0.4;
       }
     }
+  }
+
+  /** Additive interior light for one carved circle; runtime craters call it too. */
+  private addCaveLight(x: number, y: number, radius: number): void {
+    const view = new Sprite(this.caveGlowTexture());
+    view.anchor.set(0.5);
+    view.tint = this.caveMoteTint();
+    view.blendMode = 'add';
+    view.width = view.height = Math.max(18, radius * 3.4);
+    view.alpha = 0.14;
+    this.caveLayer.addChild(view);
   }
 
   /** Light beams from the trench mouths, blurred and drawn under the terrain. */

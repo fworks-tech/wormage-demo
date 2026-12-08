@@ -24,10 +24,11 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
    `waterY`, so a carved hole reveals dark rock instead of the sky, and the sea
    below stays visible. Reused by the menu backdrop.
 2. **Water** - animated `Graphics`.
-3. **Cave ambience** - additive glow sprites seeded from `generationCuts`,
-   drawn *below* the terrain sprite. Opaque rock hides them, cave holes show
-   them: no mask needed (`ParticleContainer` cannot take masks or filters in
-   PixiJS 8).
+3. **Cave ambience and light** - additive glow sprites seeded from
+   `generationCuts` (motes and interior light, the latter also added for runtime
+   craters), drawn *below* the terrain sprite. Opaque rock hides them, cave
+   holes show them: no mask needed (`ParticleContainer` cannot take masks or
+   filters in PixiJS 8).
 4. **Terrain sprite** - the `TerrainPainter` canvas: surface, subsoil, cave
    lining, erased tunnels.
 5. Entities, FX, speech, aim, overlay.
@@ -53,11 +54,9 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
 - **Additive sprites** (`blendMode = 'add'`) for cave motes, tinted per biome.
 - **Light shafts** from the trench mouths: additive gradient sprites drawn under
   the terrain, so rock occludes them and the mouth glows into the tunnel.
-- **Interior cave light**: a soft glow per carved circle, painted into the
-  subsoil backdrop with one scaled 64 px glow canvas (no RNG), so tunnels read
-  as lit rooms instead of flat dark holes. Measured one-time cost on desktop:
-  sky + backdrop paint stayed single-digit ms per map/seed, same order as
-  before the glow.
+- **Interior cave light**: a soft additive glow per carved circle, drawn as
+  Pixi sprites under the terrain so rock still occludes it; runtime craters get
+  the same light through `onCarve`, so destroyed ground stays lit consistently.
 - **Layer-order occlusion** instead of masks for ambience.
 - **Token-driven palettes** per map (`MAP_SCENE_TOKENS`, `--subsoil-*`).
 
