@@ -96,6 +96,33 @@ test('painted surface and collision surface agree within half a cell', () => {
   }
 });
 
+test('every carved cave pocket is reachable from the trench mouths', () => {
+  for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
+    for (const seed of [424242, 10]) {
+      const terrain = new Terrain(seed, map);
+      // Flood from the mouths at cell resolution.
+      const reached = new Set<number>();
+      const queue: Array<[number, number]> = terrain.shafts.map((x) => [x, Math.ceil((terrain.surfaceY(x) + 2) / 4) * 4]);
+      while (queue.length > 0) {
+        const [x, y] = queue.pop()!;
+        if (x < 0 || x >= WORLD_W || y < 0 || y >= terrain.waterY) continue;
+        const key = y * 10000 + x;
+        if (reached.has(key)) continue;
+        reached.add(key);
+        if (terrain.isSolid(x, y)) continue;
+        queue.push([x - 4, y], [x + 4, y], [x, y - 4], [x, y + 4]);
+      }
+      for (let x = 40; x < WORLD_W - 40; x += 8) {
+        const start = Math.ceil((terrain.surfaceY(x) + 40) / 4) * 4;
+        for (let y = start; y < terrain.waterY - 8; y += 4) {
+          if (terrain.isSolid(x, y)) continue;
+          expect(reached.has(y * 10000 + x), `${map} seed ${seed} air at (${x},${y}) reaches a mouth`).toBe(true);
+        }
+      }
+    }
+  }
+}, 30000);
+
 const maskHash = (mask: Uint8Array): number => {
   let h = 0x811c9dc5;
   for (const b of mask) {
