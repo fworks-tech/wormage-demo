@@ -1277,6 +1277,23 @@ test('create and join reject a client built for another engine version', async (
   assert.equal(meta.players.length, 1);
 });
 
+test('create and join reject a client that omits the engine version', async () => {
+  const ddb = makeMockDdb();
+  // JSON drops undefined, so this sends no engineVersion at all.
+  const missingCreate = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice', engineVersion: undefined }), ddb);
+  assert.equal(missingCreate.statusCode, 409);
+  assert.match(JSON.parse(missingCreate.body).message, /engine version mismatch/);
+  assert.equal([...ddb.store.keys()].filter((k) => k.startsWith('ONLINE#')).length, 0);
+
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  assert.equal(c.statusCode, 201);
+  const code = JSON.parse(c.body).code;
+  const missingJoin = await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob', engineVersion: undefined }), code, ddb);
+  assert.equal(missingJoin.statusCode, 409);
+  assert.match(JSON.parse(missingJoin.body).message, /engine version mismatch/);
+  assert.equal(ddb.store.get(`ONLINE#${code}#META`).players.length, 1);
+});
+
 test('join commits only against the room instance it read', async () => {
   const newRoom = async (options) => {
     const ddb = makeMockDdb(options);

@@ -485,6 +485,14 @@ test('MSW handlers reject a client built for another engine version before creat
     expect(joined.status).toBe(409);
     // The rejected join did not claim a slot.
     expect(getOnlineMatch(match.code)!.players).toHaveLength(1);
+
+    // No version at all is rejected too: a cached older client must not open a
+    // room it cannot enter.
+    const omittedCreate = await post('/api/matches/online', { playerId: 'p1', playerName: 'Alice' });
+    expect(omittedCreate.status).toBe(409);
+    const omittedJoin = await post(`/api/matches/online/${match.code}/join`, { playerId: 'p2', playerName: 'Bob' });
+    expect(omittedJoin.status).toBe(409);
+    expect(getOnlineMatch(match.code)!.players).toHaveLength(1);
   } finally {
     server.close();
     vi.unstubAllGlobals();
