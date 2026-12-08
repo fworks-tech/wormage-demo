@@ -211,7 +211,9 @@ export class Terrain {
           if (next.includes(group)) continue;
           // An empty column ends the run: do not join across a trench gap.
           if (group[group.length - 1].cx !== span.cx - 1) continue;
-          const diff = Math.abs(group[group.length - 1].floor - span.floor);
+          // Anchor to the group's first span: a long slope must not drift
+          // the recorded floor away from its extremes.
+          const diff = Math.abs(group[0].floor - span.floor);
           if (diff < bestDiff) {
             bestDiff = diff;
             match = group;

@@ -836,7 +836,7 @@ export class GameEngine {
     const free = (x: number) => taken.every((other) => Math.abs(other - x) >= 22);
     // The worm body is 22 px wide: a clear centre column can still clip a wall.
     const bodyClear = (x: number, floor: number) => {
-      for (let dy = 4; dy <= 20; dy += 4) {
+      for (const dy of [4, 8, 12, 16, 20, 22]) {
         if (this.terrain.isSolid(x, floor - dy) || this.terrain.isSolid(x - WORM.radius, floor - dy) || this.terrain.isSolid(x + WORM.radius, floor - dy)) return false;
       }
       return true;
@@ -855,7 +855,7 @@ export class GameEngine {
       return null;
     };
     // Prefer the chamber's own floor and a free spot; widen only when nothing fits.
-    return scan(24, true, true) ?? scan(Infinity, true, true) ?? scan(Infinity, false, false)
+    return scan(24, true, true) ?? scan(30, true, true) ?? scan(Infinity, true, false) ?? scan(Infinity, false, false)
       ?? { x: chamber.x, y: this.terrain.groundY(chamber.x, chamber.y - 30, 60) ?? chamber.y };
   }
 
@@ -892,12 +892,15 @@ export class GameEngine {
     for (const chamber of this.caveTeams.values()) {
       const crates = 1 + (rng() < 0.5 ? 1 : 0);
       for (let i = 0; i < crates; i += 1) {
-        const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
-        const y = this.caveFloor(chamber, x);
-        if (y === null) continue;
-        if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < 70))) continue;
-        if (this.loot.some((item) => Math.hypot(item.x - x, item.y - (y - 12)) < 48)) continue;
-        this.loot.push({ id: ++this.lootId, x, y: y - 12, vx: 0, vy: 0, kind: i === 0 ? 'ammo' : 'secret', armed: false, fuse: 0, ammoGrant: i === 0 ? 1 : 2 });
+        for (let tries = 0; tries < 4; tries += 1) {
+          const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
+          const y = this.caveFloor(chamber, x);
+          if (y === null) continue;
+          if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < 70))) continue;
+          if (this.loot.some((item) => Math.hypot(item.x - x, item.y - (y - 12)) < 48)) continue;
+          this.loot.push({ id: ++this.lootId, x, y: y - 12, vx: 0, vy: 0, kind: i === 0 ? 'ammo' : 'secret', armed: false, fuse: 0, ammoGrant: i === 0 ? 1 : 2 });
+          break;
+        }
       }
     }
   }
@@ -1052,28 +1055,31 @@ export class GameEngine {
     for (const chamber of this.terrain.chambers) {
       if (caveMobs <= 0) break;
       if (caveChambers.has(chamber)) continue;
-      const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
-      const floor = this.caveFloor(chamber, x);
-      if (floor === null) continue;
-      const y = floor - MOB.radius;
-      if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < CAVE_MOB_GAP))) continue;
-      if (this.loot.some((item) => Math.hypot(item.x - x, item.y - y) < 48)) continue;
-      if (this.mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 48)) continue;
-      this.mobs.push({
-        id: ++this.mobId,
-        x,
-        y,
-        vy: 0,
-        hp: MOB.maxHp,
-        maxHp: MOB.maxHp,
-        damage: MOB.damage,
-        speed: MOB.speed,
-        radius: MOB.radius,
-        alive: true,
-        moveDir: 0,
-        moveLeft: 0,
-      });
-      caveMobs -= 1;
+      for (let tries = 0; tries < 4; tries += 1) {
+        const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
+        const floor = this.caveFloor(chamber, x);
+        if (floor === null) continue;
+        const y = floor - MOB.radius;
+        if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < CAVE_MOB_GAP))) continue;
+        if (this.loot.some((item) => Math.hypot(item.x - x, item.y - y) < 48)) continue;
+        if (this.mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 48)) continue;
+        this.mobs.push({
+          id: ++this.mobId,
+          x,
+          y,
+          vy: 0,
+          hp: MOB.maxHp,
+          maxHp: MOB.maxHp,
+          damage: MOB.damage,
+          speed: MOB.speed,
+          radius: MOB.radius,
+          alive: true,
+          moveDir: 0,
+          moveLeft: 0,
+        });
+        caveMobs -= 1;
+        break;
+      }
     }
   }
 
