@@ -211,11 +211,16 @@ function makeMockDdb(options = {}) {
 }
 
 function ev(method, path, query = {}, body) {
+  // The real client always sends its rules version on create/join; mirror it
+  // so the admission preflight is exercised like production.
+  const payload = body && method === 'POST' && /^\/api\/matches\/online(\/[^/]+\/join)?$/.test(path)
+    ? { engineVersion: ENGINE_VERSION, ...body }
+    : body;
   return {
     requestContext: { http: { method, sourceIp: '203.0.113.1' } },
     rawPath: path,
     queryStringParameters: query,
-    body: body ? JSON.stringify(body) : undefined,
+    body: payload ? JSON.stringify(payload) : undefined,
   };
 }
 
