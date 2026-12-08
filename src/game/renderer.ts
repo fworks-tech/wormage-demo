@@ -307,6 +307,9 @@ export class ArenaRenderer {
   readonly terrainPainter: TerrainPainter;
   private readonly terrainSprite: Sprite;
   private readonly water = new Graphics();
+  private readonly waterSurface = new Graphics();
+  private waterPainted = false;
+  private vignetteSize = '';
   private readonly aim = new Graphics();
   private readonly rope = new Graphics();
   private readonly fx = new Graphics();
@@ -345,6 +348,7 @@ export class ArenaRenderer {
     const sky = this.buildSky();
     this.terrainLayer.addChild(sky);
     this.terrainLayer.addChild(this.water);
+    this.terrainLayer.addChild(this.waterSurface);
 
     this.terrainPainter = new TerrainPainter(engine.terrain);
     this.terrainSprite = new Sprite(Texture.from(this.terrainPainter.canvas));
@@ -476,10 +480,19 @@ export class ArenaRenderer {
   }
 
   private buildVignette(): void {
-    this.overlay.removeChildren();
-    this.clouds.length = 0;
     const W = this.app.screen.width;
     const H = this.app.screen.height;
+    // Resize fires repeatedly (window drag, fullscreen): rebuild only on a real
+    // size change and dispose the old overlay, or every resize leaks a canvas
+    // texture.
+    const size = `${W}x${H}`;
+    if (size === this.vignetteSize) return;
+    this.vignetteSize = size;
+    for (const child of this.overlay.removeChildren()) {
+      if (child instanceof Sprite) child.destroy({ texture: true, textureSource: true });
+      else child.destroy({ children: true });
+    }
+    this.clouds.length = 0;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -1281,20 +1294,35 @@ export class ArenaRenderer {
 
   private drawWater(): void {
     const waterY = this.engine.terrain.waterY;
-    this.water.clear();
-    this.water.rect(0, waterY, WORLD_W, WORLD_H - waterY).fill({ color: 0x0a1c22, alpha: 0.55 });
-    for (let i = 0; i < 4; i += 1) {
-      const y = waterY + 5 + i * 10;
-      this.water
-        .moveTo(0, y)
-        .lineTo(WORLD_W, y)
-        .stroke({ width: 1, color: i % 2 ? 0x8fd7d7 : 0xe8ad68, alpha: 0.12 });
+    // The body never moves: paint it once instead of clearing 3840 px every frame.
+    if (!this.waterPainted) {
+      this.waterPainted = true;
+      this.water.rect(0, waterY, WORLD_W, WORLD_H - waterY).fill({ color: 0x0a1c22, alpha: 0.55 });
+      for (let i = 0; i < 4; i += 1) {
+        const y = waterY + 5 + i * 10;
+        this.water
+          .moveTo(0, y)
+          .lineTo(WORLD_W, y)
+          .stroke({ width: 1, color: i % 2 ? 0x8fd7d7 : 0xe8ad68, alpha: 0.12 });
+      }
     }
+    // Only the surface animates: a slow swell with a second, deeper crest.
     const phase = this.time * 0.8;
-    this.water
-      .moveTo(0, waterY + 2)
-      .lineTo(WORLD_W, waterY + 2)
-      .stroke({ width: 2, color: 0x9fd8d0, alpha: 0.2 + Math.sin(phase) * 0.04 });
+    const step = 48;
+    const points = Math.ceil(WORLD_W / step);
+    this.waterSurface.clear();
+    this.waterSurface.moveTo(0, waterY + 2 + Math.sin(phase) * 1.5);
+    for (let i = 1; i <= points; i += 1) {
+      const x = i * step;
+      this.waterSurface.lineTo(x, waterY + 2 + Math.sin(phase + x * 0.006) * 1.5);
+    }
+    this.waterSurface.stroke({ width: 2, color: 0x9fd8d0, alpha: 0.2 + Math.sin(phase) * 0.04 });
+    this.waterSurface.moveTo(0, waterY + 7 + Math.sin(phase * 0.7 + 1) * 2);
+    for (let i = 1; i <= points; i += 1) {
+      const x = i * step;
+      this.waterSurface.lineTo(x, waterY + 7 + Math.sin(phase * 0.7 + 1 + x * 0.004) * 2);
+    }
+    this.waterSurface.stroke({ width: 1, color: 0xe8ad68, alpha: 0.08 + Math.sin(phase * 0.7) * 0.02 });
   }
 
   private animateClouds(dt: number, paused: boolean): void {
