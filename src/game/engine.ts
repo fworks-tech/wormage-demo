@@ -1209,25 +1209,7 @@ export class GameEngine {
     const attacked = target.canAttack;
     mob.moveDir = attacked ? 0 : dx >= 0 ? 1 : -1;
     mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
-    if (attacked) {
-      target.w.hp = Math.max(0, target.w.hp - mob.damage);
-      // Surface the hit the same way weapon damage does: without a hurt
-      // event the HUD total moves with no visible cause (reported in #337).
-      // Physics stay untouched; a mob bite must not ragdoll the worm.
-      this.events.push({ type: 'hurt', x: target.w.x, y: target.w.y - 26, amount: mob.damage, wormId: target.w.id, source: 'mob' });
-      this.logDebug('combat.hurt', 'Worm hurt by mob', {
-        wormId: target.w.id,
-        teamId: target.w.teamId,
-        amount: mob.damage,
-        mobId: mob.id,
-        x: Math.round(target.w.x),
-        y: Math.round(target.w.y),
-      }, 'mob', `mob-${mob.id}`);
-      if (target.w.hp <= 0) {
-        target.w.alive = false;
-        this.events.push({ type: 'death', x: target.w.x, y: target.w.y, color: this.teams[target.w.teamId].color, wormId: target.w.id });
-      }
-    }
+    if (attacked) this.biteWorm(mob, target.w);
     this.logDebug('mob.order', 'Mob movement ordered', {
       mobId: mob.id,
       from: { x: Math.round(mob.x), y: Math.round(mob.y) },
@@ -1246,6 +1228,26 @@ export class GameEngine {
     if (attacked && target.w.hp <= 0) {
       this.logDebug('mob.kill', 'Mob killed worm', { mobId: mob.id, wormId: target.w.id }, 'mob', `mob-${mob.id}`);
     }
+  }
+
+  /** Apply a mob bite: damage, hurt/death events and the combat log. */
+  private biteWorm(mob: Mob, worm: Worm): void {
+    worm.hp = Math.max(0, worm.hp - mob.damage);
+    // Surface the hit the same way weapon damage does: without a hurt event
+    // the HUD total moves with no visible cause (reported in #337). Physics
+    // stay untouched; a mob bite must not ragdoll the worm.
+    this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: mob.damage, wormId: worm.id, source: 'mob' });
+    this.logDebug('combat.hurt', 'Worm hurt by mob', {
+      wormId: worm.id,
+      teamId: worm.teamId,
+      amount: mob.damage,
+      mobId: mob.id,
+      x: Math.round(worm.x),
+      y: Math.round(worm.y),
+    }, 'mob', `mob-${mob.id}`);
+    if (worm.hp > 0) return;
+    worm.alive = false;
+    this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
   }
 
   /** Voxel line of sight: true when no rock cell lies between two points. */
