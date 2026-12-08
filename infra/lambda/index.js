@@ -969,8 +969,11 @@ async function joinOnlineMatch(event, rawCode, ddbClient = ddb, authenticatedPla
       Key: { pk: `ONLINE#${code}`, sk: 'META' },
       UpdateExpression: 'SET players = list_append(players, :p), #s = :ready, activeTeam = :at, turn = :t, turnStartedAt = :ts, expiresAt = :exp',
       ExpressionAttributeNames: { '#s': 'status' },
-      ExpressionAttributeValues: { ':p': [newPlayer], ':ready': 'ready', ':max': match.maxPlayers || 2, ':at': 0, ':t': 1, ':ts': now, ':exp': onlineExpiresAt() },
-      ConditionExpression: 'size(players) < :max',
+      ExpressionAttributeValues: { ':p': [newPlayer], ':ready': 'ready', ':max': match.maxPlayers || 2, ':at': 0, ':t': 1, ':ts': now, ':exp': onlineExpiresAt(), ':engine': match.engineVersion, ':created': match.createdAt },
+      // Capacity alone could land on a different room: a code can be reissued
+      // after TTL expiry between this read and the write. Pin the inspected
+      // instance (and its rules version) in the commit.
+      ConditionExpression: 'size(players) < :max AND engineVersion = :engine AND createdAt = :created',
     }));
   } catch (err) {
     if (err && err.name === 'ConditionalCheckFailedException') {
@@ -979,7 +982,10 @@ async function joinOnlineMatch(event, rawCode, ddbClient = ddb, authenticatedPla
         Key: { pk: `ONLINE#${code}`, sk: 'META' },
       }));
       if (!after.Item) return json(404, { message: 'match not found' });
-      return json(409, { message: 'match is full' });
+      if (Array.isArray(after.Item.players) && after.Item.players.length >= (after.Item.maxPlayers || 2)) {
+        return json(409, { message: 'match is full' });
+      }
+      return json(409, { message: 'match changed, try again' });
     }
     throw err;
   }
