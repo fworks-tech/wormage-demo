@@ -61,11 +61,11 @@ Terrain, worms, explosions, HUD and sounds are generated at runtime.
 
 ## 9. Fixed world, camera-panning renderer
 
-The simulation uses a fixed 3840×2160 world by default, three times the 1280×720 render reference. The renderer keeps one scale transform and pans a camera through that world; `?mapSize=1` provides a fixed 1280×720 debug arena.
+The simulation uses a fixed 3840×1440 world by default: three 1280×720 screens wide, two tall. The renderer keeps one scale transform and pans a camera through that world; `?mapSize=1` provides a fixed 1280×720 debug arena.
 
-**Why:** balance, AI ranges and terrain generation stay meaningful on every device; input is mapped with one inverse transform, while the larger world gives landscape screens a full arena instead of letterbox bars.
+**Why:** balance, AI ranges and terrain generation stay meaningful on every device; input is mapped with one inverse transform, while the larger world gives landscape screens a full arena instead of letterbox bars. The vertical third screen was removed in #416 because everything below the water line is unused.
 
-**Cost:** very tall viewports can expose empty space beyond the fixed world, and the 1× debug arena letterboxes. The alternative (resizing the simulation world) changes gameplay per viewport.
+**Cost:** very tall viewports can expose empty space beyond the fixed world (portrait is gated), and the 1× debug arena letterboxes. The alternative (resizing the simulation world) changes gameplay per viewport.
 
 ## 10. Settings are snapshotted per match
 

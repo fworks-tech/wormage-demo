@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CAVE_CLEARANCE, CRUST_MIN, WATER_Y, WORLD_W, clampWaterY, waterYFor } from '../../src/game/config';
+import { CAVE_CLEARANCE, CRUST_MIN, WATER_BY_MAP, WATER_Y, WORLD_H, WORLD_W, clampWaterY, waterYFor } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { Terrain } from '../../src/game/terrain';
 import type { MatchConfig, Phase, Projectile } from '../../src/game/types';
@@ -107,10 +107,10 @@ const maskHash = (mask: Uint8Array): number => {
 
 test('island mask is pinned', () => {
   // Island is the classic map: any change here is a rules change. The hashes
-  // were regenerated when surface smoothing landed (ENGINE_VERSION 6) and now
-  // guard against accidental drift.
+  // were regenerated when surface smoothing landed (ENGINE_VERSION 6) and when
+  // the world height was cut to 2x (#416); they guard against accidental drift.
   expect([424242, 777, 1].map((seed) => maskHash(new Terrain(seed, 'island').mask))).toEqual([
-    875994834, 681515508, 746891035,
+    431752914, 2653432308, 946750235,
   ]);
 });
 
@@ -212,9 +212,17 @@ test('canyon spawns keep clear of shaft mouths', () => {
 test('sea levels clamp into small worlds', () => {
   expect(clampWaterY(1150, 720)).toBe(672);
   expect(clampWaterY(668, 720)).toBe(668);
-  expect(clampWaterY(1150, 2160)).toBe(1150);
+  expect(clampWaterY(1150, WORLD_H)).toBe(1150);
   // The default test world is full-size, so generation is unchanged.
   expect(new Terrain(SEED, 'canyon').waterY).toBe(waterYFor('canyon'));
+});
+
+test('every map sea level fits the world with margin', () => {
+  // A future deeper map must not be silently clamped by clampWaterY.
+  for (const level of Object.values(WATER_BY_MAP)) {
+    expect(level).toBeLessThanOrEqual(WORLD_H - 48);
+    expect(clampWaterY(level)).toBe(level);
+  }
 });
 
 test('every shaft reaches both tunnel bands', () => {

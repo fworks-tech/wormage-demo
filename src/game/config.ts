@@ -7,8 +7,13 @@ export const BASE_W = 1280;
 export const BASE_H = 720;
 const scaleParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('mapSize') : null;
 export const WORLD_SCALE = scaleParam === '1' ? 1 : 3;
+/**
+ * Vertical scale stays at 2x (#416): gameplay lives above the water line, so
+ * the third row of screens was empty water. Every sea level fits with margin.
+ */
+export const WORLD_SCALE_Y = scaleParam === '1' ? 1 : 2;
 export const WORLD_W = BASE_W * WORLD_SCALE;
-export const WORLD_H = BASE_H * WORLD_SCALE;
+export const WORLD_H = BASE_H * WORLD_SCALE_Y;
 export const WATER_Y = 668;
 
 /**
