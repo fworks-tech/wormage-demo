@@ -57,7 +57,7 @@ export const CRUST_MIN = 48;
 export const CAVE_CLEARANCE = 20;
 
 export interface CaveLayout {
-  /** Depths below the sea level, carved in order. Island has no caverns. */
+  /** Distances above the sea level, carved in order. Island has no caverns. */
   levels: readonly number[];
   /** Tunnel radius range. Keep the minimum above CAVE_CLEARANCE plus overlap. */
   radius: readonly [number, number];
