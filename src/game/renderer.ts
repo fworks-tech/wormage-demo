@@ -6,10 +6,9 @@ import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
 import { previewFlight } from './ai';
 import { TerrainPainter } from './terrain-painter';
 import { mulberry32 } from './terrain';
-import { paintSky } from './sky';
-import { paintSubsoilBackdrop } from './subsoil';
+import { paintSky, paintSubsoilBackdrop } from './sky';
 import { readPixiColor } from './canvasPalette';
-import { GAMEPLAY_COLOR_TOKENS } from './palette';
+import { GAMEPLAY_COLOR_TOKENS, MAP_SCENE_TOKENS } from './palette';
 import { SpeechQueue, type SpeechContext, type SpeechView } from './speech';
 import { SpeechBubble } from './speech-bubble';
 
@@ -291,7 +290,6 @@ export class ArenaRenderer {
   private readonly clouds: Container[] = [];
   private readonly caveLayer = new Container();
   private readonly caveMotes: CaveMote[] = [];
-  private caveMoteTexture: Texture | null = null;
   private readonly wormViews = new Map<string, WormView>();
   private readonly particles: Particle[] = [];
   private readonly texts: FloatText[] = [];
@@ -1072,18 +1070,20 @@ export class ArenaRenderer {
   }
 
   private caveMoteTint(): number {
-    switch (this.engine.terrain.theme) {
-      case 'arctic': return 0xbfe8ff;
-      case 'canyon': return 0xff9a55;
-      case 'desert': return 0xe8c98a;
-      case 'mesa': return 0xd8a86a;
-      default: return 0x9fe37d;
-    }
+    const palette = MAP_SCENE_TOKENS[this.engine.terrain.theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
+    return readPixiColor(palette.mote);
   }
 
   /** Additive motes seeded inside the carved tunnels, drawn under the terrain. */
   private buildCaveAmbience(): void {
-    const cuts = this.engine.terrain.generationCuts.filter((cut) => cut.radius >= 12);
+    const terrain = this.engine.terrain;
+    // Only circles fully underground: a ramp-mouth cut is open to the sky and
+    // its motes would show above the surface.
+    const cuts = terrain.generationCuts.filter((cut) =>
+      cut.radius >= 12 &&
+      cut.y - cut.radius > terrain.surfaceY(cut.x) + 8 &&
+      cut.y + cut.radius < terrain.waterY,
+    );
     if (cuts.length === 0) return;
     const canvas = document.createElement('canvas');
     canvas.width = 16;
@@ -1096,13 +1096,13 @@ export class ArenaRenderer {
     glow.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, 16, 16);
-    this.caveMoteTexture = Texture.from(canvas);
+    const texture = Texture.from(canvas);
 
     const rng = mulberry32((this.engine.terrain.seed ^ 0x7ea51) >>> 0);
     const tint = this.caveMoteTint();
     for (let i = 0; i < 120; i += 1) {
       const home = cuts[Math.floor(rng() * cuts.length)];
-      const view = new Sprite(this.caveMoteTexture);
+      const view = new Sprite(texture);
       view.anchor.set(0.5);
       view.tint = tint;
       view.blendMode = 'add';
@@ -1128,6 +1128,7 @@ export class ArenaRenderer {
 
   private updateCaveAmbience(dt: number, paused: boolean): void {
     if (paused) return;
+    const terrain = this.engine.terrain;
     for (const mote of this.caveMotes) {
       mote.life += dt;
       mote.phase += dt * 1.4;
@@ -1135,8 +1136,11 @@ export class ArenaRenderer {
       view.x += (mote.vx + Math.sin(mote.phase) * 6) * dt;
       view.y += mote.vy * dt;
       view.alpha = Math.sin(Math.min(1, mote.life / mote.maxLife) * Math.PI) * mote.alpha;
+      // Motes are drawn above the sky, so they must stay in cave air.
+      const underground = view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4;
+      view.visible = underground;
       const strayed = Math.abs(view.x - mote.homeX) > mote.spread || Math.abs(view.y - mote.homeY) > mote.spread;
-      if (mote.life >= mote.maxLife || strayed || this.engine.terrain.isSolid(view.x, view.y)) {
+      if (mote.life >= mote.maxLife || strayed || !underground || terrain.isSolid(view.x, view.y)) {
         mote.life = 0;
         view.x = mote.homeX + Math.sin(mote.phase) * mote.spread * 0.4;
         view.y = mote.homeY + Math.cos(mote.phase * 1.3) * mote.spread * 0.4;

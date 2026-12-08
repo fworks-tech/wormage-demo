@@ -19,7 +19,7 @@ PixiJS techniques are in use now versus planned. Colors live in
 
 Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
 
-1. **Sky canvas** - `paintSky` plus `paintSubsoilBackdrop` (`src/game/subsoil.ts`),
+1. **Sky canvas** - `paintSky` plus `paintSubsoilBackdrop` (`src/game/sky.ts`),
    painted into the same canvas. The backdrop fills from `surfaceAt(x)` to
    `waterY`, so a carved hole reveals dark rock instead of the sky, and the sea
    below stays visible. Reused by the menu backdrop.

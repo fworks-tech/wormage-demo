@@ -308,12 +308,14 @@ export class TerrainPainter {
     }
     ctx.restore();
 
-    // Interior mineral glints, sampled so the cost stays bounded.
+    // Mineral glints on the wall: still source-atop so nothing floats in the
+    // open air of a tunnel.
     ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
     for (const cut of cuts) {
       if (cut.radius < 14 || rng() > 0.18) continue;
       const angle = rng() * Math.PI * 2;
-      const dist = cut.radius * (0.55 + rng() * 0.4);
+      const dist = cut.radius + (rng() - 0.5) * 5;
       ctx.globalAlpha = 0.12 + rng() * 0.2;
       ctx.fillStyle = rng() > 0.5 ? lit : deep;
       ctx.beginPath();
