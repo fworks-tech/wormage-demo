@@ -87,3 +87,7 @@ arena keeps visible water instead of drowning the map off-screen.
   cavern mobs `CAVE_MOB_GAP` away from them and mobs not targeting a cave team
   before its first turn. Two-team matches never spawn underground. Worm
   positions shift, so older replays return 409.
+- v9 (#430) gives mobs an alarm level: proximity to a worm they can see and
+  walk to, muzzle and blast noise in line of sight, retaliation when hit, and
+  fear at low HP that makes them flee. Alarm decays and draws no RNG, so seeded
+  streams keep their draws, but mob movement changes: older replays return 409.

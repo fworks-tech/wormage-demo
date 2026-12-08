@@ -827,6 +827,14 @@ export class ArenaRenderer {
       const bw = 28;
       this.mobGfx.rect(x - bw / 2, y - r - 9, bw, 3).fill(0x101a1c);
       this.mobGfx.rect(x - bw / 2, y - r - 9, bw * (mob.hp / mob.maxHp), 3).fill(0xff6b5b);
+      // Alarm glyph above the bar: pale when curious, red when enraged.
+      const alert = Math.max(mob.threat, mob.fear * 0.5);
+      if (alert > 0.05) {
+        const color = alert >= 0.66 ? 0xff3b3b : alert >= 0.33 ? 0xffd166 : 0xf4ead7;
+        const pulse = 0.7 + 0.3 * Math.sin(this.time * 8);
+        this.mobGfx.roundRect(x - 1.5, y - r - 24, 3, 8, 1.5).fill({ color, alpha: pulse });
+        this.mobGfx.circle(x, y - r - 13.5, 1.8).fill({ color, alpha: pulse });
+      }
     }
 
     // Loot (mines, ammo, secrets) — rendered in the arena so mines are visible.

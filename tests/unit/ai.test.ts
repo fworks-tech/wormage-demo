@@ -673,6 +673,12 @@ test('shotgun pellets directly damage a mob at close range', () => {
     alive: true,
     moveDir: 0,
     moveLeft: 0,
+    threat: 0,
+    alertX: shooter.x + 60,
+    alertY: ground - 18,
+    alertTeam: null,
+    alertAge: 8,
+    fear: 0,
   });
 
   engine.fire();
@@ -729,6 +735,12 @@ test('the CPU shoots an adjacent mob instead of idling (report 1654c9da)', () =>
     alive: true,
     moveDir: 0,
     moveLeft: 0,
+    threat: 0,
+    alertX: mobX,
+    alertY: mobGround - 18,
+    alertTeam: null,
+    alertAge: 8,
+    fear: 0,
   });
   engine.teams[1].ammo = { bazooka: Infinity, grenade: 3, shotgun: 4, dynamite: 2, medkit: 2, shield: 1 };
   engine.activeTeam = 1;

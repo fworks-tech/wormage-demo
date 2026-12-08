@@ -6,6 +6,7 @@ type SfxName =
   | 'jump'
   | 'bounce'
   | 'hurt'
+  | 'bite'
   | 'death'
   | 'splash'
   | 'turn'
@@ -114,6 +115,11 @@ export class SoundKit {
         break;
       case 'hurt':
         tone(180, 90, 0.16, 'sawtooth', 0.25);
+        break;
+      case 'bite':
+        // Short muffled chomp for mob bites; the hurt zap stays for damage.
+        noiseBurst(0.08, 520, 0.3);
+        tone(110, 55, 0.09, 'triangle', 0.22);
         break;
       case 'death':
         tone(320, 60, 0.7, 'triangle', 0.3);

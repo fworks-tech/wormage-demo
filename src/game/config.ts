@@ -259,6 +259,23 @@ export const MOB = {
   supportRange: 80,
   landingRange: 18,
   maxGroundStep: 40,
+  /** Radius in which a mob notices worms, shots and blasts. */
+  senseRange: 420,
+  /** Alarm cap and the fraction lost per second with nothing new. */
+  maxThreat: 1,
+  threatDecay: 0.08,
+  /** Alarm at point blank, before the distance falloff inside senseRange. */
+  proximityThreat: 0.6,
+  shotNoiseThreat: 0.4,
+  blastNoiseThreat: 0.6,
+  /** A mob that takes damage remembers the source at full alarm. */
+  retaliateThreat: 1,
+  /** Seconds after which the mob forgets where the alarm came from. */
+  alertMemory: 8,
+  /** HP fraction where fear starts; it reaches 1 at 0 HP. */
+  fearHp: 0.5,
+  /** `threat * (0.5 + fear)` at or above this makes a mob flee. */
+  fleeThreshold: 0.55,
 } as const;
 
 export const SHOTGUN = { spread: 0.08 } as const;

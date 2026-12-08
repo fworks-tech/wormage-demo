@@ -28,7 +28,7 @@ import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
 import { Terrain, COLS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
-import { clampAngle, isUsefulAiShot, mirrorAngle, planAiShot, planAiTurn, planRopeClimb } from './ai';
+import { clampAngle, isUsefulAiShot, mirrorAngle, mobReachable, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
 import type {
@@ -86,6 +86,16 @@ interface Mob {
   alive: boolean;
   moveDir: -1 | 0 | 1;
   moveLeft: number;
+  /** Stored alarm 0..maxThreat from proximity, noise and retaliation. */
+  threat: number;
+  /** Strongest known disturbance, used to retaliate or flee. */
+  alertX: number;
+  alertY: number;
+  alertTeam: number | null;
+  /** Seconds since the last stimulus; the source is forgotten after MOB.alertMemory. */
+  alertAge: number;
+  /** 0..1 fear from lost HP, read by the renderer. */
+  fear: number;
 }
 
 export class GameEngine {
@@ -775,6 +785,8 @@ export class GameEngine {
         });
       }
     }
+    // Muzzle noise wakes nearby mobs that can see the flash.
+    this.alertNearbyMobs(worm.x, worm.y - 14, MOB.shotNoiseThreat, team.id);
   }
 
   endTurn(): void {
@@ -1003,6 +1015,30 @@ export class GameEngine {
     }
   }
 
+  /** One mob with its alarm state at rest; spawns differ only in position. */
+  private newMob(x: number, y: number): Mob {
+    return {
+      id: ++this.mobId,
+      x,
+      y,
+      vy: 0,
+      hp: MOB.maxHp,
+      maxHp: MOB.maxHp,
+      damage: MOB.damage,
+      speed: MOB.speed,
+      radius: MOB.radius,
+      alive: true,
+      moveDir: 0,
+      moveLeft: 0,
+      threat: 0,
+      alertX: x,
+      alertY: y,
+      alertTeam: null,
+      alertAge: MOB.alertMemory,
+      fear: 0,
+    };
+  }
+
   private spawnMobs(): void {
     const rng = this.rng;
     const ground = (x: number) => this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
@@ -1032,20 +1068,7 @@ export class GameEngine {
         }
       }
       x = Math.max(60, Math.min(WORLD_W - 60, x));
-      this.mobs.push({
-        id: ++this.mobId,
-        x,
-        y: ground(x) - MOB.radius,
-        vy: 0,
-        hp: MOB.maxHp,
-        maxHp: MOB.maxHp,
-        damage: MOB.damage,
-        speed: MOB.speed,
-        radius: MOB.radius,
-        alive: true,
-        moveDir: 0,
-        moveLeft: 0,
-      });
+      this.mobs.push(this.newMob(x, ground(x) - MOB.radius));
     }
 
     // Cavern mobs stay away from teams that spawned underground (#425): a mob
@@ -1063,20 +1086,7 @@ export class GameEngine {
         if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < CAVE_MOB_GAP))) continue;
         if (this.loot.some((item) => Math.hypot(item.x - x, item.y - y) < 48)) continue;
         if (this.mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 48)) continue;
-        this.mobs.push({
-          id: ++this.mobId,
-          x,
-          y,
-          vy: 0,
-          hp: MOB.maxHp,
-          maxHp: MOB.maxHp,
-          damage: MOB.damage,
-          speed: MOB.speed,
-          radius: MOB.radius,
-          alive: true,
-          moveDir: 0,
-          moveLeft: 0,
-        });
+        this.mobs.push(this.newMob(x, y));
         caveMobs -= 1;
         break;
       }
@@ -1090,63 +1100,112 @@ export class GameEngine {
     }, 'system');
     for (const mob of this.mobs) {
       if (!mob.alive) continue;
-      let best: { w: Worm; d: number; canAttack: boolean } | null = null;
+      // One pass over live worms: what it can see, what it can bite, and the
+      // old hunt order (bite first, then nearest) so calm mobs behave as before.
+      const seen: { w: Worm; d: number; visible: boolean; canAttack: boolean }[] = [];
       for (const t of this.teams) for (const w of t.worms) {
         if (!w.alive) continue;
         // A cave team that has not played yet is not a mob target: the spawn
         // gap alone cannot survive the mob's walk between turns (#425).
         if (this.caveTeams.has(t.id) && !this.hasActed.has(t.id)) continue;
         const d = Math.hypot(w.x - mob.x, w.y - mob.y);
-        const canAttack = d <= MOB.attackRange && this.mobHasLineOfSight(mob, w, d);
-        if (!best || (canAttack && !best.canAttack) || (canAttack === best.canAttack && d < best.d)) {
-          best = { w, d, canAttack };
+        const visible = d <= MOB.senseRange && this.mobHasLineOfSight(mob, w, d);
+        seen.push({ w, d, visible, canAttack: d <= MOB.attackRange && visible });
+      }
+      let best: { w: Worm; d: number; canAttack: boolean } | null = null;
+      for (const v of seen) {
+        if (!best || (v.canAttack && !best.canAttack) || (v.canAttack === best.canAttack && v.d < best.d)) {
+          best = v;
         }
       }
-      if (!best) {
-        mob.moveDir = 0;
-        mob.moveLeft = 0;
-        this.logDebug('mob.idle', 'Mob found no target', { mobId: mob.id, x: mob.x, y: mob.y }, 'mob', `mob-${mob.id}`);
+
+      // Proximity tops up the alarm only for a worm it can see and walk to.
+      let nearest: { w: Worm; d: number } | null = null;
+      for (const v of seen) {
+        if (!v.visible || !mobReachable(this.terrain, mob, v.w)) continue;
+        if (!nearest || v.d < nearest.d) nearest = v;
+      }
+      if (nearest) {
+        const proximity = MOB.proximityThreat * (1 - 0.6 * (nearest.d / MOB.senseRange));
+        if (proximity > mob.threat) {
+          mob.threat = proximity;
+          mob.alertX = nearest.w.x;
+          mob.alertY = nearest.w.y;
+          mob.alertTeam = nearest.w.teamId;
+          mob.alertAge = 0;
+        }
+      }
+
+      const hpRatio = mob.hp / mob.maxHp;
+      mob.fear = hpRatio < MOB.fearHp ? 1 - hpRatio / MOB.fearHp : 0;
+      // Fear only tips the balance: a calm full-HP mob still hunts.
+      if (mob.threat * (0.5 + mob.fear) >= MOB.fleeThreshold) {
+        mob.moveDir = mob.x >= mob.alertX ? 1 : -1;
+        mob.moveLeft = mob.speed * MOB.orderSeconds;
+        this.logDebug('mob.flee', 'Mob flees', {
+          mobId: mob.id,
+          threat: Math.round(mob.threat * 100) / 100,
+          fear: Math.round(mob.fear * 100) / 100,
+          fromX: Math.round(mob.alertX),
+          direction: mob.moveDir,
+        }, 'mob', `mob-${mob.id}`);
         continue;
       }
-      const dx = best.w.x - mob.x;
-      const dy = best.w.y - mob.y;
-      const dist = Math.hypot(dx, dy) || 1;
-      const attacked = best.canAttack;
+
+      // Retaliation goes for the remembered source when it can see and reach it.
+      const revenge = seen.find((v) => v.visible && v.w.teamId === mob.alertTeam && (v.canAttack || mobReachable(this.terrain, mob, v.w)));
+      const target = revenge ?? best;
+      if (!target) {
+        mob.moveDir = 0;
+        mob.moveLeft = 0;
+        this.logDebug('mob.idle', 'Mob found no target', {
+          mobId: mob.id,
+          x: mob.x,
+          y: mob.y,
+          threat: Math.round(mob.threat * 100) / 100,
+        }, 'mob', `mob-${mob.id}`);
+        continue;
+      }
+      const dx = target.w.x - mob.x;
+      const attacked = target.canAttack;
       mob.moveDir = attacked ? 0 : dx >= 0 ? 1 : -1;
-      mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, dist);
+      mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
       if (attacked) {
-        best.w.hp = Math.max(0, best.w.hp - mob.damage);
+        target.w.hp = Math.max(0, target.w.hp - mob.damage);
         // Surface the hit the same way weapon damage does: without a hurt
         // event the HUD total moves with no visible cause (reported in #337).
         // Physics stay untouched; a mob bite must not ragdoll the worm.
-        this.events.push({ type: 'hurt', x: best.w.x, y: best.w.y - 26, amount: mob.damage, wormId: best.w.id, source: 'mob' });
+        this.events.push({ type: 'hurt', x: target.w.x, y: target.w.y - 26, amount: mob.damage, wormId: target.w.id, source: 'mob' });
         this.logDebug('combat.hurt', 'Worm hurt by mob', {
-          wormId: best.w.id,
-          teamId: best.w.teamId,
+          wormId: target.w.id,
+          teamId: target.w.teamId,
           amount: mob.damage,
           mobId: mob.id,
-          x: Math.round(best.w.x),
-          y: Math.round(best.w.y),
+          x: Math.round(target.w.x),
+          y: Math.round(target.w.y),
         }, 'mob', `mob-${mob.id}`);
-        if (best.w.hp <= 0) {
-          best.w.alive = false;
-          this.events.push({ type: 'death', x: best.w.x, y: best.w.y, color: this.teams[best.w.teamId].color, wormId: best.w.id });
+        if (target.w.hp <= 0) {
+          target.w.alive = false;
+          this.events.push({ type: 'death', x: target.w.x, y: target.w.y, color: this.teams[target.w.teamId].color, wormId: target.w.id });
         }
       }
       this.logDebug('mob.order', 'Mob movement ordered', {
         mobId: mob.id,
         from: { x: Math.round(mob.x), y: Math.round(mob.y) },
-        targetId: best.w.id,
-        targetTeam: best.w.teamId,
-        distance: Math.round(dist),
+        targetId: target.w.id,
+        targetTeam: target.w.teamId,
+        distance: Math.round(target.d),
         direction: mob.moveDir,
         budget: Math.round(mob.moveLeft),
         attacked,
         damage: attacked ? mob.damage : 0,
-        killed: attacked && best.w.hp <= 0,
+        killed: attacked && target.w.hp <= 0,
+        threat: Math.round(mob.threat * 100) / 100,
+        fear: Math.round(mob.fear * 100) / 100,
+        retaliating: target.w.teamId === mob.alertTeam,
       }, 'mob', `mob-${mob.id}`);
-      if (attacked && best.w.hp <= 0) {
-        this.logDebug('mob.kill', 'Mob killed worm', { mobId: mob.id, wormId: best.w.id }, 'mob', `mob-${mob.id}`);
+      if (attacked && target.w.hp <= 0) {
+        this.logDebug('mob.kill', 'Mob killed worm', { mobId: mob.id, wormId: target.w.id }, 'mob', `mob-${mob.id}`);
       }
     }
     this.captureDebugSnapshot('mob.phase');
@@ -1189,6 +1248,28 @@ export class GameEngine {
   private mobHasLineOfSight(mob: Mob, worm: Worm, distance: number): boolean {
     if (distance <= 0) return true;
     return this.losClear(mob.x, mob.y, worm.x, worm.y);
+  }
+
+  /**
+   * Raise one mob's alarm from a noise it can see: in range through open air.
+   * Shots and blasts use this; retaliation sets the alarm directly because a
+   * mob that was hit knows the source even through a wall.
+   */
+  private alertMob(mob: Mob, x: number, y: number, amount: number, team: number | null): void {
+    if (!mob.alive) return;
+    const d = Math.hypot(x - mob.x, y - mob.y);
+    if (d > MOB.senseRange || !this.losClear(mob.x, mob.y, x, y)) return;
+    const scaled = amount * (1 - 0.6 * (d / MOB.senseRange));
+    if (scaled <= mob.threat) return;
+    mob.threat = Math.min(MOB.maxThreat, scaled);
+    mob.alertX = x;
+    mob.alertY = y;
+    mob.alertTeam = team;
+    mob.alertAge = 0;
+  }
+
+  private alertNearbyMobs(x: number, y: number, amount: number, team: number | null): void {
+    for (const mob of this.mobs) this.alertMob(mob, x, y, amount, team);
   }
 
   private finishTurn(): void {
@@ -1346,6 +1427,12 @@ export class GameEngine {
       if (d <= radius) {
         const amount = damage * blastFalloff(d, radius);
         mob.hp = Math.max(0, mob.hp - amount);
+        // Retaliation: it remembers the blast and who fired it, rock or not.
+        mob.threat = MOB.maxThreat;
+        mob.alertX = x;
+        mob.alertY = y;
+        mob.alertTeam = sourceTeam;
+        mob.alertAge = 0;
         this.logDebug('combat.mobHurt', 'Mob hurt by blast', {
           mobId: mob.id,
           amount: Math.round(amount),
@@ -1361,6 +1448,8 @@ export class GameEngine {
           }, 'system', `mob-${mob.id}`);
           this.loot.push({ id: ++this.lootId, x: mob.x, y: mob.y - 12, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
         }
+      } else {
+        this.alertMob(mob, x, y, MOB.blastNoiseThreat, sourceTeam);
       }
     }
     this.events.push({ type: eventType, x, y, radius });
@@ -1457,6 +1546,10 @@ export class GameEngine {
   private stepMobs(dt: number): void {
     for (const mob of this.mobs) {
       if (!mob.alive) continue;
+      // Alarm fades; the remembered source expires after MOB.alertMemory.
+      mob.alertAge += dt;
+      if (mob.alertAge >= MOB.alertMemory) mob.alertTeam = null;
+      mob.threat = Math.max(0, mob.threat - MOB.threatDecay * dt);
       const feet = mob.y + mob.radius;
       const ground = this.terrain.groundY(
         mob.x,

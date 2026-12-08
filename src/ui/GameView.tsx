@@ -507,7 +507,7 @@ export function GameView({
               sound.play('mine');
               break;
             case 'hurt':
-              sound.play('hurt');
+              sound.play(event.source === 'mob' ? 'bite' : 'hurt');
               break;
             case 'death':
               sound.play('death');
