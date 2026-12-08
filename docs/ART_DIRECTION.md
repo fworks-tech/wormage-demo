@@ -51,21 +51,35 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
 - **Separate seeded streams**: new passes use their own `mulberry32` stream, so
   existing pebbles and tufts keep their positions for a seed.
 - **Additive sprites** (`blendMode = 'add'`) for cave motes, tinted per biome.
+- **Light shafts** from the trench mouths: additive gradient sprites drawn under
+  the terrain, so rock occludes them and the mouth glows into the tunnel.
 - **Layer-order occlusion** instead of masks for ambience.
 - **Token-driven palettes** per map (`MAP_SCENE_TOKENS`, `--subsoil-*`).
 
-## Planned (quality pass, after this PR)
+## Evaluated in the quality pass (#424)
 
-- `ParticleContainer` for larger ambience counts once the mote look is settled.
-- `BlurFilter` on small glow sprites for light shafts; never on the full terrain
-  texture.
-- `ColorMatrixFilter` for a depth tint, `DisplacementFilter` for ice shimmer and
-  water refraction, both with procedural noise textures.
-- `RenderTexture` / `cacheAsTexture` to bake static layers and to update only the
-  carved region of the terrain texture instead of a full re-upload per shot.
-- A custom GLSL `Filter` for ice refraction or heat haze if the built-ins are
-  not enough.
-- Advanced blend modes (`SoftLight`, `Overlay`) for wide color overlays.
+- **`ParticleContainer` for cave motes**: rejected. The 120 motes share one
+  texture and blend mode, so they already batch into one draw call; the
+  container has no per-particle visibility and forbids masks/filters.
+- **`BlurFilter` on light shafts**: rejected. The shaft texture is a pre-softened
+  gradient, so the filter adds a render target per sprite for no visible gain.
+  Revisit only if a glow becomes hard-edged geometry.
+- **`ColorMatrixFilter` depth tint**: rejected. It is a full-screen filter pass
+  at DPR 2; the painted depth gradient already does the job. A damage flash on a
+  single worm view stays open as a cheaper variant.
+- **`DisplacementFilter` for ice shimmer / water refraction**: rejected. Same
+  full-world pass cost, and the painted gradients already read as water and ice.
+- **Advanced blend modes (`SoftLight`, `Overlay`)**: rejected. They need
+  `useBackBuffer`, break batching, and a standard `multiply` overlay covers the
+  tint.
+- **Custom GLSL filter**: rejected for now; the built-ins already cover the
+  needs above.
+- **Persistent `RenderTexture` trails**: deferred. The projectile trail is a
+  short particle burst; a baked trail only pays off for long-lived trails.
+- **Partial terrain texture updates on carve**: deferred. `TextureSource.update`
+  has no range for a normal texture, so this needs tiled sources; adopt only if
+  a profile shows a carve hitch on a mid-range device.
+- **`prepare` GPU upload**: deferred; a first-frame hitch is not visible yet.
 
 ## Rules
 
