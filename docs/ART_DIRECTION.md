@@ -53,6 +53,11 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
 - **Additive sprites** (`blendMode = 'add'`) for cave motes, tinted per biome.
 - **Light shafts** from the trench mouths: additive gradient sprites drawn under
   the terrain, so rock occludes them and the mouth glows into the tunnel.
+- **Interior cave light**: a soft glow per carved circle, painted into the
+  subsoil backdrop with one scaled 64 px glow canvas (no RNG), so tunnels read
+  as lit rooms instead of flat dark holes. Measured one-time cost on desktop:
+  sky + backdrop paint stayed single-digit ms per map/seed, same order as
+  before the glow.
 - **Layer-order occlusion** instead of masks for ambience.
 - **Token-driven palettes** per map (`MAP_SCENE_TOKENS`, `--subsoil-*`).
 

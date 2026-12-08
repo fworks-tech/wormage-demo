@@ -1,5 +1,5 @@
 import { WATER_Y, WORLD_H, WORLD_W } from './config';
-import { readCssColor } from './canvasPalette';
+import { readCssColor, readPixiColor } from './canvasPalette';
 import { MAP_SCENE_TOKENS } from './palette';
 import { mulberry32, type Terrain } from './terrain';
 
@@ -213,6 +213,30 @@ export function paintSubsoilBackdrop(ctx: CanvasRenderingContext2D, terrain: Ter
     const x = rng() * WORLD_W;
     const y = surface(x) + rng() * Math.max(0, waterY - surface(x));
     ctx.fillRect(x, y, 2 + rng() * 3, 1 + rng() * 2);
+  }
+
+  // Interior light: every carved circle glows softly, so a tunnel reads as a
+  // lit room instead of a flat dark hole. No RNG, so no seeded stream shifts.
+  // One small glow canvas scaled per cut beats a gradient per cut.
+  const mote = readPixiColor(palette.mote);
+  const rgb = `${(mote >> 16) & 0xff}, ${(mote >> 8) & 0xff}, ${mote & 0xff}`;
+  const light = document.createElement('canvas');
+  light.width = 64;
+  light.height = 64;
+  const lightCtx = light.getContext('2d');
+  if (lightCtx) {
+    const glow = lightCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    glow.addColorStop(0, `rgba(${rgb}, 0.16)`);
+    glow.addColorStop(0.55, `rgba(${rgb}, 0.05)`);
+    glow.addColorStop(1, `rgba(${rgb}, 0)`);
+    lightCtx.fillStyle = glow;
+    lightCtx.fillRect(0, 0, 64, 64);
+    ctx.globalAlpha = 1;
+    for (const cut of terrain.generationCuts) {
+      if (cut.radius < 12) continue;
+      const radius = cut.radius * 1.7;
+      ctx.drawImage(light, cut.x - radius, cut.y - radius, radius * 2, radius * 2);
+    }
   }
   ctx.restore();
 }
