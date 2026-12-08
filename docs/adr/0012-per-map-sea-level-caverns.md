@@ -77,3 +77,6 @@ arena keeps visible water instead of drowning the map off-screen.
   This supersedes the "island generation is untouched" limit above: island
   geometry changed with v6. `tests/unit/subsoil.test.ts` pins island mask
   hashes as a regression guard, and v5 online matches still return 409.
+- Create and join require the client's `ENGINE_VERSION`. Deploy the Lambda
+  before the frontend on a rules bump: an old Lambda ignores the field, while
+  the new Lambda rejects clients that do not send it.
