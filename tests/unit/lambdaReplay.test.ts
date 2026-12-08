@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
+import { ENGINE_VERSION } from '../../src/game/engineVersion';
 import {
   createOnlineMatch,
   getActionLog,
@@ -12,7 +13,7 @@ import {
 import type { OnlineActionLogEntry, OnlineMatch } from '../../src/api/types';
 
 const requireCjs = createRequire(import.meta.url);
-const { replayActionLog } = requireCjs('../../infra/lambda/replay.js') as {
+const { replayActionLog, ENGINE_VERSION: LAMBDA_ENGINE_VERSION } = requireCjs('../../infra/lambda/replay.js') as {
   replayActionLog: (input: {
     GameEngine: typeof GameEngine;
     match: OnlineMatch;
@@ -25,6 +26,7 @@ const { replayActionLog } = requireCjs('../../infra/lambda/replay.js') as {
     endReason: string | null;
     kills: number[];
   };
+  ENGINE_VERSION: number;
 };
 
 describe('lambda replay core', () => {
@@ -111,5 +113,11 @@ describe('lambda replay core', () => {
 
     expect(replay.tick).toBe(20000);
     expect(engine.applied).toBe(1);
+  });
+
+  // The Lambda keeps its own copy of the constant; drift would let a v5 match
+  // replay under v6 terrain instead of returning 409.
+  test('the Lambda replay version tracks the engine rules version', () => {
+    expect(LAMBDA_ENGINE_VERSION).toBe(ENGINE_VERSION);
   });
 });

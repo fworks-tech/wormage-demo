@@ -462,3 +462,30 @@ test('MSW handlers return legacy 410 on every online route', async () => {
     vi.unstubAllGlobals();
   }
 });
+
+test('MSW handlers reject a client built for another engine version before creating or joining', async () => {
+  vi.stubGlobal('location', new URL('http://localhost'));
+  const { handlers } = await import('../../src/mocks/handlers');
+  const server = setupServer(...handlers);
+  server.listen({ onUnhandledRequest: 'error' });
+  try {
+    const post = (path: string, body: Record<string, unknown>) =>
+      fetch(`http://localhost${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const created = await post('/api/matches/online', { playerId: 'p1', playerName: 'Alice', engineVersion: 1 });
+    expect(created.status).toBe(409);
+    expect(await created.json()).toEqual({ message: 'engine version mismatch: match uses different rules' });
+
+    const match = createOnlineMatch({ playerId: 'p1', playerName: 'Alice' });
+    const joined = await post(`/api/matches/online/${match.code}/join`, { playerId: 'p2', playerName: 'Bob', engineVersion: 1 });
+    expect(joined.status).toBe(409);
+    // The rejected join did not claim a slot.
+    expect(getOnlineMatch(match.code)!.players).toHaveLength(1);
+  } finally {
+    server.close();
+    vi.unstubAllGlobals();
+  }
+});

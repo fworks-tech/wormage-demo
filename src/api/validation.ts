@@ -33,6 +33,22 @@ export function isNum(value: unknown, min: number, max: number): value is number
   return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 }
 
+/**
+ * Version preflight for creating or joining a room: a client built for other
+ * rules must not open a room or claim a slot it cannot play. Older clients send
+ * no version and stay compatible; the server stamps its own version.
+ */
+export function engineVersionPreflight(
+  body: { engineVersion?: unknown },
+  engineVersion: number,
+): { status: number; message: string } | null {
+  if (body.engineVersion === undefined) return null;
+  if (body.engineVersion !== engineVersion) {
+    return { status: 409, message: 'engine version mismatch: match uses different rules' };
+  }
+  return null;
+}
+
 export function validateAction(action: OnlineActionLike, weapons: Record<string, unknown>): string | null {
   const only = (keys: string[]) => Object.keys(action).every((key) => keys.includes(key));
   const type = action.type;

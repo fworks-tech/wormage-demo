@@ -1,4 +1,4 @@
-import { WORLD_H, WORLD_W, clampWaterY, waterYFor } from './config';
+import { CRUST_MIN, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
 import type { MapId } from './types';
 
 const CELL = 4;
@@ -67,6 +67,8 @@ export class Terrain {
   readonly waterY: number;
   /** Surface entry mouth x positions (sloped ramps, not pits); spawns keep clear of them. */
   readonly shafts: ReadonlyArray<number> = [];
+  /** Tunnel level baselines (y) from the map's cave layout, before crust clamping. */
+  readonly caveLevels: ReadonlyArray<number>;
   /**
    * Circles carved during generation (tunnels, shafts). The painter replays
    * them because onCarve attaches only after construction; runtime carves go
@@ -90,7 +92,7 @@ export class Terrain {
     const boost = themeBoost[theme] ?? 1;
     const baseHeight = theme === 'mesa' ? 480 : theme === 'canyon' ? 420 : 452;
 
-    this.surfaceAt = (x: number): number => {
+    const rawSurfaceAt = (x: number): number => {
       const t = x / WORLD_W;
       const rise = Math.sin(t * Math.PI) * 42;
       const canyonNotch = theme === 'canyon' ? Math.sin(t * Math.PI * 3) * 60 : 0;
@@ -109,13 +111,28 @@ export class Terrain {
       return Math.max(140, Math.min(waterY - 26, raw));
     };
 
+    this.surfaceAt = (x: number): number => {
+      // Five taps, 4 px apart: removes the kinks between noise octaves so the
+      // painted edge and the 4 px mask read as one silhouette. Applied to every
+      // map; the golden mask test pins the result and ENGINE_VERSION guards old
+      // replays.
+      let sum = 0;
+      for (let dx = -8; dx <= 8; dx += 4) sum += rawSurfaceAt(x + dx);
+      return sum / 5;
+    };
+
+    const layout = caveFor(theme);
+    this.caveLevels = layout.levels.map((offset) => waterY - offset).filter((level) => level > 300);
+
     // Nothing below the water line is solid: the painter erases that area, so
     // a solid seabed let worms stand on ground that was never drawn (and never
     // drown) after a blast opened a path to it.
     const waterRow = Math.floor(waterY / CELL);
     for (let cx = 0; cx < COLS; cx += 1) {
       const x = cx * CELL + CELL / 2;
-      const startRow = Math.floor(this.surfaceAt(x) / CELL);
+      // Round, not floor: the painted edge is the exact surface, and a cell is
+      // 4 px, so rounding keeps collision within 2 px of it (floor allowed 4).
+      const startRow = Math.round(this.surfaceAt(x) / CELL);
       for (let cy = startRow; cy < waterRow; cy += 1) this.mask[cy * COLS + cx] = 1;
     }
 
@@ -138,25 +155,27 @@ export class Terrain {
     }
   }
 
-  /** Lowest center that keeps the whole circle below the local surface. */
+  /** Lowest center that keeps CRUST_MIN of ground over the whole circle. */
   private belowSurface(x: number, y: number, radius: number): number {
     let center = y;
     for (let dx = -radius; dx <= radius; dx += 4) {
       const halfHeight = Math.sqrt(Math.max(0, radius * radius - dx * dx));
-      center = Math.max(center, this.surfaceAt(x + dx) + halfHeight + 8);
+      center = Math.max(center, this.surfaceAt(x + dx) + halfHeight + CRUST_MIN);
     }
     return center;
   }
 
   /**
-   * Organic subsoil in the Worms spirit: two tall tunnel levels with winding
+   * Organic subsoil in the Worms spirit: tall tunnel levels with winding
    * walls, wider interior halls, and sloped walk-in ramps instead of vertical
    * shafts — nobody should take fall damage just for entering a hole.
    * Returns the ramp mouth x positions so spawns keep clear of the openings.
    */
   private carveCaverns(waterY: number): number[] {
     const rng = mulberry32((this.seed ^ 0x9e3779b9) >>> 0);
-    const levels = [waterY - 130, waterY - 235].filter((level) => level > 300);
+    const layout = caveFor(this.theme);
+    const [rMin, rMax] = layout.radius;
+    const levels = this.caveLevels;
     const phase1 = rng() * Math.PI * 2;
     const phase2 = rng() * Math.PI * 2;
     const cut = (x: number, y: number, radius: number) => {
@@ -167,7 +186,7 @@ export class Terrain {
     // Walk-in trench: an open cut from the surface down to the deepest tunnel
     // floor. Its mouth funnels in gradually, and it meets the tunnel floor in
     // small steps instead of dropping through the roof into the cave.
-    const deepest = levels.length > 0 ? Math.max(...levels) + 28 : waterY - 90;
+    const deepest = levels.length > 0 ? Math.max(...levels) + rMax + 8 : waterY - 90;
     const mouths: Array<{ x: number; dir: 1 | -1 }> = [];
     for (let i = 0; i < 2; i += 1) {
       // One entry per side, ramps heading outward: two ramps that cross carve
@@ -220,26 +239,39 @@ export class Terrain {
       return ramp.phase < 0 ? from : from + (merged - from) * ramp.phase;
     };
 
+    // Broad depth sway per x so the band wanders across the map instead of
+    // sitting on flat lines; both levels share it, so their separation holds.
+    const bandNoise = smoothNoise(rng, 5);
+    const depthAt = (x: number): number => (bandNoise(x / WORLD_W) - 0.5) * layout.depthSway;
+    // A cut must keep a full body of air above the water, crust included: a
+    // rock wall is honest where the map is too shallow, a flooded tunnel is not.
+    const place = (x: number, natural: number, radius: number): number | null => {
+      const center = this.belowSurface(x, tunnelCenter(x, natural, radius), radius);
+      return center > waterY - radius - 60 ? null : center;
+    };
+
     for (const level of levels) {
       // Tall winding tunnels: varying radius plus a second harmonic sway, so
       // worms hop inside and 36px-tall mobs walk without clipping the roof.
       for (let x = 40; x <= WORLD_W - 40; x += 7) {
-        const y = level + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
-        const radius = 20 + rng() * 8;
+        const radius = rMin + rng() * (rMax - rMin);
+        const y = level + depthAt(x) + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
         // Keep the tunnel roof below the ramp floor, then raise its floor to
         // meet the ramp over the last few steps of the descent.
-        cut(x, this.belowSurface(x, tunnelCenter(x, y, radius), radius), radius);
+        const center = place(x, y, radius);
+        if (center !== null) cut(x, center, radius);
       }
       // Interior halls: overlapping chambers along the level, Worms-style saloons.
       const halls = 1 + Math.floor(rng() * 2);
       for (let h = 0; h < halls; h += 1) {
         const hx = 300 + rng() * (WORLD_W - 600);
-        const hy = level + (rng() - 0.5) * 30;
+        const hy = level + depthAt(hx) + (rng() - 0.5) * 30;
         for (let k = -2; k <= 2; k += 1) {
-          const radius = 20 + rng() * 8;
+          const radius = rMin + rng() * (rMax - rMin);
           const cy = hy + Math.sin(k * 1.2) * 8;
           const cx = hx + k * 30;
-          cut(cx, this.belowSurface(cx, tunnelCenter(cx, cy, radius), radius), radius);
+          const center = place(cx, cy, radius);
+          if (center !== null) cut(cx, center, radius);
         }
       }
     }

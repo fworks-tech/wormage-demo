@@ -42,6 +42,47 @@ export function clampWaterY(level: number, worldH = WORLD_H): number {
   return Math.min(level, worldH - 48);
 }
 
+/** Minimum solid ground kept between the surface and any cavern roof, in px. */
+export const CRUST_MIN = 48;
+
+/**
+ * Minimum free radius guaranteed inside a tunnel: the 18 px mob body plus
+ * margin, which also leaves room for a projectile arc.
+ */
+export const CAVE_CLEARANCE = 20;
+
+export interface CaveLayout {
+  /** Depths below the sea level, carved in order. Island has no caverns. */
+  levels: readonly number[];
+  /** Tunnel radius range. Keep the minimum above CAVE_CLEARANCE plus overlap. */
+  radius: readonly [number, number];
+  /** Low-frequency vertical sway of the whole cave band, in px. */
+  depthSway: number;
+}
+
+/**
+ * Cavern layout per map. Arctic and mesa are one wide cavern each: their
+ * shallow seas leave no room for two full-height tunnels under the crust.
+ * Island keeps classic generation with no caverns.
+ * shortcut: values are judgment calls, retune after playtesting cavern maps.
+ */
+export const CAVE_BY_MAP: Record<MapId, CaveLayout> = {
+  island: { levels: [], radius: [24, 30], depthSway: 0 },
+  mesa: { levels: [140], radius: [26, 34], depthSway: 20 },
+  desert: { levels: [130, 235], radius: [24, 32], depthSway: 26 },
+  canyon: { levels: [130, 235], radius: [24, 32], depthSway: 24 },
+  arctic: { levels: [140], radius: [26, 34], depthSway: 16 },
+};
+
+/** Cavern layout for a map, defaulting to island (no caverns) for unknown themes. */
+export function caveFor(map?: string): CaveLayout {
+  // hasOwnProperty, not lookup-then-fallback: inherited keys resolve to functions.
+  if (typeof map === 'string' && Object.prototype.hasOwnProperty.call(CAVE_BY_MAP, map)) {
+    return CAVE_BY_MAP[map as MapId];
+  }
+  return CAVE_BY_MAP.island;
+}
+
 export const GRAVITY = 780;
 export const PROJECTILE_GRAVITY = 520;
 export const WIND_FACTOR = 0.9;
