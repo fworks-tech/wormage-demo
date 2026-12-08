@@ -150,7 +150,7 @@ export class GameEngine {
   loot: LootItem[] = [];
   mobs: Mob[] = [];
   /** Teams that start in the caverns, mapped to their chamber (#425). */
-  readonly caveTeams = new Map<number, TerrainChamber>();
+  readonly caveTeams: ReadonlyMap<number, TerrainChamber>;
   private mobId = 0;
   private lootId = 0;
   private readonly lastWormByTeam: Record<number, string> = {};
@@ -177,18 +177,22 @@ export class GameEngine {
       const worms: Worm[] = [];
       const spacing = Math.min(95, Math.max(40, (bandW - 40) / Math.max(1, config.wormsPerTeam - 1)));
       const bandCenter = bandStart + bandW / 2;
-      const facing: 1 | -1 = bandCenter < WORLD_W / 2 ? 1 : -1;
+      const facing: 1 | -1 = (this.caveTeams.get(teamIndex)?.x ?? bandCenter) < WORLD_W / 2 ? 1 : -1;
       // Keep the standard CPU beyond the central mob encounter; other layouts retain their bands.
       const spawnStart = deathmatchCpu && teamIndex === 1
         ? WORLD_W - margin - (config.wormsPerTeam - 1) * spacing
         : bandStart + 40;
       for (let i = 0; i < config.wormsPerTeam; i += 1) {
         const chamber = this.caveTeams.get(teamIndex);
+        // Whole team in one chamber, spread across its floor.
+        const spot = chamber
+          ? this.caveSpawnSpot(chamber, chamber.x + (i - (config.wormsPerTeam - 1) / 2) * this.caveSpan(chamber, config.wormsPerTeam))
+          : null;
         let x: number;
-        if (chamber) {
-          // Whole team in one chamber, spread across its floor.
-          const span = Math.min(95, Math.max(40, (chamber.width - 80) / Math.max(1, config.wormsPerTeam - 1)));
-          x = Math.round(chamber.x + (i - (config.wormsPerTeam - 1) / 2) * span);
+        let y: number;
+        if (spot) {
+          x = spot.x;
+          y = spot.y;
         } else {
           x = Math.round(spawnStart + i * spacing);
           // A shaft mouth would drop the spawn into the caverns; step aside.
@@ -196,18 +200,6 @@ export class GameEngine {
             if (this.clearOfShafts(x)) break;
             x = Math.round(spawnStart + i * spacing + nudge);
           }
-        }
-        let y: number;
-        if (chamber) {
-          const floor = this.terrain.groundY(x, chamber.y - 30, 60);
-          if (floor !== null && Math.abs(floor - chamber.y) <= 24) {
-            y = floor;
-          } else {
-            // Off the chamber floor (a ramp crossing): fall back to its centre.
-            x = chamber.x;
-            y = this.terrain.groundY(x, chamber.y - 30, 60) ?? chamber.y;
-          }
-        } else {
           y = this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
         }
         worms.push({
@@ -806,14 +798,35 @@ export class GameEngine {
       [teams[i], teams[j]] = [teams[j], teams[i]];
     }
     const used: TerrainChamber[] = [];
+    const spread = (chamber: TerrainChamber) => ((wormsPerTeam - 1) / 2) * this.caveSpan(chamber, wormsPerTeam);
     for (const team of teams) {
       if (plan.size >= wanted) break;
-      const chamber = chambers.find((c) => used.every((u) => Math.abs(u.x - c.x) >= CAVE_TEAM_GAP));
+      // Gap between the worm lines, not just the chamber centres.
+      const chamber = chambers.find((c) => used.every((u) => Math.abs(u.x - c.x) >= CAVE_TEAM_GAP + spread(u) + spread(c)));
       if (!chamber) continue;
       plan.set(team, chamber);
       used.push(chamber);
     }
     return plan;
+  }
+
+  /** Horizontal spread of a team lined up on a chamber floor. */
+  private caveSpan(chamber: TerrainChamber, wormsPerTeam: number): number {
+    return Math.min(95, Math.max(40, (chamber.width - 80) / Math.max(1, wormsPerTeam - 1)));
+  }
+
+  /** Nearest walkable floor spot to `desiredX` inside a chamber; its centre as last resort. */
+  private caveSpawnSpot(chamber: TerrainChamber, desiredX: number): { x: number; y: number } {
+    const minX = chamber.x - chamber.width / 2 + 8;
+    const maxX = chamber.x + chamber.width / 2 - 8;
+    for (let step = 0; step <= chamber.width; step += 8) {
+      for (const candidate of step === 0 ? [desiredX] : [desiredX - step, desiredX + step]) {
+        const x = Math.max(minX, Math.min(maxX, candidate));
+        const floor = this.terrain.groundY(x, chamber.y - 30, 60);
+        if (floor !== null && Math.abs(floor - chamber.y) <= 24) return { x: Math.round(x), y: floor };
+      }
+    }
+    return { x: chamber.x, y: this.terrain.groundY(chamber.x, chamber.y - 30, 60) ?? chamber.y };
   }
 
   /** Shaft mouths swallow spawns into the caverns; keep the openings clear. */

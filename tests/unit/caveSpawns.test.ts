@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
-import { CAVE_MOB_GAP, CAVE_TEAM_GAP, MOB } from '../../src/game/config';
+import { CAVE_MOB_GAP, CAVE_TEAM_GAP } from '../../src/game/config';
 import type { MapId, MatchConfig, Worm } from '../../src/game/types';
 
 const DT = 1 / 60;
