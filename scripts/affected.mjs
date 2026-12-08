@@ -25,6 +25,7 @@ const GAME_UNIT = [
   'tests/unit/engine.test.ts',
   'tests/unit/humanCount.test.ts',
   'tests/unit/mines.test.ts',
+  'tests/unit/mobThreat.test.ts',
   'tests/unit/onlineResult.test.ts',
   'tests/unit/ragdoll.test.ts',
   'tests/unit/debugLog.test.ts',
@@ -102,7 +103,7 @@ const FULL_DIRS = ['.github/', 'scripts/', 'src/styles/'];
 const RULES = [
   // config.ts also feeds the HUD, menu, result screen and stored settings.
   { files: ['src/game/sky.ts'], unit: ['tests/unit/sky.test.ts'], e2e: ['tests/menu.spec.ts'] },
-  { dirs: ['src/content/'], unit: ['tests/unit/content.test.ts'], e2e: [] },
+  { dirs: ['src/content/'], unit: ['tests/unit/content.test.ts', 'tests/unit/mobThreat.test.ts'], e2e: [] },
   { files: ['src/game/config.ts'], unit: GAME_UNIT, e2e: UI_E2E },
   { dirs: ['src/game/'], unit: GAME_UNIT, e2e: GAME_E2E },
   {

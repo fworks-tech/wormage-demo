@@ -35,6 +35,10 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `MOB.radius` / `maxGroundStep` | 18 / 40 | px | body radius and maximum supported ground-height change |
 | `MOB.collisionStep` / `groundProbe` | 4 / 6 | px | collision substep and ground probe above the feet |
 | `MOB.groundTolerance` / `supportRange` / `landingRange` | 1 / 80 / 18 | px | settling tolerance and terrain search ranges |
+| `MOB.senseRange` / `alertMemory` | 420 / 8 | px / s | radius in which a mob notices worms, shots and blasts, and how long it remembers the source |
+| `MOB.proximityThreat` / `shotNoiseThreat` / `blastNoiseThreat` / `retaliateThreat` | 0.6 / 0.4 / 0.6 / 1 | alarm | alarm per stimulus, scaled by distance inside `senseRange` |
+| `MOB.maxThreat` / `threatDecay` | 1 / 0.08 | alarm / 1/s | alarm cap and the fraction lost per second with nothing new |
+| `MOB.fearHp` / `fleeThreshold` | 0.5 / 0.55 | HP fraction / alarm | fear onset and the `threat * (0.5 + fear)` flee trigger |
 | `WORM.walkSpeed` | 74 | px/s | unaffected by wind |
 | `WORM.jumpVelocity` | 300 | px/s | jump start only from the ground; one jump per landing |
 | `WORM.jumpPush` | 180 | px/s | horizontal carry of a jump, and the air-steer speed while holding a direction |

@@ -111,11 +111,12 @@ test('a recorded match replays to the same final snapshot', () => {
   expect(live.log.some((entry) => entry.action.type === 'move')).toBe(true);
   expect(live.events.some((event) => event.type === 'bounce')).toBe(true);
   // The CPU engages adjacent mobs when they are the closer threat (#125, #332),
-  // so worm kills are emergent: combat is proven by kills or by blast-killed
-  // mobs (a drowned mob sets alive = false with no combat entry).
+  // so worm kills are emergent: combat is proven by kills, blast-killed mobs
+  // (a drowned mob sets alive = false with no combat entry) or mob bites.
   expect(
     live.kills[0] + live.kills[1] > 0 ||
-      live.debugLog.some((entry) => entry.category === 'combat.mobDeath'),
+      live.debugLog.some((entry) => entry.category === 'combat.mobDeath') ||
+      live.events.some((event) => event.type === 'hurt' && event.source === 'mob'),
   ).toBe(true);
 
   const replay = replayEngine();
