@@ -279,7 +279,114 @@ export class Terrain {
     for (const steps of ramps) {
       for (const step of steps) cut(step.x, step.center, step.radius);
     }
+    this.sealPockets(waterY, shafts);
     return shafts;
+  }
+
+  /** Air cells reachable from the trench mouths at cell resolution. */
+  private floodFromShafts(shafts: ReadonlyArray<number>): Uint8Array {
+    const reached = new Uint8Array(COLS * ROWS);
+    const queue: number[] = [];
+    const push = (i: number) => {
+      if (i < 0 || i >= reached.length || reached[i] || this.mask[i] !== 0) return;
+      reached[i] = 1;
+      queue.push(i);
+    };
+    for (const shaftX of shafts) {
+      const cx = Math.min(COLS - 1, Math.max(0, (shaftX / CELL) | 0));
+      // Start in the air above the mouth, not in the ground cell itself.
+      const cy = Math.max(0, Math.floor(this.surfaceAt(shaftX) / CELL) - 1);
+      push(cy * COLS + cx);
+    }
+    while (queue.length > 0) {
+      const i = queue.pop()!;
+      const cx = i % COLS;
+      if (cx > 0) push(i - 1);
+      if (cx < COLS - 1) push(i + 1);
+      if (i >= COLS) push(i - COLS);
+      if (i + COLS < reached.length) push(i + COLS);
+    }
+    return reached;
+  }
+
+  /**
+   * A pocket can seal when the crust clamp overrides a ramp merge. Connect
+   * every unreached cave pocket to the reachable air with a short burrow that
+   * stays under the crust: bounded, deterministic, and replayed by the painter
+   * through generationCuts.
+   */
+  private sealPockets(waterY: number, shafts: ReadonlyArray<number>): void {
+    let reached = this.floodFromShafts(shafts);
+    const scanned = new Uint8Array(COLS * ROWS);
+    let repairs = 0;
+    for (let i = 0; i < this.mask.length && repairs < 8; i += 1) {
+      if (this.mask[i] !== 0 || reached[i] || scanned[i]) continue;
+      // Collect one unreached air component.
+      const component: number[] = [];
+      const queue = [i];
+      scanned[i] = 1;
+      while (queue.length > 0) {
+        const j = queue.pop()!;
+        const cx = j % COLS;
+        const x = cx * CELL + CELL / 2;
+        const y = ((j / COLS) | 0) * CELL + CELL / 2;
+        if (y <= this.surfaceAt(x) + CELL || y >= waterY) continue;
+        component.push(j);
+        for (const n of [cx > 0 ? j - 1 : -1, cx < COLS - 1 ? j + 1 : -1, j - COLS, j + COLS]) {
+          if (n < 0 || n >= this.mask.length || scanned[n] || reached[n] || this.mask[n] !== 0) continue;
+          scanned[n] = 1;
+          queue.push(n);
+        }
+      }
+      if (component.length < 8) continue;
+      if (!this.carveBurrow(component, reached, waterY)) continue;
+      repairs += 1;
+      reached = this.floodFromShafts(shafts);
+    }
+  }
+
+  /** Shortest burrow from a sealed pocket to reachable air, kept under the crust. */
+  private carveBurrow(component: number[], reached: Uint8Array, waterY: number): boolean {
+    const radius = 20;
+    const parent = new Int32Array(COLS * ROWS).fill(-1);
+    const depth = new Int16Array(COLS * ROWS);
+    const seen = new Uint8Array(COLS * ROWS);
+    const queue: number[] = [];
+    for (const i of component) {
+      seen[i] = 1;
+      queue.push(i);
+    }
+    let target = -1;
+    for (let head = 0; head < queue.length && target < 0; head += 1) {
+      const i = queue[head];
+      const cx = i % COLS;
+      const x = cx * CELL + CELL / 2;
+      const y = ((i / COLS) | 0) * CELL + CELL / 2;
+      if (depth[i] > 0) {
+        const fits = y <= waterY - radius - 60 && this.belowSurface(x, y, radius) <= y;
+        if (!fits) continue;
+        if (reached[i]) { target = i; break; }
+        if (depth[i] >= 50) continue;
+      }
+      for (const n of [cx > 0 ? i - 1 : -1, cx < COLS - 1 ? i + 1 : -1, i - COLS, i + COLS]) {
+        if (n < 0 || n >= this.mask.length || seen[n]) continue;
+        seen[n] = 1;
+        parent[n] = i;
+        depth[n] = depth[i] + 1;
+        queue.push(n);
+      }
+    }
+    if (target < 0) return false;
+    // Space the circles 12 px apart: still overlapping, fewer cuts.
+    let step = 0;
+    for (let i = target; i >= 0; i = parent[i], step += 1) {
+      if (step % 3 !== 0) continue;
+      const x = (i % COLS) * CELL + CELL / 2;
+      const y = ((i / COLS) | 0) * CELL + CELL / 2;
+      this.carve(x, y, radius);
+      this.generationCuts.push({ x, y, radius });
+    }
+    return true;
   }
 
   surfaceY(x: number): number {
