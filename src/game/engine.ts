@@ -90,7 +90,6 @@ interface Mob {
   threat: number;
   /** Strongest known disturbance, used to retaliate or flee. */
   alertX: number;
-  alertY: number;
   alertTeam: number | null;
   /** Seconds since the last stimulus; the source is forgotten after MOB.alertMemory. */
   alertAge: number;
@@ -1040,7 +1039,6 @@ export class GameEngine {
       moveLeft: 0,
       threat: 0,
       alertX: x,
-      alertY: y,
       alertTeam: null,
       alertAge: MOB.alertMemory,
       fear: 0,
@@ -1167,7 +1165,6 @@ export class GameEngine {
     if (proximity <= mob.threat) return;
     mob.threat = proximity;
     mob.alertX = nearest.w.x;
-    mob.alertY = nearest.w.y;
     mob.alertTeam = nearest.w.teamId;
     mob.alertAge = 0;
   }
@@ -1302,7 +1299,6 @@ export class GameEngine {
     if (scaled <= mob.threat) return;
     mob.threat = Math.min(MOB.maxThreat, scaled);
     mob.alertX = x;
-    mob.alertY = y;
     mob.alertTeam = team;
     mob.alertAge = 0;
   }
@@ -1467,9 +1463,8 @@ export class GameEngine {
         const amount = damage * blastFalloff(d, radius);
         mob.hp = Math.max(0, mob.hp - amount);
         // Retaliation: it remembers the blast and who fired it, rock or not.
-        mob.threat = MOB.maxThreat;
+        mob.threat = Math.min(MOB.maxThreat, MOB.retaliateThreat);
         mob.alertX = x;
-        mob.alertY = y;
         mob.alertTeam = sourceTeam;
         mob.alertAge = 0;
         this.logDebug('combat.mobHurt', 'Mob hurt by blast', {
