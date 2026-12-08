@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { WORLD_H, WORLD_W } from '../game/config';
 import type { MapId } from '../game/types';
-import { paintCloudBands, paintSky } from '../game/sky';
+import { paintCloudBands, paintSky, paintSubsoilBackdrop } from '../game/sky';
 import { Terrain } from '../game/terrain';
 import { TerrainPainter } from '../game/terrain-painter';
 
@@ -27,7 +27,9 @@ export function MenuBackdrop() {
       if (!ctx) return;
       const ground = new Terrain(seed, theme);
       paintSky(ctx, theme, ground.waterY);
+      // Clouds first, then the underground mass: a mountain occludes a cloud.
       paintCloudBands(ctx);
+      paintSubsoilBackdrop(ctx, ground);
       ctx.drawImage(new TerrainPainter(ground).canvas, 0, 0);
       canvas.style.opacity = '1';
     };

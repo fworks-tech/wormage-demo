@@ -57,6 +57,10 @@
   --grass-shadow: #3f6332;
   --grass-deep: #587f3d;
   --grass: #91bd60;
+  --subsoil-top: #3f2c1e;
+  --subsoil-mid: #241710;
+  --subsoil-deep: #0e0805;
+  --cave-mote: #9fe37d;
   --shelf-soil-top: #795638;
   --shelf-soil-mid: #533723;
   --shelf-soil-deep: #342219;
@@ -74,6 +78,10 @@
   --mesa-grass-shadow: #79633c;
   --mesa-grass-deep: #a4874a;
   --mesa-grass: #cfb56c;
+  --mesa-subsoil-top: #4d3322;
+  --mesa-subsoil-mid: #2d1c13;
+  --mesa-subsoil-deep: #120a06;
+  --mesa-cave-mote: #d8a86a;
   --canyon-sky-top: #101820;
   --canyon-sky-mid: #3f5054;
   --canyon-sky-horizon: #905b49;
@@ -85,6 +93,10 @@
   --canyon-grass-shadow: #653522;
   --canyon-grass-deep: #944d2e;
   --canyon-grass: #c47a47;
+  --canyon-subsoil-top: #47231a;
+  --canyon-subsoil-mid: #291310;
+  --canyon-subsoil-deep: #100706;
+  --canyon-cave-mote: #ff9a55;
   --desert-sky-top: #13202b;
   --desert-sky-mid: #49626a;
   --desert-sky-horizon: #b8956f;
@@ -96,6 +108,10 @@
   --desert-grass-shadow: #75603a;
   --desert-grass-deep: #a18448;
   --desert-grass: #c9aa62;
+  --desert-subsoil-top: #4a3220;
+  --desert-subsoil-mid: #2b1c12;
+  --desert-subsoil-deep: #110a05;
+  --desert-cave-mote: #e8c98a;
   --arctic-sky-top: #10202d;
   --arctic-sky-mid: #3f6978;
   --arctic-sky-horizon: #a3bdc5;
@@ -107,6 +123,10 @@
   --arctic-grass-shadow: #456a70;
   --arctic-grass-deep: #70969a;
   --arctic-grass: #b1d3ca;
+  --arctic-subsoil-top: #27383f;
+  --arctic-subsoil-mid: #17262c;
+  --arctic-subsoil-deep: #081014;
+  --arctic-cave-mote: #bfe8ff;
 
   /* Surface tints, scrims, and shadows are tokens too; don't repeat raw rgba() values below. */
   /* Prototype control states: rest fills, glow rings, and status kit from the design-system sheet. */
