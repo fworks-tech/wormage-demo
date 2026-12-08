@@ -146,8 +146,9 @@ describe('cavern soak: no glitches for worms, loot or mobs', () => {
             // A fall can span many ticks, so per-tick movement alone misses it.
             // Anything past the engine's safe threshold would deal damage.
             expect(d.maxAirDrop, `${tag} mouth ${mouthX} never falls far enough to get hurt`).toBeLessThanOrEqual(WORM.fallSafePx);
-            // Ramp-to-tunnel junctions merge in small steps, not cave drops.
-            expect(d.maxAirDrop, `${tag} mouth ${mouthX} merges into the tunnel gently`).toBeLessThanOrEqual(40);
+            // Ramp-to-tunnel junctions merge in small steps, not cave drops:
+            // one 4 px grid step plus the merge slope.
+            expect(d.maxAirDrop, `${tag} mouth ${mouthX} merges into the tunnel gently`).toBeLessThanOrEqual(48);
             expect(d.embedded, `${tag} mouth ${mouthX} never inside rock`).toBe(0);
           }
         }

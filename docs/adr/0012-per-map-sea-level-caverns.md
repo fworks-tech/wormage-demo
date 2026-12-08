@@ -80,3 +80,5 @@ arena keeps visible water instead of drowning the map off-screen.
 - Create and join require the client's `ENGINE_VERSION`. Deploy the Lambda
   before the frontend on a rules bump: an old Lambda ignores the field, while
   the new Lambda rejects clients that do not send it.
+- v7 (#420) makes tunnel radius, dug edges and ramp paths organic; the same
+  replay rules apply.

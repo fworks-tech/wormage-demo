@@ -205,10 +205,12 @@ export class Terrain {
       let y = this.surfaceAt(mouthX) + 2;
       let guard = 0;
       while (y < deepest && guard++ < 400) {
-        const radius = Math.min(18, 12 + guard * 0.8);
+        // A wandering path and a swelling radius: the fixed step made the ramp
+        // a straight tube with perfect walls next to the wobbly tunnels.
+        const radius = Math.min(19, 14 + guard * 0.45 + Math.sin(guard * 0.21 + phase1) * 2.5);
         steps.push({ x, center: y - (radius - 6), radius, bottom: y + 6, phase: -1 });
-        x += dir * 7;
-        y += 3.8;
+        x += dir * (5.5 + (Math.sin(guard * 0.17 + phase2) + 1) * 1.6);
+        y += 3.3 + (Math.sin(guard * 0.13 + phase1) + 1) * 0.9;
         if (x < 40 || x > WORLD_W - 40) break;
       }
       // The last few steps raise the tunnel floor to meet the ramp floor,
@@ -250,16 +252,39 @@ export class Terrain {
       return center > waterY - radius - 60 ? null : center;
     };
 
+    // Smooth swell instead of a fresh random radius every 7 px: the old jumps
+    // read as circular scallops along the tunnel edge.
+    const swell = smoothNoise(rng, 12);
+    const radiusAt = (x: number): number => rMin + (rMax - rMin) * (0.3 + 0.7 * swell(x / WORLD_W));
+    // Ragged dug edge: small circles hugging the wall break the perfect arc.
+    // Recorded as cuts so the painter replays them; skipped where they would
+    // eat into the crust or the water margin.
+    const roughen = (x: number, center: number, radius: number): void => {
+      for (const side of [-1, 1] as const) {
+        if (rng() > 0.35) continue;
+        const ox = (rng() - 0.5) * radius * 1.2;
+        const oy = side * Math.sqrt(Math.max(0, radius * radius - ox * ox));
+        const rr = 5 + rng() * 6;
+        const cx = x + ox;
+        const cy = center + oy;
+        if (cy - rr < this.surfaceAt(cx) + CRUST_MIN) continue;
+        if (cy + rr > waterY - 60) continue;
+        cut(cx, cy, rr);
+      }
+    };
+
     for (const level of levels) {
-      // Tall winding tunnels: varying radius plus a second harmonic sway, so
-      // worms hop inside and 36px-tall mobs walk without clipping the roof.
+      // Tall winding tunnels: swelling radius plus harmonic sway, so worms hop
+      // inside and 36px-tall mobs walk without clipping the roof.
       for (let x = 40; x <= WORLD_W - 40; x += 7) {
-        const radius = rMin + rng() * (rMax - rMin);
+        const radius = radiusAt(x);
         const y = level + depthAt(x) + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
         // Keep the tunnel roof below the ramp floor, then raise its floor to
         // meet the ramp over the last few steps of the descent.
         const center = place(x, y, radius);
-        if (center !== null) cut(x, center, radius);
+        if (center === null) continue;
+        cut(x, center, radius);
+        roughen(x, center, radius);
       }
       // Interior halls: overlapping chambers along the level, Worms-style saloons.
       const halls = 1 + Math.floor(rng() * 2);
@@ -267,7 +292,7 @@ export class Terrain {
         const hx = 300 + rng() * (WORLD_W - 600);
         const hy = level + depthAt(hx) + (rng() - 0.5) * 30;
         for (let k = -2; k <= 2; k += 1) {
-          const radius = rMin + rng() * (rMax - rMin);
+          const radius = radiusAt(hx + k * 30);
           const cy = hy + Math.sin(k * 1.2) * 8;
           const cx = hx + k * 30;
           const center = place(cx, cy, radius);
@@ -383,7 +408,7 @@ export class Terrain {
         const fits = y <= waterY - radius - 60 && this.belowSurface(x, y, radius) <= y;
         if (!fits) continue;
         if (reached[i]) { target = i; break; }
-        if (depth[i] >= 50) continue;
+        if (depth[i] >= 120) continue;
       }
       for (const n of [cx > 0 ? i - 1 : -1, cx < COLS - 1 ? i + 1 : -1, i - COLS, i + COLS]) {
         if (n < 0 || n >= this.mask.length || seen[n]) continue;
