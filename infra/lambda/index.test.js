@@ -8,7 +8,7 @@ const { PutObjectCommand, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 const L = require('./index.js');
 const { GameEngine } = require('./engine.cjs');
 const { marshall } = require('@aws-sdk/util-dynamodb');
-const { replayActionLog, matchConfig } = require('./replay.js');
+const { replayActionLog, matchConfig, ENGINE_VERSION } = require('./replay.js');
 
 function makeMockDdb() {
   const store = new Map();
@@ -1203,7 +1203,7 @@ test('replayOnlineMatch returns a deterministic snapshot', async () => {
   assert.ok(first.snapshot);
   assert.equal(first.tick, second.tick);
   assert.deepEqual(first.snapshot, second.snapshot);
-  assert.equal(first.engineVersion, 5);
+  assert.equal(first.engineVersion, ENGINE_VERSION);
 });
 
 test('actions and replay reject a match recorded with another engine version', async () => {
