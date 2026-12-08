@@ -61,14 +61,14 @@ export interface CaveLayout {
 }
 
 /**
- * Cavern layout per map. Arctic is one wide ice cavern: its shallow sea leaves
- * no room for two full-height tunnels under the crust. Island keeps classic
- * generation with no caverns.
+ * Cavern layout per map. Arctic and mesa are one wide cavern each: their
+ * shallow seas leave no room for two full-height tunnels under the crust.
+ * Island keeps classic generation with no caverns.
  * shortcut: values are judgment calls, retune after playtesting cavern maps.
  */
 export const CAVE_BY_MAP: Record<MapId, CaveLayout> = {
   island: { levels: [], radius: [24, 30], depthSway: 0 },
-  mesa: { levels: [130, 235], radius: [24, 30], depthSway: 20 },
+  mesa: { levels: [140], radius: [26, 34], depthSway: 20 },
   desert: { levels: [130, 235], radius: [24, 32], depthSway: 26 },
   canyon: { levels: [130, 235], radius: [24, 32], depthSway: 24 },
   arctic: { levels: [140], radius: [26, 34], depthSway: 16 },

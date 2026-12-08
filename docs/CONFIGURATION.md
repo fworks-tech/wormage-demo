@@ -23,7 +23,7 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `WATER_BY_MAP` / `waterYFor` | island 668, mesa 780, desert 880, arctic 720, canyon 1150 | px | per-map sea level; the terrain, painter, renderer, sky, engine and AI all read the map's level |
 | `CRUST_MIN` | 48 | px | minimum solid roof between the surface and any tunnel or hall |
 | `CAVE_CLEARANCE` | 20 | px | minimum free radius guaranteed inside a tunnel (18 px mob body + margin, projectile arc) |
-| `CAVE_BY_MAP` | island none, mesa/desert/canyon two levels, arctic one wide level | levels / px | per-map cave level depths below the sea, tunnel radius range and depth sway |
+| `CAVE_BY_MAP` | island none, mesa/arctic one wide level, desert/canyon two levels | levels / px | per-map cave level depths below the sea, tunnel radius range and depth sway |
 | `GRAVITY` | 780 | px/s² | worms and mobs |
 | `PROJECTILE_GRAVITY` | 520 | px/s² | multiplied by the weapon's `gravityScale` |
 | `MOB.speed` | 160 | px/s | engine-owned walking speed |

@@ -70,8 +70,8 @@ arena keeps visible water instead of drowning the map off-screen.
   surface and any tunnel or hall roof. Tunnel radius is 24-32 px so a 36 px mob
   body and a projectile arc fit, the cave band sways with the map depth, and
   every cut stays 60 px above the water line (`CAVE_BY_MAP`).
-- Arctic has a single wide ice level: two full-height tunnels did not fit
-  between the crust and its sea.
+- Arctic and mesa have a single wide level each: two full-height tunnels did
+  not fit between the crust and their seas.
 - The surface silhouette is averaged over five taps on every map, island
   included, and the mask starts at the rounded 4 px row instead of the floor.
   This supersedes the "island generation is untouched" limit above: island

@@ -28,10 +28,11 @@ test('island generation is unchanged: classic water, no shafts', () => {
   expect(terrain.shafts).toHaveLength(0);
 });
 
-test('cave layout is per map: arctic is one wide level', () => {
+test('cave layout is per map: arctic and mesa are one wide level', () => {
   expect(new Terrain(SEED, 'island').caveLevels).toHaveLength(0);
-  expect(new Terrain(SEED, 'canyon').caveLevels).toHaveLength(2);
   expect(new Terrain(SEED, 'arctic').caveLevels).toHaveLength(1);
+  expect(new Terrain(SEED, 'mesa').caveLevels).toHaveLength(1);
+  expect(new Terrain(SEED, 'canyon').caveLevels).toHaveLength(2);
 });
 
 test('tunnel and hall cuts keep the crust and stay above the water', () => {
