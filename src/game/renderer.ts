@@ -491,6 +491,9 @@ export class ArenaRenderer {
       if (child instanceof Sprite) child.destroy({ texture: true, textureSource: true });
       else child.destroy({ children: true });
     }
+    // The live overlay is gone: a failed rebuild below must not leave the old
+    // size marked as ready, or returning to it would skip the rebuild.
+    this.vignetteSize = '';
     this.clouds.length = 0;
     const canvas = document.createElement('canvas');
     canvas.width = W;
