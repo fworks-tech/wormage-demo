@@ -23,7 +23,8 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
    painted into the same canvas. The backdrop fills from `surfaceAt(x)` to
    `waterY`, so a carved hole reveals dark rock instead of the sky, and the sea
    below stays visible. Reused by the menu backdrop.
-2. **Water** - animated `Graphics`.
+2. **Water** - a static body `Graphics` painted once plus an animated surface
+   `Graphics` (slow swell, deeper second crest) redrawn each frame.
 3. **Cave ambience and light** - additive glow sprites seeded from
    `generationCuts` (motes and interior light, the latter also added for runtime
    craters), drawn *below* the terrain sprite. Opaque rock hides them, cave
@@ -31,7 +32,8 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
    filters in PixiJS 8).
 4. **Terrain sprite** - the `TerrainPainter` canvas: surface, subsoil, cave
    lining, erased tunnels.
-5. Entities, FX, speech, aim, overlay.
+5. Entities, FX, speech, aim, overlay. The overlay vignette rebuilds only on a
+   real canvas resize and disposes its old texture.
 
 ## Biome notes
 
