@@ -1252,6 +1252,7 @@ export class ArenaRenderer {
   private addCaveLight(x: number, y: number, radius: number): void {
     const view = new Sprite(this.caveGlowTexture());
     view.anchor.set(0.5);
+    view.position.set(x, y);
     view.tint = this.caveMoteTint();
     view.blendMode = 'add';
     view.width = view.height = Math.max(18, radius * 3.4);
