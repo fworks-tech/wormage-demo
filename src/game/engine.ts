@@ -837,7 +837,7 @@ export class GameEngine {
     // The worm body is 22 px wide: a clear centre column can still clip a wall.
     const bodyClear = (x: number, floor: number) => {
       for (let dy = 4; dy <= 20; dy += 4) {
-        if (this.terrain.isSolid(x - WORM.radius, floor - dy) || this.terrain.isSolid(x + WORM.radius, floor - dy)) return false;
+        if (this.terrain.isSolid(x, floor - dy) || this.terrain.isSolid(x - WORM.radius, floor - dy) || this.terrain.isSolid(x + WORM.radius, floor - dy)) return false;
       }
       return true;
     };
