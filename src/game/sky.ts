@@ -217,26 +217,18 @@ export function paintSubsoilBackdrop(ctx: CanvasRenderingContext2D, terrain: Ter
 
   // Interior light: every carved circle glows softly, so a tunnel reads as a
   // lit room instead of a flat dark hole. No RNG, so no seeded stream shifts.
-  // One small glow canvas scaled per cut beats a gradient per cut.
   const mote = readPixiColor(palette.mote);
   const rgb = `${(mote >> 16) & 0xff}, ${(mote >> 8) & 0xff}, ${mote & 0xff}`;
-  const light = document.createElement('canvas');
-  light.width = 64;
-  light.height = 64;
-  const lightCtx = light.getContext('2d');
-  if (lightCtx) {
-    const glow = lightCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  ctx.globalAlpha = 1;
+  for (const cut of terrain.generationCuts) {
+    if (cut.radius < 12) continue;
+    const radius = cut.radius * 1.7;
+    const glow = ctx.createRadialGradient(cut.x, cut.y, 0, cut.x, cut.y, radius);
     glow.addColorStop(0, `rgba(${rgb}, 0.16)`);
     glow.addColorStop(0.55, `rgba(${rgb}, 0.05)`);
     glow.addColorStop(1, `rgba(${rgb}, 0)`);
-    lightCtx.fillStyle = glow;
-    lightCtx.fillRect(0, 0, 64, 64);
-    ctx.globalAlpha = 1;
-    for (const cut of terrain.generationCuts) {
-      if (cut.radius < 12) continue;
-      const radius = cut.radius * 1.7;
-      ctx.drawImage(light, cut.x - radius, cut.y - radius, radius * 2, radius * 2);
-    }
+    ctx.fillStyle = glow;
+    ctx.fillRect(cut.x - radius, cut.y - radius, radius * 2, radius * 2);
   }
   ctx.restore();
 }
