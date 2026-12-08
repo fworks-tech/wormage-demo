@@ -10,7 +10,7 @@ const { GameEngine } = require('./engine.cjs');
 const { marshall } = require('@aws-sdk/util-dynamodb');
 const { replayActionLog, matchConfig, ENGINE_VERSION } = require('./replay.js');
 
-function makeMockDdb() {
+function makeMockDdb(options = {}) {
   const store = new Map();
   const keyOf = (k) => `${k.pk}#${k.sk}`;
   let transactionQueue = Promise.resolve();
@@ -40,13 +40,29 @@ function makeMockDdb() {
           // Upsert for action log / new items.
           item = { pk: input.Key.pk, sk: input.Key.sk };
         }
+        // Interleaving hook: lets a test change the stored item between the
+        // handler's read and this write, like a real concurrent update.
+        if (options.beforeUpdate) options.beforeUpdate(input, store);
+        item = store.get(k) || item;
         const vals = input.ExpressionAttributeValues || {};
         const names = input.ExpressionAttributeNames || {};
-        const max = vals[':max'];
-        if (input.ConditionExpression === 'size(players) < :max' && !(Array.isArray(item.players) && item.players.length < max)) {
+        const condition = String(input.ConditionExpression || '');
+        const conditionalFailure = () => {
           const err = new Error('ConditionalCheckFailed');
           err.name = 'ConditionalCheckFailedException';
           throw err;
+        };
+        // Evaluate every clause the join condition carries, not the exact
+        // string: a removed guard must let the interleaved tests succeed so
+        // they fail on the expected 409.
+        if (condition.includes('size(players) < :max') && !(Array.isArray(item.players) && item.players.length < vals[':max'])) {
+          conditionalFailure();
+        }
+        if (condition.includes('engineVersion = :engine') && item.engineVersion !== vals[':engine']) {
+          conditionalFailure();
+        }
+        if (condition.includes('createdAt = :created') && item.createdAt !== vals[':created']) {
+          conditionalFailure();
         }
         // Mirror the forfeit condition clause by clause: an absent-or-null
         // winner is eligible, and the phase guard only protects when the
@@ -1254,6 +1270,42 @@ test('create and join reject a client built for another engine version', async (
   // The rejected join did not claim a slot.
   const meta = ddb.store.get(`ONLINE#${code}#META`);
   assert.equal(meta.players.length, 1);
+});
+
+test('join commits only against the room instance it read', async () => {
+  const newRoom = async (options) => {
+    const ddb = makeMockDdb(options);
+    const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+    return { ddb, code: JSON.parse(c.body).code };
+  };
+  // Control: an undisturbed join lands.
+  {
+    const { ddb, code } = await newRoom();
+    const ok = await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+    assert.equal(ok.statusCode, 200);
+  }
+  const cases = [
+    ['a full room', (m) => { m.players = [{ playerId: 'x' }, { playerId: 'y' }]; }, /match is full/],
+    ['a changed rules version', (m) => { m.engineVersion = 999; }, /match changed/],
+    ['a reissued code', (m) => { m.createdAt = '1999-01-01T00:00:00.000Z'; }, /match changed/],
+  ];
+  for (const [label, mutate, message] of cases) {
+    let interleaved = 0;
+    const { ddb, code } = await newRoom({
+      beforeUpdate: (input, store) => {
+        // The join write is the only update that pins the room instance.
+        if (!String(input.ConditionExpression || '').includes('createdAt = :created')) return;
+        const item = store.get(`${input.Key.pk}#${input.Key.sk}`);
+        if (!item) return;
+        interleaved += 1;
+        mutate(item);
+      },
+    });
+    const res = await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+    assert.equal(res.statusCode, 409, label);
+    assert.match(JSON.parse(res.body).message, message, label);
+    assert.equal(interleaved, 1, label);
+  }
 });
 
 test('submitAction rejects a far-future tick that lands on the opponent turn', async () => {
