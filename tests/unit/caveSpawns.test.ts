@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
-import { CAVE_MOB_GAP, CAVE_TEAM_GAP } from '../../src/game/config';
+import { CAVE_MOB_GAP, CAVE_TEAM_GAP, WORM } from '../../src/game/config';
 import type { MapId, MatchConfig, Worm } from '../../src/game/types';
 
 const DT = 1 / 60;
@@ -56,6 +56,13 @@ describe('cave spawns: multi-team matches use the caverns', () => {
         const tag = `${map} seed ${seed}`;
         const worms = allWorms(engine);
         const buried = caveWorms(engine);
+        // The worm body is 22 px wide: the centre column alone is not enough.
+        for (const worm of buried) {
+          expect(
+            engine.terrain.isSolid(worm.x - WORM.radius, worm.y - 11) || engine.terrain.isSolid(worm.x + WORM.radius, worm.y - 11),
+            `${tag} worm ${worm.id} body clear`,
+          ).toBe(false);
+        }
         // Teams in the subsoil stay a fair distance apart.
         for (let i = 0; i < buried.length; i += 1) {
           for (let j = i + 1; j < buried.length; j += 1) {
@@ -149,6 +156,18 @@ describe('cave spawns: multi-team matches use the caverns', () => {
       }
     }
     expect(tested, 'at least one cave team was AI-controlled').toBeGreaterThan(0);
+  });
+
+  test('a cave team is not attacked before its first turn', () => {
+    // Seed 26 is a case where a cavern mob would bite team 3 before it played.
+    const engine = new GameEngine(config({ map: 'arctic', seed: 26, teamCount: 4, humanCount: 1, turnSeconds: 1 }));
+    const caveTeam = [...engine.caveTeams.keys()].find((team) => engine.teams[team].isAi);
+    expect(caveTeam).toBeDefined();
+    const hp = engine.teams[caveTeam!].worms.map((worm) => worm.hp);
+    let guard = 0;
+    while (engine.activeTeam !== caveTeam && engine.phase !== 'gameover' && guard++ < 60 * 120) engine.update(DT);
+    expect(engine.activeTeam).toBe(caveTeam);
+    expect(engine.teams[caveTeam!].worms.map((worm) => worm.hp)).toEqual(hp);
   });
 
   test('two-team matches keep every worm out of the caverns', () => {

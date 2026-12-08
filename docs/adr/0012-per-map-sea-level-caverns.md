@@ -84,5 +84,6 @@ arena keeps visible water instead of drowning the map off-screen.
   replay rules apply.
 - v8 (#425) spawns whole teams on cavern floors in 3-4 team matches: a lottery
   picks one team at 3 and one or two at 4, at least `CAVE_TEAM_GAP` apart, with
-  cavern mobs `CAVE_MOB_GAP` away from them. Two-team matches never spawn
-  underground. Worm positions shift, so older replays return 409.
+  cavern mobs `CAVE_MOB_GAP` away from them and mobs not targeting a cave team
+  before its first turn. Two-team matches never spawn underground. Worm
+  positions shift, so older replays return 409.

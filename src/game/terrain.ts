@@ -204,7 +204,17 @@ export class Terrain {
       while (index < spans.length && spans[index].cx === cx) {
         const span = spans[index];
         index += 1;
-        const match = open.find((group) => !next.includes(group) && Math.abs(group[group.length - 1].floor - span.floor) <= 2);
+        // The nearest open floor wins: two groups can sit within the tolerance.
+        let match: (typeof open)[number] | undefined;
+        let bestDiff = 3;
+        for (const group of open) {
+          if (next.includes(group)) continue;
+          const diff = Math.abs(group[group.length - 1].floor - span.floor);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            match = group;
+          }
+        }
         if (match) {
           match.push(span);
           next.push(match);

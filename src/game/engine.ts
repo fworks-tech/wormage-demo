@@ -154,6 +154,8 @@ export class GameEngine {
   private mobId = 0;
   private lootId = 0;
   private readonly lastWormByTeam: Record<number, string> = {};
+  /** Teams that already began a turn, so mobs cannot hit a cave team before it plays (#425). */
+  private readonly hasActed = new Set<number>();
 
   constructor(config: MatchConfig) {
     this.config = config;
@@ -388,6 +390,7 @@ export class GameEngine {
       return;
     }
     const team = this.teams[this.activeTeam];
+    this.hasActed.add(this.activeTeam);
     const next = this.nextAliveWorm(team);
     if (!next) {
       // Team fully eliminated mid-cycle.
@@ -830,15 +833,30 @@ export class GameEngine {
   private caveSpawnSpot(chamber: TerrainChamber, desiredX: number, reach: number, taken: readonly number[]): { x: number; y: number } {
     const minX = Math.max(chamber.x - reach, chamber.x - chamber.width / 2 + 8);
     const maxX = Math.min(chamber.x + reach, chamber.x + chamber.width / 2 - 8);
-    for (let step = 0; step <= chamber.width; step += 8) {
-      for (const candidate of step === 0 ? [desiredX] : [desiredX - step, desiredX + step]) {
-        const x = Math.max(minX, Math.min(maxX, candidate));
-        if (taken.some((other) => Math.abs(other - x) < 22)) continue;
-        const floor = this.caveFloor(chamber, x);
-        if (floor !== null) return { x: Math.round(x), y: floor };
+    const free = (x: number) => taken.every((other) => Math.abs(other - x) >= 22);
+    // The worm body is 22 px wide: a clear centre column can still clip a wall.
+    const bodyClear = (x: number, floor: number) => {
+      for (let dy = 4; dy <= 20; dy += 4) {
+        if (this.terrain.isSolid(x - WORM.radius, floor - dy) || this.terrain.isSolid(x + WORM.radius, floor - dy)) return false;
       }
-    }
-    return { x: chamber.x, y: this.caveFloor(chamber, chamber.x) ?? chamber.y };
+      return true;
+    };
+    const scan = (maxDeviation: number, respectTaken: boolean, respectReach: boolean): { x: number; y: number } | null => {
+      const lo = respectReach ? minX : chamber.x - chamber.width / 2 + 8;
+      const hi = respectReach ? maxX : chamber.x + chamber.width / 2 - 8;
+      for (let step = 0; step <= chamber.width; step += 8) {
+        for (const candidate of step === 0 ? [desiredX] : [desiredX - step, desiredX + step]) {
+          const x = Math.round(Math.max(lo, Math.min(hi, candidate)));
+          if (respectTaken && !free(x)) continue;
+          const floor = this.terrain.groundY(x, chamber.y - 30, 60);
+          if (floor !== null && Math.abs(floor - chamber.y) <= maxDeviation && bodyClear(x, floor)) return { x, y: floor };
+        }
+      }
+      return null;
+    };
+    // Prefer the chamber's own floor and a free spot; widen only when nothing fits.
+    return scan(24, true, true) ?? scan(Infinity, true, true) ?? scan(Infinity, false, false)
+      ?? { x: chamber.x, y: this.terrain.groundY(chamber.x, chamber.y - 30, 60) ?? chamber.y };
   }
 
   /** Shaft mouths swallow spawns into the caverns; keep the openings clear. */
@@ -878,6 +896,7 @@ export class GameEngine {
         const y = this.caveFloor(chamber, x);
         if (y === null) continue;
         if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < 70))) continue;
+        if (this.loot.some((item) => Math.hypot(item.x - x, item.y - (y - 12)) < 48)) continue;
         this.loot.push({ id: ++this.lootId, x, y: y - 12, vx: 0, vy: 0, kind: i === 0 ? 'ammo' : 'secret', armed: false, fuse: 0, ammoGrant: i === 0 ? 1 : 2 });
       }
     }
@@ -1029,9 +1048,10 @@ export class GameEngine {
     // Cavern mobs stay away from teams that spawned underground (#425): a mob
     // at the team's feet would attack on turn 1.
     let caveMobs = Math.min(2, Math.max(0, this.teams.length - 2));
+    const caveChambers = new Set(this.caveTeams.values());
     for (const chamber of this.terrain.chambers) {
       if (caveMobs <= 0) break;
-      if ([...this.caveTeams.values()].includes(chamber)) continue;
+      if (caveChambers.has(chamber)) continue;
       const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
       const floor = this.caveFloor(chamber, x);
       if (floor === null) continue;
@@ -1067,6 +1087,9 @@ export class GameEngine {
       let best: { w: Worm; d: number; canAttack: boolean } | null = null;
       for (const t of this.teams) for (const w of t.worms) {
         if (!w.alive) continue;
+        // A cave team that has not played yet is not a mob target: the spawn
+        // gap alone cannot survive the mob's walk between turns (#425).
+        if (this.caveTeams.has(t.id) && !this.hasActed.has(t.id)) continue;
         const d = Math.hypot(w.x - mob.x, w.y - mob.y);
         const canAttack = d <= MOB.attackRange && this.mobHasLineOfSight(mob, w, d);
         if (!best || (canAttack && !best.canAttack) || (canAttack === best.canAttack && d < best.d)) {
