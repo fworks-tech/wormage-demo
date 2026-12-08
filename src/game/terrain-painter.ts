@@ -1,5 +1,5 @@
 import { WORLD_H, WORLD_W } from './config';
-import { cosmeticRng, Terrain } from './terrain';
+import { cosmeticRng, mulberry32, Terrain } from './terrain';
 import { readCssColor } from './canvasPalette';
 import { MAP_SCENE_TOKENS } from './palette';
 
@@ -23,6 +23,9 @@ export class TerrainPainter {
 
   private paint(): void {
     const rng = cosmeticRng(this.terrain.seed);
+    // Separate stream for the layers added later: reusing `rng` would shift
+    // every existing pebble and tuft for the same seed.
+    const detailRng = mulberry32((this.terrain.seed ^ 0x5bd1e995) >>> 0);
     const ctx = this.ctx;
     const surface = (x: number): number => this.terrain.surfaceY(x);
     const palette = MAP_SCENE_TOKENS[this.terrain.theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
@@ -107,6 +110,8 @@ export class TerrainPainter {
       ctx.stroke();
     }
 
+    this.paintBiomeDetail(detailRng, palette, surface);
+
     // Constructor-time carves (caverns, shafts) never pass through onCarve,
     // which attaches only after painting. Replay them here or tunnels paint
     // as solid dirt while collision treats them as open. The island meets the
@@ -122,6 +127,200 @@ export class TerrainPainter {
     }
     ctx.fillRect(0, this.terrain.waterY, WORLD_W, WORLD_H - this.terrain.waterY);
     ctx.globalCompositeOperation = 'source-over';
+
+    this.paintCaveLining(detailRng, palette);
+  }
+
+  /** Biome-specific subsoil layers, clipped to the terrain body. */
+  private paintBiomeDetail(
+    rng: () => number,
+    palette: (typeof MAP_SCENE_TOKENS)[keyof typeof MAP_SCENE_TOKENS],
+    surface: (x: number) => number,
+  ): void {
+    const ctx = this.ctx;
+    const soil = palette.soil.map((token) => readCssColor(token));
+    const grass = palette.grass.map((token) => readCssColor(token));
+    const waterY = this.terrain.waterY;
+    const theme = this.terrain.theme;
+
+    ctx.save();
+    // Clip to the terrain body: a band placed from one column's surface must
+    // not float in the sky where the ground is lower.
+    ctx.beginPath();
+    ctx.moveTo(0, surface(0));
+    for (let x = 6; x <= WORLD_W; x += 6) ctx.lineTo(x, surface(x));
+    ctx.lineTo(WORLD_W, WORLD_H);
+    ctx.lineTo(0, WORLD_H);
+    ctx.closePath();
+    ctx.clip();
+
+    if (theme === 'island') {
+      // Root tendrils hanging from the grass line.
+      ctx.strokeStyle = soil[2];
+      for (let i = 0; i < 46; i += 1) {
+        let bx = rng() * WORLD_W;
+        let by = surface(bx) + 6;
+        ctx.globalAlpha = 0.3 + rng() * 0.25;
+        ctx.lineWidth = 1 + rng() * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        for (let k = 0; k < 3; k += 1) {
+          bx += (rng() - 0.5) * 24;
+          by += 12 + rng() * 22;
+          ctx.quadraticCurveTo(bx + (rng() - 0.5) * 12, by - 8, bx, by);
+        }
+        ctx.stroke();
+      }
+    } else if (theme === 'arctic') {
+      // Ice lenses and frost seams in the permafrost.
+      for (let i = 0; i < 110; i += 1) {
+        const x = rng() * WORLD_W;
+        const y = surface(x) + 20 + rng() * Math.max(0, waterY - surface(x) - 40);
+        ctx.globalAlpha = 0.08 + rng() * 0.14;
+        ctx.fillStyle = i % 3 === 0 ? grass[2] : soil[0];
+        ctx.beginPath();
+        ctx.ellipse(x, y, 12 + rng() * 44, 1 + rng() * 2.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 0.22;
+      ctx.strokeStyle = soil[0];
+      for (let i = 0; i < 30; i += 1) {
+        const x = rng() * WORLD_W;
+        let y = surface(x) + 30 + rng() * 120;
+        ctx.lineWidth = 0.8 + rng();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let k = 0; k < 4; k += 1) {
+          y += 8 + rng() * 18;
+          ctx.lineTo(x + (rng() - 0.5) * 14, y);
+        }
+        ctx.stroke();
+      }
+    } else if (theme === 'mesa') {
+      // Oxide bands and dry seams in the sandstone.
+      for (let i = 0; i < 9; i += 1) {
+        const y0 = surface(WORLD_W / 2) + 30 + i * 24 + rng() * 10;
+        ctx.globalAlpha = 0.18 + rng() * 0.12;
+        ctx.strokeStyle = i % 2 === 0 ? soil[0] : soil[2];
+        ctx.lineWidth = 2 + rng() * 3;
+        ctx.beginPath();
+        for (let x = 0; x <= WORLD_W; x += 20) {
+          const y = y0 + Math.sin(x * 0.006 + i) * 8 + Math.sin(x * 0.017 + i * 3) * 3;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = soil[1];
+      for (let i = 0; i < 70; i += 1) {
+        ctx.globalAlpha = 0.15 + rng() * 0.2;
+        const x = rng() * WORLD_W;
+        const y = surface(x) + 20 + rng() * 160;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.5 + rng() * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (theme === 'desert') {
+      // Wavy sandstone layers with pale gypsum dust.
+      for (let i = 0; i < 8; i += 1) {
+        const y0 = surface(WORLD_W / 2) + 40 + i * 26 + rng() * 12;
+        ctx.globalAlpha = 0.14 + rng() * 0.1;
+        ctx.strokeStyle = i % 2 === 0 ? soil[1] : grass[2];
+        ctx.lineWidth = 3 + rng() * 4;
+        ctx.beginPath();
+        for (let x = 0; x <= WORLD_W; x += 18) {
+          const y = y0 + Math.sin(x * 0.005 + i * 1.7) * 10;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.fillStyle = soil[0];
+      for (let i = 0; i < 120; i += 1) {
+        ctx.globalAlpha = 0.12 + rng() * 0.16;
+        const x = rng() * WORLD_W;
+        ctx.fillRect(x, surface(x) + 16 + rng() * 140, 1 + rng() * 2.5, 1 + rng());
+      }
+    } else if (theme === 'canyon') {
+      // Red sediment sheets and dark crevices.
+      for (let i = 0; i < 10; i += 1) {
+        const y0 = surface(WORLD_W / 2) + 26 + i * 22 + rng() * 8;
+        ctx.globalAlpha = 0.18 + rng() * 0.14;
+        ctx.strokeStyle = i % 3 === 0 ? soil[2] : soil[0];
+        ctx.lineWidth = 2 + rng() * 4;
+        ctx.beginPath();
+        for (let x = 0; x <= WORLD_W; x += 16) {
+          const y = y0 + Math.sin(x * 0.0045 + i * 2.1) * 9 + Math.sin(x * 0.02 + i) * 3;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.strokeStyle = soil[3];
+      for (let i = 0; i < 26; i += 1) {
+        let x = rng() * WORLD_W;
+        let y = surface(x) + 30 + rng() * 80;
+        ctx.globalAlpha = 0.3;
+        ctx.lineWidth = 1 + rng();
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        for (let k = 0; k < 4; k += 1) {
+          x += (rng() - 0.5) * 10;
+          y += 10 + rng() * 20;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** Shadow, light and glints along the carved tunnel rims. */
+  private paintCaveLining(
+    rng: () => number,
+    palette: (typeof MAP_SCENE_TOKENS)[keyof typeof MAP_SCENE_TOKENS],
+  ): void {
+    const cuts = this.terrain.generationCuts;
+    if (cuts.length === 0) return;
+    const ctx = this.ctx;
+    const deep = readCssColor(palette.subsoil[2]);
+    const lit = readCssColor(palette.grass[2]);
+    const soilTop = readCssColor(palette.soil[0]);
+
+    ctx.save();
+    // source-atop: strokes land only on remaining dirt, so overlapping cut
+    // circles cannot leave seams inside a merged tunnel.
+    ctx.globalCompositeOperation = 'source-atop';
+    for (const cut of cuts) {
+      if (cut.radius < 8) continue;
+      ctx.globalAlpha = 0.32;
+      ctx.strokeStyle = deep;
+      ctx.lineWidth = 3 + Math.min(4, cut.radius * 0.12);
+      ctx.beginPath();
+      ctx.arc(cut.x, cut.y, cut.radius + 1, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+      ctx.globalAlpha = 0.1;
+      ctx.strokeStyle = soilTop;
+      ctx.lineWidth = 2 + Math.min(3, cut.radius * 0.1);
+      ctx.beginPath();
+      ctx.arc(cut.x, cut.y, cut.radius + 1, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // Interior mineral glints, sampled so the cost stays bounded.
+    ctx.save();
+    for (const cut of cuts) {
+      if (cut.radius < 14 || rng() > 0.18) continue;
+      const angle = rng() * Math.PI * 2;
+      const dist = cut.radius * (0.55 + rng() * 0.4);
+      ctx.globalAlpha = 0.12 + rng() * 0.2;
+      ctx.fillStyle = rng() > 0.5 ? lit : deep;
+      ctx.beginPath();
+      ctx.arc(cut.x + Math.cos(angle) * dist, cut.y + Math.sin(angle) * dist, 1 + rng() * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   /** Paint one airborne island with the same grass edge and layered earth as the main terrain. */

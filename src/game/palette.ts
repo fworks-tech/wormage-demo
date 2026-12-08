@@ -11,6 +11,7 @@ export const MAP_SCENE_TOKENS = {
     grass: ['--grass-shadow', '--grass-deep', '--grass'],
     shelfSoil: ['--shelf-soil-top', '--shelf-soil-mid', '--shelf-soil-deep'],
     shelfGrass: ['--shelf-grass-top', '--shelf-grass-mid', '--grass-shadow'],
+    subsoil: ['--subsoil-top', '--subsoil-mid', '--subsoil-deep'],
   },
   mesa: {
     sky: ['--mesa-sky-top', '--mesa-sky-mid', '--mesa-sky-horizon', '--mesa-sky-sunset'],
@@ -18,6 +19,7 @@ export const MAP_SCENE_TOKENS = {
     grass: ['--mesa-grass-shadow', '--mesa-grass-deep', '--mesa-grass'],
     shelfSoil: ['--mesa-soil-top', '--mesa-soil-mid', '--mesa-soil-deep'],
     shelfGrass: ['--mesa-grass-shadow', '--mesa-grass-deep', '--mesa-grass-shadow'],
+    subsoil: ['--mesa-subsoil-top', '--mesa-subsoil-mid', '--mesa-subsoil-deep'],
   },
   canyon: {
     sky: ['--canyon-sky-top', '--canyon-sky-mid', '--canyon-sky-horizon', '--canyon-sky-sunset'],
@@ -25,6 +27,7 @@ export const MAP_SCENE_TOKENS = {
     grass: ['--canyon-grass-shadow', '--canyon-grass-deep', '--canyon-grass'],
     shelfSoil: ['--canyon-soil-top', '--canyon-soil-mid', '--canyon-soil-deep'],
     shelfGrass: ['--canyon-grass-shadow', '--canyon-grass-deep', '--canyon-grass-shadow'],
+    subsoil: ['--canyon-subsoil-top', '--canyon-subsoil-mid', '--canyon-subsoil-deep'],
   },
   desert: {
     sky: ['--desert-sky-top', '--desert-sky-mid', '--desert-sky-horizon', '--desert-sky-sunset'],
@@ -32,6 +35,7 @@ export const MAP_SCENE_TOKENS = {
     grass: ['--desert-grass-shadow', '--desert-grass-deep', '--desert-grass'],
     shelfSoil: ['--desert-soil-top', '--desert-soil-mid', '--desert-soil-deep'],
     shelfGrass: ['--desert-grass-shadow', '--desert-grass-deep', '--desert-grass-shadow'],
+    subsoil: ['--desert-subsoil-top', '--desert-subsoil-mid', '--desert-subsoil-deep'],
   },
   arctic: {
     sky: ['--arctic-sky-top', '--arctic-sky-mid', '--arctic-sky-horizon', '--arctic-sky-sunset'],
@@ -39,6 +43,7 @@ export const MAP_SCENE_TOKENS = {
     grass: ['--arctic-grass-shadow', '--arctic-grass-deep', '--arctic-grass'],
     shelfSoil: ['--arctic-soil-top', '--arctic-soil-mid', '--arctic-soil-deep'],
     shelfGrass: ['--arctic-grass-shadow', '--arctic-grass-deep', '--arctic-grass-shadow'],
+    subsoil: ['--arctic-subsoil-top', '--arctic-subsoil-mid', '--arctic-subsoil-deep'],
   },
 } as const;
 

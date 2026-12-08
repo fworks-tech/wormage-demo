@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { WORLD_H, WORLD_W } from '../game/config';
 import type { MapId } from '../game/types';
 import { paintCloudBands, paintSky } from '../game/sky';
+import { paintSubsoilBackdrop } from '../game/subsoil';
 import { Terrain } from '../game/terrain';
 import { TerrainPainter } from '../game/terrain-painter';
 
@@ -27,6 +28,7 @@ export function MenuBackdrop() {
       if (!ctx) return;
       const ground = new Terrain(seed, theme);
       paintSky(ctx, theme, ground.waterY);
+      paintSubsoilBackdrop(ctx, ground);
       paintCloudBands(ctx);
       ctx.drawImage(new TerrainPainter(ground).canvas, 0, 0);
       canvas.style.opacity = '1';

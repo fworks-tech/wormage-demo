@@ -5,7 +5,9 @@ import type { GameEngine } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
 import { previewFlight } from './ai';
 import { TerrainPainter } from './terrain-painter';
+import { mulberry32 } from './terrain';
 import { paintSky } from './sky';
+import { paintSubsoilBackdrop } from './subsoil';
 import { readPixiColor } from './canvasPalette';
 import { GAMEPLAY_COLOR_TOKENS } from './palette';
 import { SpeechQueue, type SpeechContext, type SpeechView } from './speech';
@@ -32,6 +34,19 @@ interface FloatText {
   view: Text;
   vy: number;
   life: number;
+}
+
+interface CaveMote {
+  view: Sprite;
+  homeX: number;
+  homeY: number;
+  spread: number;
+  vx: number;
+  vy: number;
+  phase: number;
+  life: number;
+  maxLife: number;
+  alpha: number;
 }
 
 /** Per-weapon trail look; indexed by `Projectile.weapon`. */
@@ -274,6 +289,9 @@ export class ArenaRenderer {
   private readonly rope = new Graphics();
   private readonly fx = new Graphics();
   private readonly clouds: Container[] = [];
+  private readonly caveLayer = new Container();
+  private readonly caveMotes: CaveMote[] = [];
+  private caveMoteTexture: Texture | null = null;
   private readonly wormViews = new Map<string, WormView>();
   private readonly particles: Particle[] = [];
   private readonly texts: FloatText[] = [];
@@ -306,7 +324,11 @@ export class ArenaRenderer {
 
     this.terrainPainter = new TerrainPainter(engine.terrain);
     this.terrainSprite = new Sprite(Texture.from(this.terrainPainter.canvas));
+    // Ambience sits under the terrain sprite: opaque rock hides motes, cave
+    // holes show them, so no mask is needed.
+    this.terrainLayer.addChild(this.caveLayer);
     this.terrainLayer.addChild(this.terrainSprite);
+    this.buildCaveAmbience();
     engine.terrain.onCarve = (x, y, radius) => {
       this.terrainPainter.carve(x, y, radius);
       this.terrainSprite.texture.source.update();
@@ -418,7 +440,10 @@ export class ArenaRenderer {
     canvas.width = WORLD_W;
     canvas.height = WORLD_H;
     const ctx = canvas.getContext('2d');
-    if (ctx) paintSky(ctx, this.engine.terrain.theme, this.engine.terrain.waterY);
+    if (ctx) {
+      paintSky(ctx, this.engine.terrain.theme, this.engine.terrain.waterY);
+      paintSubsoilBackdrop(ctx, this.engine.terrain);
+    }
     const texture = Texture.from(canvas);
     return new Sprite(texture);
   }
@@ -855,6 +880,7 @@ export class ArenaRenderer {
     this.drawRope(paused);
     this.drawAim(snapshot, dt, paused);
     this.drawFx(dt, paused);
+    this.updateCaveAmbience(dt, paused);
     this.drawSpeech();
     this.drawWater();
     this.animateClouds(dt, paused);
@@ -1043,6 +1069,79 @@ export class ArenaRenderer {
       }
     }
     if (this.particles.length > 420) this.particles.splice(0, this.particles.length - 420);
+  }
+
+  private caveMoteTint(): number {
+    switch (this.engine.terrain.theme) {
+      case 'arctic': return 0xbfe8ff;
+      case 'canyon': return 0xff9a55;
+      case 'desert': return 0xe8c98a;
+      case 'mesa': return 0xd8a86a;
+      default: return 0x9fe37d;
+    }
+  }
+
+  /** Additive motes seeded inside the carved tunnels, drawn under the terrain. */
+  private buildCaveAmbience(): void {
+    const cuts = this.engine.terrain.generationCuts.filter((cut) => cut.radius >= 12);
+    if (cuts.length === 0) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = 16;
+    canvas.height = 16;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const glow = ctx.createRadialGradient(8, 8, 0, 8, 8, 8);
+    glow.addColorStop(0, 'rgba(255,255,255,0.9)');
+    glow.addColorStop(0.4, 'rgba(255,255,255,0.35)');
+    glow.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 16, 16);
+    this.caveMoteTexture = Texture.from(canvas);
+
+    const rng = mulberry32((this.engine.terrain.seed ^ 0x7ea51) >>> 0);
+    const tint = this.caveMoteTint();
+    for (let i = 0; i < 120; i += 1) {
+      const home = cuts[Math.floor(rng() * cuts.length)];
+      const view = new Sprite(this.caveMoteTexture);
+      view.anchor.set(0.5);
+      view.tint = tint;
+      view.blendMode = 'add';
+      view.width = view.height = 6 + rng() * 8;
+      const mote: CaveMote = {
+        view,
+        homeX: home.x,
+        homeY: home.y,
+        spread: home.radius,
+        vx: (rng() - 0.5) * 10,
+        vy: -4 - rng() * 8,
+        phase: rng() * Math.PI * 2,
+        life: rng() * 5,
+        maxLife: 5 + rng() * 5,
+        alpha: 0.18 + rng() * 0.3,
+      };
+      view.x = mote.homeX + (rng() - 0.5) * mote.spread;
+      view.y = mote.homeY + (rng() - 0.5) * mote.spread;
+      this.caveLayer.addChild(view);
+      this.caveMotes.push(mote);
+    }
+  }
+
+  private updateCaveAmbience(dt: number, paused: boolean): void {
+    if (paused) return;
+    for (const mote of this.caveMotes) {
+      mote.life += dt;
+      mote.phase += dt * 1.4;
+      const view = mote.view;
+      view.x += (mote.vx + Math.sin(mote.phase) * 6) * dt;
+      view.y += mote.vy * dt;
+      view.alpha = Math.sin(Math.min(1, mote.life / mote.maxLife) * Math.PI) * mote.alpha;
+      const strayed = Math.abs(view.x - mote.homeX) > mote.spread || Math.abs(view.y - mote.homeY) > mote.spread;
+      if (mote.life >= mote.maxLife || strayed || this.engine.terrain.isSolid(view.x, view.y)) {
+        mote.life = 0;
+        view.x = mote.homeX + Math.sin(mote.phase) * mote.spread * 0.4;
+        view.y = mote.homeY + Math.cos(mote.phase * 1.3) * mote.spread * 0.4;
+      }
+    }
   }
 
   private drawWater(): void {
