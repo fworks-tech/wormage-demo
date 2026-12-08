@@ -182,12 +182,17 @@ export class GameEngine {
       const spawnStart = deathmatchCpu && teamIndex === 1
         ? WORLD_W - margin - (config.wormsPerTeam - 1) * spacing
         : bandStart + 40;
+      const caveChamber = this.caveTeams.get(teamIndex);
+      const caveSpan = caveChamber ? this.caveSpan(caveChamber, config.wormsPerTeam) : 0;
+      // Relocated worms stay inside the planned line so the team gap holds.
+      const caveReach = ((config.wormsPerTeam - 1) / 2) * caveSpan;
+      const caveTaken: number[] = [];
       for (let i = 0; i < config.wormsPerTeam; i += 1) {
-        const chamber = this.caveTeams.get(teamIndex);
         // Whole team in one chamber, spread across its floor.
-        const spot = chamber
-          ? this.caveSpawnSpot(chamber, chamber.x + (i - (config.wormsPerTeam - 1) / 2) * this.caveSpan(chamber, config.wormsPerTeam))
+        const spot = caveChamber
+          ? this.caveSpawnSpot(caveChamber, caveChamber.x + (i - (config.wormsPerTeam - 1) / 2) * caveSpan, caveReach, caveTaken)
           : null;
+        if (spot) caveTaken.push(spot.x);
         let x: number;
         let y: number;
         if (spot) {
@@ -815,18 +820,25 @@ export class GameEngine {
     return Math.min(95, Math.max(40, (chamber.width - 80) / Math.max(1, wormsPerTeam - 1)));
   }
 
-  /** Nearest walkable floor spot to `desiredX` inside a chamber; its centre as last resort. */
-  private caveSpawnSpot(chamber: TerrainChamber, desiredX: number): { x: number; y: number } {
-    const minX = chamber.x - chamber.width / 2 + 8;
-    const maxX = chamber.x + chamber.width / 2 - 8;
+  /** Floor under x near the chamber's own floor; null when the probe lands on another level. */
+  private caveFloor(chamber: TerrainChamber, x: number): number | null {
+    const floor = this.terrain.groundY(x, chamber.y - 30, 60);
+    return floor !== null && Math.abs(floor - chamber.y) <= 24 ? floor : null;
+  }
+
+  /** Nearest walkable floor spot to `desiredX` inside the team's line and the chamber; its centre as last resort. */
+  private caveSpawnSpot(chamber: TerrainChamber, desiredX: number, reach: number, taken: readonly number[]): { x: number; y: number } {
+    const minX = Math.max(chamber.x - reach, chamber.x - chamber.width / 2 + 8);
+    const maxX = Math.min(chamber.x + reach, chamber.x + chamber.width / 2 - 8);
     for (let step = 0; step <= chamber.width; step += 8) {
       for (const candidate of step === 0 ? [desiredX] : [desiredX - step, desiredX + step]) {
         const x = Math.max(minX, Math.min(maxX, candidate));
-        const floor = this.terrain.groundY(x, chamber.y - 30, 60);
-        if (floor !== null && Math.abs(floor - chamber.y) <= 24) return { x: Math.round(x), y: floor };
+        if (taken.some((other) => Math.abs(other - x) < 22)) continue;
+        const floor = this.caveFloor(chamber, x);
+        if (floor !== null) return { x: Math.round(x), y: floor };
       }
     }
-    return { x: chamber.x, y: this.terrain.groundY(chamber.x, chamber.y - 30, 60) ?? chamber.y };
+    return { x: chamber.x, y: this.caveFloor(chamber, chamber.x) ?? chamber.y };
   }
 
   /** Shaft mouths swallow spawns into the caverns; keep the openings clear. */
@@ -863,7 +875,7 @@ export class GameEngine {
       const crates = 1 + (rng() < 0.5 ? 1 : 0);
       for (let i = 0; i < crates; i += 1) {
         const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
-        const y = this.terrain.groundY(x, chamber.y - 30, 60);
+        const y = this.caveFloor(chamber, x);
         if (y === null) continue;
         if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < 70))) continue;
         this.loot.push({ id: ++this.lootId, x, y: y - 12, vx: 0, vy: 0, kind: i === 0 ? 'ammo' : 'secret', armed: false, fuse: 0, ammoGrant: i === 0 ? 1 : 2 });
@@ -1021,11 +1033,12 @@ export class GameEngine {
       if (caveMobs <= 0) break;
       if ([...this.caveTeams.values()].includes(chamber)) continue;
       const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
-      const floor = this.terrain.groundY(x, chamber.y - 30, 60);
+      const floor = this.caveFloor(chamber, x);
       if (floor === null) continue;
       const y = floor - MOB.radius;
       if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < CAVE_MOB_GAP))) continue;
       if (this.loot.some((item) => Math.hypot(item.x - x, item.y - y) < 48)) continue;
+      if (this.mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 48)) continue;
       this.mobs.push({
         id: ++this.mobId,
         x,

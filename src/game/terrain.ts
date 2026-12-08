@@ -189,25 +189,33 @@ export class Terrain {
       // A run touching the water row has no floor: skip it.
     }
     const chambers: TerrainChamber[] = [];
-    let group: Array<{ cx: number; floor: number }> = [];
-    const flush = () => {
-      if (group.length === 0) return;
+    const flush = (group: Array<{ cx: number; floor: number }>) => {
       const width = group.length * CELL;
-      if (width >= 40) {
-        const mid = group[Math.floor(group.length / 2)];
-        chambers.push({ x: mid.cx * CELL + CELL / 2, y: mid.floor * CELL, width });
-      }
-      group = [];
+      if (width < 40) return;
+      const mid = group[Math.floor(group.length / 2)];
+      chambers.push({ x: mid.cx * CELL + CELL / 2, y: mid.floor * CELL, width });
     };
-    for (const span of spans) {
-      const prev = group[group.length - 1];
-      if (prev && span.cx === prev.cx + 1 && Math.abs(span.floor - prev.floor) <= 2) group.push(span);
-      else {
-        flush();
-        group.push(span);
+    // A two-level map can have two qualifying runs per column, so keep one open
+    // group per floor instead of comparing only against the last span.
+    let open: Array<Array<{ cx: number; floor: number }>> = [];
+    for (let index = 0; index < spans.length;) {
+      const cx = spans[index].cx;
+      const next: typeof open = [];
+      while (index < spans.length && spans[index].cx === cx) {
+        const span = spans[index];
+        index += 1;
+        const match = open.find((group) => !next.includes(group) && Math.abs(group[group.length - 1].floor - span.floor) <= 2);
+        if (match) {
+          match.push(span);
+          next.push(match);
+        } else {
+          next.push([span]);
+        }
       }
+      for (const group of open) if (!next.includes(group)) flush(group);
+      open = next;
     }
-    flush();
+    for (const group of open) flush(group);
     return chambers.sort((a, b) => b.width - a.width);
   }
 

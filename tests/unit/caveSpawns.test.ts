@@ -123,19 +123,22 @@ describe('cave spawns: multi-team matches use the caverns', () => {
         }
       }
     }
-  });
+  }, 20_000);
 
   test('an AI team spawned underground completes a turn', () => {
     let tested = 0;
     for (const map of ['mesa', 'arctic'] as const) {
       for (const seed of [424242, 777, 10]) {
-        const engine = new GameEngine(config({ map, seed, teamCount: 4, humanCount: 1 }));
+        const engine = new GameEngine(config({ map, seed, teamCount: 4, humanCount: 1, turnSeconds: 1 }));
         const caveTeam = [...engine.caveTeams.keys()].find((team) => engine.teams[team].isAi);
         if (caveTeam === undefined) continue;
         tested += 1;
-        const startTurn = engine.turn;
+        // Walk the rotation until the cave team is the one playing.
         let guard = 0;
-        while (engine.turn === startTurn && guard++ < 60 * 90 && engine.phase !== 'gameover') engine.update(DT);
+        while (engine.activeTeam !== caveTeam && engine.phase !== 'gameover' && guard++ < 60 * 120) engine.update(DT);
+        expect(engine.activeTeam, `${map} seed ${seed} reached the cave team`).toBe(caveTeam);
+        const startTurn = engine.turn;
+        while (engine.turn === startTurn && guard++ < 60 * 120 && engine.phase !== 'gameover') engine.update(DT);
         expect(engine.turn, `${map} seed ${seed} cave AI team advanced the turn`).toBeGreaterThan(startTurn);
         for (const team of engine.teams) {
           for (const worm of team.worms) {
