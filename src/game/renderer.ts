@@ -487,7 +487,6 @@ export class ArenaRenderer {
     // texture.
     const size = `${W}x${H}`;
     if (size === this.vignetteSize) return;
-    this.vignetteSize = size;
     for (const child of this.overlay.removeChildren()) {
       if (child instanceof Sprite) child.destroy({ texture: true, textureSource: true });
       else child.destroy({ children: true });
@@ -525,6 +524,8 @@ export class ArenaRenderer {
       this.clouds.push(cloud);
       this.overlay.addChild(cloud);
     }
+    // Cache only a complete overlay: a failed context check retries next resize.
+    this.vignetteSize = size;
   }
 
   private resize(): void {
