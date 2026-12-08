@@ -1,4 +1,4 @@
-import { CRUST_MIN, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
+import { CRUST_MIN, MOB, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
 import type { MapId } from './types';
 
 const CELL = 4;
@@ -31,6 +31,13 @@ export interface TerrainShelf {
   y: number;
   rx: number;
   ry: number;
+}
+
+/** A wide walkable floor in the caverns, usable for spawns. */
+export interface TerrainChamber {
+  x: number;
+  y: number;
+  width: number;
 }
 
 /** Two floating shelves give the arena vertical play. */
@@ -69,6 +76,8 @@ export class Terrain {
   readonly shafts: ReadonlyArray<number> = [];
   /** Tunnel level baselines (y) from the map's cave layout, before crust clamping. */
   readonly caveLevels: ReadonlyArray<number>;
+  /** Wide walkable cavern floors, widest first. Empty on island. */
+  readonly chambers: ReadonlyArray<TerrainChamber>;
   /**
    * Circles carved during generation (tunnels, shafts). The painter replays
    * them because onCarve attaches only after construction; runtime carves go
@@ -153,6 +162,53 @@ export class Terrain {
     if (theme !== 'island') {
       (this as { shafts: ReadonlyArray<number> }).shafts = this.carveCaverns(waterY);
     }
+    this.chambers = theme === 'island' ? [] : this.findChambers(waterY);
+  }
+
+  /**
+   * Wide walkable cavern floors: a mob-height air run over solid ground,
+   * grouped across neighbouring columns and kept when wide enough for a team or
+   * a mob. Widest first. Sealed pockets were repaired before this runs.
+   */
+  private findChambers(waterY: number): TerrainChamber[] {
+    const minHeight = Math.ceil((MOB.radius * 2 + 8) / CELL);
+    const waterRow = Math.floor(waterY / CELL);
+    const spans: Array<{ cx: number; floor: number }> = [];
+    for (let cx = 0; cx < COLS; cx += 1) {
+      const surfaceRow = Math.floor(this.surfaceAt(cx * CELL + CELL / 2) / CELL);
+      let start: number | null = null;
+      for (let cy = 0; cy < waterRow; cy += 1) {
+        const air = this.mask[cy * COLS + cx] === 0;
+        if (air && start === null) start = cy;
+        if (!air && start !== null) {
+          // Below the surface (not the sky or a trench) and tall enough.
+          if (start > surfaceRow && cy - start >= minHeight) spans.push({ cx, floor: cy });
+          start = null;
+        }
+      }
+      // A run touching the water row has no floor: skip it.
+    }
+    const chambers: TerrainChamber[] = [];
+    let group: Array<{ cx: number; floor: number }> = [];
+    const flush = () => {
+      if (group.length === 0) return;
+      const width = group.length * CELL;
+      if (width >= 40) {
+        const mid = group[Math.floor(group.length / 2)];
+        chambers.push({ x: mid.cx * CELL + CELL / 2, y: mid.floor * CELL, width });
+      }
+      group = [];
+    };
+    for (const span of spans) {
+      const prev = group[group.length - 1];
+      if (prev && span.cx === prev.cx + 1 && Math.abs(span.floor - prev.floor) <= 2) group.push(span);
+      else {
+        flush();
+        group.push(span);
+      }
+    }
+    flush();
+    return chambers.sort((a, b) => b.width - a.width);
   }
 
   /** Lowest center that keeps CRUST_MIN of ground over the whole circle. */

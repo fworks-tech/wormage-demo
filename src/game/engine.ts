@@ -2,6 +2,8 @@ import {
   AI,
   AIM,
   BOUNCE,
+  CAVE_MOB_GAP,
+  CAVE_TEAM_GAP,
   CHARGE_SECONDS,
   DIFFICULTY,
   GRAVITY,
@@ -25,6 +27,7 @@ import {
 import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
 import { Terrain, COLS, mulberry32 } from './terrain';
+import type { TerrainChamber } from './terrain';
 import { clampAngle, isUsefulAiShot, mirrorAngle, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
@@ -146,6 +149,8 @@ export class GameEngine {
   private readonly rng: () => number;
   loot: LootItem[] = [];
   mobs: Mob[] = [];
+  /** Teams that start in the caverns, mapped to their chamber (#425). */
+  readonly caveTeams = new Map<number, TerrainChamber>();
   private mobId = 0;
   private lootId = 0;
   private readonly lastWormByTeam: Record<number, string> = {};
@@ -157,6 +162,7 @@ export class GameEngine {
     this.timeLeft = config.turnSeconds;
 
     const teamCount = Math.min(4, Math.max(2, config.teamCount ?? 2));
+    this.caveTeams = this.caveSpawnPlan(teamCount, config.wormsPerTeam);
     const margin = 120;
     const usable = WORLD_W - margin * 2;
     const bandW = usable / teamCount;
@@ -177,13 +183,33 @@ export class GameEngine {
         ? WORLD_W - margin - (config.wormsPerTeam - 1) * spacing
         : bandStart + 40;
       for (let i = 0; i < config.wormsPerTeam; i += 1) {
-        let x = Math.round(spawnStart + i * spacing);
-        // A shaft mouth would drop the spawn into the caverns; step aside.
-        for (const nudge of [48, -48, 96, -96]) {
-          if (this.clearOfShafts(x)) break;
-          x = Math.round(spawnStart + i * spacing + nudge);
+        const chamber = this.caveTeams.get(teamIndex);
+        let x: number;
+        if (chamber) {
+          // Whole team in one chamber, spread across its floor.
+          const span = Math.min(95, Math.max(40, (chamber.width - 80) / Math.max(1, config.wormsPerTeam - 1)));
+          x = Math.round(chamber.x + (i - (config.wormsPerTeam - 1) / 2) * span);
+        } else {
+          x = Math.round(spawnStart + i * spacing);
+          // A shaft mouth would drop the spawn into the caverns; step aside.
+          for (const nudge of [48, -48, 96, -96]) {
+            if (this.clearOfShafts(x)) break;
+            x = Math.round(spawnStart + i * spacing + nudge);
+          }
         }
-        const y = this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
+        let y: number;
+        if (chamber) {
+          const floor = this.terrain.groundY(x, chamber.y - 30, 60);
+          if (floor !== null && Math.abs(floor - chamber.y) <= 24) {
+            y = floor;
+          } else {
+            // Off the chamber floor (a ramp crossing): fall back to its centre.
+            x = chamber.x;
+            y = this.terrain.groundY(x, chamber.y - 30, 60) ?? chamber.y;
+          }
+        } else {
+          y = this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
+        }
         worms.push({
           id: `t${teamIndex}-w${i}`,
           name: WORM_NAMES[teamIndex % WORM_NAMES.length][i % WORM_NAMES[teamIndex % WORM_NAMES.length].length],
@@ -762,6 +788,34 @@ export class GameEngine {
     this.finish(survivors.length === 1 ? survivors[0].id : null, 'surrender');
   }
 
+  /**
+   * Lottery for which teams start in the caverns (#425). Uses its own stream so
+   * two-team layouts and the shared loot/mob sequence never shift.
+   */
+  private caveSpawnPlan(teamCount: number, wormsPerTeam: number): Map<number, TerrainChamber> {
+    const plan = new Map<number, TerrainChamber>();
+    if (teamCount < 3) return plan;
+    const minWidth = (wormsPerTeam - 1) * 40 + 80;
+    const chambers = this.terrain.chambers.filter((chamber) => chamber.width >= minWidth);
+    if (chambers.length === 0) return plan;
+    const rng = mulberry32((this.config.seed ^ 0xca7ecafe) >>> 0);
+    const wanted = teamCount === 3 ? 1 : rng() < 0.5 ? 1 : 2;
+    const teams = Array.from({ length: teamCount }, (_, i) => i);
+    for (let i = teams.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      [teams[i], teams[j]] = [teams[j], teams[i]];
+    }
+    const used: TerrainChamber[] = [];
+    for (const team of teams) {
+      if (plan.size >= wanted) break;
+      const chamber = chambers.find((c) => used.every((u) => Math.abs(u.x - c.x) >= CAVE_TEAM_GAP));
+      if (!chamber) continue;
+      plan.set(team, chamber);
+      used.push(chamber);
+    }
+    return plan;
+  }
+
   /** Shaft mouths swallow spawns into the caverns; keep the openings clear. */
   private clearOfShafts(x: number, minDist = 48): boolean {
     return this.terrain.shafts.every((s) => Math.abs(s - x) >= minDist);
@@ -789,6 +843,18 @@ export class GameEngine {
     for (let i = 0; i < 3; i += 1) {
       const x = clearX(70);
       this.loot.push({ id: ++this.lootId, x, y: ground(x) - 12, vx: 0, vy: 0, kind: 'secret', armed: false, fuse: 0, ammoGrant: 2 });
+    }
+    // Cavern crates give a team that starts underground something to fight for.
+    // Only multi-team matches have cave teams, so two-team draws are unchanged.
+    for (const chamber of this.caveTeams.values()) {
+      const crates = 1 + (rng() < 0.5 ? 1 : 0);
+      for (let i = 0; i < crates; i += 1) {
+        const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
+        const y = this.terrain.groundY(x, chamber.y - 30, 60);
+        if (y === null) continue;
+        if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < 70))) continue;
+        this.loot.push({ id: ++this.lootId, x, y: y - 12, vx: 0, vy: 0, kind: i === 0 ? 'ammo' : 'secret', armed: false, fuse: 0, ammoGrant: i === 0 ? 1 : 2 });
+      }
     }
   }
 
@@ -933,6 +999,35 @@ export class GameEngine {
         moveDir: 0,
         moveLeft: 0,
       });
+    }
+
+    // Cavern mobs stay away from teams that spawned underground (#425): a mob
+    // at the team's feet would attack on turn 1.
+    let caveMobs = Math.min(2, Math.max(0, this.teams.length - 2));
+    for (const chamber of this.terrain.chambers) {
+      if (caveMobs <= 0) break;
+      if ([...this.caveTeams.values()].includes(chamber)) continue;
+      const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
+      const floor = this.terrain.groundY(x, chamber.y - 30, 60);
+      if (floor === null) continue;
+      const y = floor - MOB.radius;
+      if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < CAVE_MOB_GAP))) continue;
+      if (this.loot.some((item) => Math.hypot(item.x - x, item.y - y) < 48)) continue;
+      this.mobs.push({
+        id: ++this.mobId,
+        x,
+        y,
+        vy: 0,
+        hp: MOB.maxHp,
+        maxHp: MOB.maxHp,
+        damage: MOB.damage,
+        speed: MOB.speed,
+        radius: MOB.radius,
+        alive: true,
+        moveDir: 0,
+        moveLeft: 0,
+      });
+      caveMobs -= 1;
     }
   }
 

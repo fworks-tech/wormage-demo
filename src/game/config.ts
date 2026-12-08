@@ -50,6 +50,12 @@ export function clampWaterY(level: number, worldH = WORLD_H): number {
 /** Minimum solid ground kept between the surface and any cavern roof, in px. */
 export const CRUST_MIN = 48;
 
+/** Minimum horizontal gap between teams spawned in the caverns, in px. */
+export const CAVE_TEAM_GAP = 240;
+
+/** Minimum distance from a cavern mob to an underground worm, in px. */
+export const CAVE_MOB_GAP = 200;
+
 /**
  * Minimum free radius guaranteed inside a tunnel: the 18 px mob body plus
  * margin, which also leaves room for a projectile arc.

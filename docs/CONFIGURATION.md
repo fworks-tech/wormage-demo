@@ -25,6 +25,8 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `CRUST_MIN` | 48 | px | minimum solid roof between the surface and any tunnel or hall |
 | `CAVE_CLEARANCE` | 20 | px | minimum free radius guaranteed inside a tunnel (18 px mob body + margin, projectile arc) |
 | `CAVE_BY_MAP` | island none, mesa/arctic one wide level, desert/canyon two levels | levels / px | per-map cave level heights above the sea, tunnel radius range and depth sway |
+| `CAVE_TEAM_GAP` | 240 | px | minimum horizontal gap between whole teams spawned on cavern floors (3-4 team matches) |
+| `CAVE_MOB_GAP` | 200 | px | minimum distance from a cavern mob to an underground worm, so nobody is attacked on turn 1 |
 | `GRAVITY` | 780 | px/s² | worms and mobs |
 | `PROJECTILE_GRAVITY` | 520 | px/s² | multiplied by the weapon's `gravityScale` |
 | `MOB.speed` | 160 | px/s | engine-owned walking speed |
