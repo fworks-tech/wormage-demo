@@ -2430,7 +2430,8 @@ export class GameEngine {
     if (this.teams[this.activeTeam].isAi) this.updateAi(dt);
 
     for (const t of this.teams) for (const w of t.worms) this.stepWorm(w, dt);
-    if (this.phase === 'aim' && this.activeWorm && !this.activeWorm.alive) this.finishTurn();
+    // A turn with no worm to act (dead or stale id) must not sit on the clock.
+    if (this.phase === 'aim' && (!this.activeWorm || !this.activeWorm.alive)) this.finishTurn();
     if ((this.phase as string) !== 'gameover') this.stepMobs(dt);
     this.updateLoot(dt);
 

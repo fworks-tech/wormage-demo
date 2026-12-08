@@ -42,6 +42,20 @@ describe('engine rules without a browser', () => {
     expect(Math.abs(engine.wind)).toBeLessThanOrEqual(WIND_ACCEL.strong);
   });
 
+  test('a missing or dead active worm never holds the turn clock', () => {
+    const missing = new GameEngine(config());
+    missing.activeWormId = 'ghost';
+    const missingTurn = missing.turn;
+    missing.update(DT);
+    expect(missing.turn).toBeGreaterThan(missingTurn);
+
+    const dead = new GameEngine(config());
+    dead.activeWorm!.alive = false;
+    const deadTurn = dead.turn;
+    dead.update(DT);
+    expect(dead.turn).toBeGreaterThan(deadTurn);
+  });
+
   test('holding fire and a direction walks the active worm', () => {
     const engine = new GameEngine(config());
     const worm = engine.activeWorm!;
