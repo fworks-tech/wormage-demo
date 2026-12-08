@@ -20,6 +20,8 @@ import {
 } from '../api/mockServer';
 import type { NewMatchInput } from '../api/types';
 import { createMockSessionFromHeaders, mockAuth } from '../api/auth';
+import { engineVersionPreflight } from '../api/validation';
+import { ENGINE_VERSION } from '../game/engineVersion';
 
 function authFailure(status: number, message = status === 401 ? 'authentication required' : 'playerId does not match authenticated session') {
   return HttpResponse.json({ message }, { status });
@@ -154,9 +156,11 @@ export const handlers = [
   http.post('/api/matches/online', async ({ request }) => {
     await delay(latencyMs());
     if (shouldFail()) return HttpResponse.json({ message: 'Upstream unavailable' }, { status: 503 });
-    const body = (await request.json()) as { playerId: string; playerName: string; teamName?: string; settings?: Record<string, unknown> };
+    const body = (await request.json()) as { playerId: string; playerName: string; teamName?: string; settings?: Record<string, unknown>; engineVersion?: unknown };
     const auth = await mockAuth(request.headers, body.playerId);
     if (auth.status) return authFailure(auth.status);
+    const versionError = engineVersionPreflight(body, ENGINE_VERSION);
+    if (versionError) return HttpResponse.json({ message: versionError.message }, { status: versionError.status });
     const { code, link, match } = createOnlineMatch({
       playerId: auth.playerId ?? body.playerId,
       playerName: body.playerName,
@@ -204,9 +208,11 @@ export const handlers = [
     await delay(latencyMs());
     if (shouldFail()) return HttpResponse.json({ message: 'Upstream unavailable' }, { status: 503 });
     const code = String(params.code);
-    const body = (await request.json()) as { playerId: string; playerName: string; teamName?: string };
+    const body = (await request.json()) as { playerId: string; playerName: string; teamName?: string; engineVersion?: unknown };
     const auth = await mockAuth(request.headers, body.playerId);
     if (auth.status) return authFailure(auth.status);
+    const versionError = engineVersionPreflight(body, ENGINE_VERSION);
+    if (versionError) return HttpResponse.json({ message: versionError.message }, { status: versionError.status });
     const result = joinOnlineMatch(code, {
       playerId: auth.playerId ?? body.playerId,
       playerName: body.playerName,

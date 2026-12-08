@@ -313,6 +313,7 @@ const {
   checkActionPhase,
   isTurnExpired,
   expiredTurnUpdate,
+  engineVersionPreflight,
 } = require('./validation.cjs');
 
 function isPlayerId(v) { return typeof v === 'string' && /^player-[A-Za-z0-9_-]{1,100}$/.test(v); }
@@ -874,6 +875,9 @@ async function postOnlineMatch(event, ddbClient = ddb, authenticatedPlayerId) {
   body.playerId = identity.playerId;
   if (!isStr(body.playerId)) return json(400, { message: 'playerId is required' });
   if (!isStr(body.playerName)) return json(400, { message: 'playerName is required' });
+  // A client built for other rules must not open a room it cannot play.
+  const versionError = engineVersionPreflight(body, ENGINE_VERSION);
+  if (versionError) return json(versionError.status, { message: versionError.message });
   const teamName = isStr(body.teamName) ? body.teamName : 'Team 1';
   const settings = (body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)) ? body.settings : {};
   if (settings.seed === undefined) {
@@ -945,6 +949,9 @@ async function joinOnlineMatch(event, rawCode, ddbClient = ddb, authenticatedPla
   const match = got.Item;
   if (match.actionLogVersion !== ACTION_LOG_VERSION) return legacyGone();
   if (match.engineVersion !== ENGINE_VERSION) return engineGone();
+  // Reject a stale client before it claims a slot it cannot play.
+  const versionError = engineVersionPreflight(body, ENGINE_VERSION);
+  if (versionError) return json(versionError.status, { message: versionError.message });
   const teamName = isStr(body.teamName) ? body.teamName : `Team ${(Array.isArray(match.players) ? match.players.length : 0) + 1}`;
 
   if (Array.isArray(match.players) && match.players.some((p) => p && p.playerId === body.playerId)) {

@@ -21,6 +21,8 @@ import {
   validateMatchesCursor,
 } from './mockServer';
 import type { NewMatchInput } from './types';
+import { engineVersionPreflight } from './validation';
+import { ENGINE_VERSION } from '../game/engineVersion';
 import {
   authSessionNeedsRefresh,
   clearAuthSession,
@@ -182,9 +184,11 @@ const localAdapter: AxiosAdapter = async (config) => {
 
   const onlineCreate = url.pathname === '/api/matches/online';
   if (method === 'POST' && onlineCreate) {
-    const body = requestData<{ playerId: string; playerName: string; teamName?: string; settings?: Record<string, unknown> }>(config);
+    const body = requestData<{ playerId: string; playerName: string; teamName?: string; settings?: Record<string, unknown>; engineVersion?: unknown }>(config);
     const auth = await mockAuth(config.headers, body.playerId);
     if (auth.status) return rejectStatus(config, auth.status, auth.status === 401 ? 'authentication required' : 'playerId does not match authenticated session');
+    const versionError = engineVersionPreflight(body, ENGINE_VERSION);
+    if (versionError) return rejectStatus(config, versionError.status, versionError.message);
     const { code, link, match } = createOnlineMatch({
       playerId: auth.playerId ?? body.playerId,
       playerName: body.playerName,
@@ -197,9 +201,11 @@ const localAdapter: AxiosAdapter = async (config) => {
   const onlineJoinMatch = url.pathname.match(/^\/api\/matches\/online\/([^/]+)\/join$/);
   if (method === 'POST' && onlineJoinMatch) {
     const code = decodeURIComponent(onlineJoinMatch[1]);
-    const body = requestData<{ playerId: string; playerName: string; teamName?: string }>(config);
+    const body = requestData<{ playerId: string; playerName: string; teamName?: string; engineVersion?: unknown }>(config);
     const auth = await mockAuth(config.headers, body.playerId);
     if (auth.status) return rejectStatus(config, auth.status, auth.status === 401 ? 'authentication required' : 'playerId does not match authenticated session');
+    const versionError = engineVersionPreflight(body, ENGINE_VERSION);
+    if (versionError) return rejectStatus(config, versionError.status, versionError.message);
     const result = joinOnlineMatch(code, {
       playerId: auth.playerId ?? body.playerId,
       playerName: body.playerName,

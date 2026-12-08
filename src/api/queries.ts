@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import type { CursorPaginated, LeaderboardRow, MatchRecord, NewMatchInput, OnlineMatch, Paginated, CreateOnlineMatchInput, JoinOnlineMatchInput } from './types';
+import { ENGINE_VERSION } from '../game/engineVersion';
 
 export const queryKeys = {
   leaderboard: (configKey: string, page: number, pageSize: number) =>
@@ -114,7 +115,7 @@ export function useForfeitOnlineMatch() {
 export function useCreateOnlineMatch() {
   return useMutation({
     mutationFn: async (input: CreateOnlineMatchInput) => {
-      const { data } = await api.post<{ code: string; link: string; match: OnlineMatch }>('/api/matches/online', input);
+      const { data } = await api.post<{ code: string; link: string; match: OnlineMatch }>('/api/matches/online', { ...input, engineVersion: ENGINE_VERSION });
       return data;
     },
     retry: 0,
@@ -124,7 +125,7 @@ export function useCreateOnlineMatch() {
 export function useJoinOnlineMatch() {
   return useMutation({
     mutationFn: async ({ code, input }: { code: string; input: JoinOnlineMatchInput }) => {
-      const { data } = await api.post<{ code: string; match: OnlineMatch }>(`/api/matches/online/${encodeURIComponent(code)}/join`, input);
+      const { data } = await api.post<{ code: string; match: OnlineMatch }>(`/api/matches/online/${encodeURIComponent(code)}/join`, { ...input, engineVersion: ENGINE_VERSION });
       return data;
     },
     retry: 0,

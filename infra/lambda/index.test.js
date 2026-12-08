@@ -1240,6 +1240,22 @@ test('join, get and forfeit reject a match recorded with another engine version'
   assert.match(JSON.parse(forfeited.body).message, /engine version mismatch/);
 });
 
+test('create and join reject a client built for another engine version', async () => {
+  const ddb = makeMockDdb();
+  const staleCreate = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice', engineVersion: 1 }), ddb);
+  assert.equal(staleCreate.statusCode, 409);
+  assert.match(JSON.parse(staleCreate.body).message, /engine version mismatch/);
+
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  assert.equal(c.statusCode, 201);
+  const code = JSON.parse(c.body).code;
+  const staleJoin = await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob', engineVersion: 1 }), code, ddb);
+  assert.equal(staleJoin.statusCode, 409);
+  // The rejected join did not claim a slot.
+  const meta = ddb.store.get(`ONLINE#${code}#META`);
+  assert.equal(meta.players.length, 1);
+});
+
 test('submitAction rejects a far-future tick that lands on the opponent turn', async () => {
   const ddb = makeMockDdb();
   const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice', settings: { seed: 777, wormsPerTeam: 2, turnSeconds: 30 } }), ddb);
