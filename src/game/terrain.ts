@@ -209,6 +209,8 @@ export class Terrain {
         let bestDiff = 3;
         for (const group of open) {
           if (next.includes(group)) continue;
+          // An empty column ends the run: do not join across a trench gap.
+          if (group[group.length - 1].cx !== span.cx - 1) continue;
           const diff = Math.abs(group[group.length - 1].floor - span.floor);
           if (diff < bestDiff) {
             bestDiff = diff;
