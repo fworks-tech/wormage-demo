@@ -17,13 +17,14 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | Constant | Value | Unit | Notes |
 | --- | --- | --- | --- |
 | `BASE_W` / `BASE_H` | 1280 × 720 | px | renderer scale reference |
-| `WORLD_SCALE` | 3 | × | world size multiplier; `?mapSize=1` selects the 1× debug arena |
-| `WORLD_W` / `WORLD_H` | 3840 × 2160 | px | default logical arena; renderer camera pans through it |
+| `WORLD_SCALE` | 3 | × | horizontal world multiplier; `?mapSize=1` selects the 1× debug arena |
+| `WORLD_SCALE_Y` | 2 | × | vertical world multiplier; everything below the water line is unused (#416) |
+| `WORLD_W` / `WORLD_H` | 3840 × 1440 | px | default logical arena; renderer camera pans through it |
 | `WATER_Y` | 668 | px | classic island sea level; below this worms and mobs drown, projectiles splash |
 | `WATER_BY_MAP` / `waterYFor` | island 668, mesa 780, desert 880, arctic 720, canyon 1150 | px | per-map sea level; the terrain, painter, renderer, sky, engine and AI all read the map's level |
 | `CRUST_MIN` | 48 | px | minimum solid roof between the surface and any tunnel or hall |
 | `CAVE_CLEARANCE` | 20 | px | minimum free radius guaranteed inside a tunnel (18 px mob body + margin, projectile arc) |
-| `CAVE_BY_MAP` | island none, mesa/arctic one wide level, desert/canyon two levels | levels / px | per-map cave level depths below the sea, tunnel radius range and depth sway |
+| `CAVE_BY_MAP` | island none, mesa/arctic one wide level, desert/canyon two levels | levels / px | per-map cave level heights above the sea, tunnel radius range and depth sway |
 | `GRAVITY` | 780 | px/s² | worms and mobs |
 | `PROJECTILE_GRAVITY` | 520 | px/s² | multiplied by the weapon's `gravityScale` |
 | `MOB.speed` | 160 | px/s | engine-owned walking speed |

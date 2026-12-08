@@ -1,17 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ENGINE_VERSION } from '../src/game/engineVersion';
 
 async function joinAsBob(page: Page, matchCode: string) {
-  await page.evaluate(async (code) => {
+  await page.evaluate(async ({ code, engineVersion }) => {
     const sessionResponse = await fetch('/api/auth/session', { method: 'POST' });
     if (!sessionResponse.ok) throw new Error('Bob could not create a session');
     const session = await sessionResponse.json() as { token: string };
     const response = await fetch(`/api/matches/online/${code}/join`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${session.token}` },
-      body: JSON.stringify({ playerName: 'Bob' }),
+      body: JSON.stringify({ playerName: 'Bob', engineVersion }),
     });
     if (!response.ok) throw new Error('Bob could not join');
-  }, matchCode);
+  }, { code: matchCode, engineVersion: ENGINE_VERSION });
 }
 
 test.beforeEach(async ({ page }) => {

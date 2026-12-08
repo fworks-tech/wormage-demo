@@ -205,10 +205,12 @@ export class Terrain {
       let y = this.surfaceAt(mouthX) + 2;
       let guard = 0;
       while (y < deepest && guard++ < 400) {
-        const radius = Math.min(18, 12 + guard * 0.8);
+        // A wandering path and a swelling radius: the fixed step made the ramp
+        // a straight tube with perfect walls next to the wobbly tunnels.
+        const radius = Math.min(19, 14 + guard * 0.45 + Math.sin(guard * 0.21 + phase1) * 2.5);
         steps.push({ x, center: y - (radius - 6), radius, bottom: y + 6, phase: -1 });
-        x += dir * 7;
-        y += 3.8;
+        x += dir * (5.5 + (Math.sin(guard * 0.17 + phase2) + 1) * 1.6);
+        y += 3.3 + (Math.sin(guard * 0.13 + phase1) + 1) * 0.9;
         if (x < 40 || x > WORLD_W - 40) break;
       }
       // The last few steps raise the tunnel floor to meet the ramp floor,
@@ -250,16 +252,39 @@ export class Terrain {
       return center > waterY - radius - 60 ? null : center;
     };
 
+    // Smooth swell instead of a fresh random radius every 7 px: the old jumps
+    // read as circular scallops along the tunnel edge.
+    const swell = smoothNoise(rng, 12);
+    const radiusAt = (x: number): number => rMin + (rMax - rMin) * (0.3 + 0.7 * swell(x / WORLD_W));
+    // Ragged dug edge: small circles hugging the wall break the perfect arc.
+    // Recorded as cuts so the painter replays them; skipped where they would
+    // eat into the crust or the water margin.
+    const roughen = (x: number, center: number, radius: number): void => {
+      for (const side of [-1, 1] as const) {
+        if (rng() > 0.35) continue;
+        const ox = (rng() - 0.5) * radius * 1.2;
+        const oy = side * Math.sqrt(Math.max(0, radius * radius - ox * ox));
+        const rr = 5 + rng() * 6;
+        const cx = x + ox;
+        const cy = center + oy;
+        if (cy - rr < this.surfaceAt(cx) + CRUST_MIN) continue;
+        if (cy + rr > waterY - 60) continue;
+        cut(cx, cy, rr);
+      }
+    };
+
     for (const level of levels) {
-      // Tall winding tunnels: varying radius plus a second harmonic sway, so
-      // worms hop inside and 36px-tall mobs walk without clipping the roof.
+      // Tall winding tunnels: swelling radius plus harmonic sway, so worms hop
+      // inside and 36px-tall mobs walk without clipping the roof.
       for (let x = 40; x <= WORLD_W - 40; x += 7) {
-        const radius = rMin + rng() * (rMax - rMin);
+        const radius = radiusAt(x);
         const y = level + depthAt(x) + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
         // Keep the tunnel roof below the ramp floor, then raise its floor to
         // meet the ramp over the last few steps of the descent.
         const center = place(x, y, radius);
-        if (center !== null) cut(x, center, radius);
+        if (center === null) continue;
+        cut(x, center, radius);
+        roughen(x, center, radius);
       }
       // Interior halls: overlapping chambers along the level, Worms-style saloons.
       const halls = 1 + Math.floor(rng() * 2);
@@ -267,7 +292,7 @@ export class Terrain {
         const hx = 300 + rng() * (WORLD_W - 600);
         const hy = level + depthAt(hx) + (rng() - 0.5) * 30;
         for (let k = -2; k <= 2; k += 1) {
-          const radius = rMin + rng() * (rMax - rMin);
+          const radius = radiusAt(hx + k * 30);
           const cy = hy + Math.sin(k * 1.2) * 8;
           const cx = hx + k * 30;
           const center = place(cx, cy, radius);
@@ -279,7 +304,132 @@ export class Terrain {
     for (const steps of ramps) {
       for (const step of steps) cut(step.x, step.center, step.radius);
     }
+    this.sealPockets(waterY, shafts);
     return shafts;
+  }
+
+  /** Air cells reachable from the trench mouths at cell resolution. */
+  private floodFromShafts(shafts: ReadonlyArray<number>): Uint8Array {
+    const reached = new Uint8Array(COLS * ROWS);
+    const queue = new Int32Array(COLS * ROWS);
+    let head = 0;
+    let tail = 0;
+    const push = (i: number) => {
+      if (i < 0 || i >= reached.length || reached[i] || this.mask[i] !== 0) return;
+      reached[i] = 1;
+      queue[tail++] = i;
+    };
+    for (const shaftX of shafts) {
+      const cx = Math.min(COLS - 1, Math.max(0, (shaftX / CELL) | 0));
+      // Start in the air above the mouth, not in the ground cell itself.
+      const cy = Math.max(0, Math.floor(this.surfaceAt(shaftX) / CELL) - 1);
+      push(cy * COLS + cx);
+    }
+    while (head < tail) {
+      const i = queue[head++];
+      const cx = i % COLS;
+      if (cx > 0) push(i - 1);
+      if (cx < COLS - 1) push(i + 1);
+      if (i >= COLS) push(i - COLS);
+      if (i + COLS < reached.length) push(i + COLS);
+    }
+    return reached;
+  }
+
+  /**
+   * A pocket can seal when the crust clamp overrides a ramp merge. Connect
+   * every unreached cave pocket to the reachable air with a short burrow that
+   * stays under the crust: bounded, deterministic, and replayed by the painter
+   * through generationCuts.
+   */
+  private sealPockets(waterY: number, shafts: ReadonlyArray<number>): void {
+    const reached = this.floodFromShafts(shafts);
+    const scanned = new Uint8Array(COLS * ROWS);
+    const components: number[][] = [];
+    // Surface rows once: the per-cell check below would otherwise call
+    // surfaceAt for every air cell (the sky is most of them).
+    const surfaceRow = new Int32Array(COLS);
+    for (let cx = 0; cx < COLS; cx += 1) surfaceRow[cx] = Math.floor(this.surfaceAt(cx * CELL + CELL / 2) / CELL);
+    const waterRow = Math.floor(waterY / CELL);
+    for (let i = 0; i < this.mask.length; i += 1) {
+      if (this.mask[i] !== 0 || reached[i] || scanned[i]) continue;
+      // Collect one unreached air component.
+      const component: number[] = [];
+      const queue = [i];
+      scanned[i] = 1;
+      while (queue.length > 0) {
+        const j = queue.pop()!;
+        const cx = j % COLS;
+        const cy = (j / COLS) | 0;
+        if (cy <= surfaceRow[cx] + 1 || cy >= waterRow) continue;
+        component.push(j);
+        for (const n of [cx > 0 ? j - 1 : -1, cx < COLS - 1 ? j + 1 : -1, j - COLS, j + COLS]) {
+          if (n < 0 || n >= this.mask.length || scanned[n] || reached[n] || this.mask[n] !== 0) continue;
+          scanned[n] = 1;
+          queue.push(n);
+        }
+      }
+      if (component.length >= 8) components.push(component);
+    }
+    // Two rounds: a pocket that fails to find a legal burrow at first may be
+    // reachable after another pocket opens a nearby path. Bounded and deterministic.
+    let repairs = 0;
+    for (let round = 0; round < 2 && repairs < 16; round += 1) {
+      for (const component of components) {
+        if (reached[component[0]]) continue;
+        if (!this.carveBurrow(component, reached, waterY)) continue;
+        // The burrow reached connected air, so the pocket is connected now.
+        for (const i of component) reached[i] = 1;
+        repairs += 1;
+        if (repairs >= 16) break;
+      }
+    }
+  }
+
+  /** Shortest burrow from a sealed pocket to reachable air, kept under the crust. */
+  private carveBurrow(component: number[], reached: Uint8Array, waterY: number): boolean {
+    // Worm-sized: the repair only has to open a pocket, not host a mob.
+    const radius = 16;
+    const parent = new Int32Array(COLS * ROWS).fill(-1);
+    const depth = new Int16Array(COLS * ROWS);
+    const seen = new Uint8Array(COLS * ROWS);
+    const queue: number[] = [];
+    for (const i of component) {
+      seen[i] = 1;
+      queue.push(i);
+    }
+    let target = -1;
+    for (let head = 0; head < queue.length && target < 0; head += 1) {
+      const i = queue[head];
+      const cx = i % COLS;
+      const x = cx * CELL + CELL / 2;
+      const y = ((i / COLS) | 0) * CELL + CELL / 2;
+      if (depth[i] > 0) {
+        const fits = y <= waterY - radius - 60 && this.belowSurface(x, y, radius) <= y;
+        if (!fits) continue;
+        if (reached[i]) { target = i; break; }
+        if (depth[i] >= 120) continue;
+      }
+      for (const n of [cx > 0 ? i - 1 : -1, cx < COLS - 1 ? i + 1 : -1, i - COLS, i + COLS]) {
+        if (n < 0 || n >= this.mask.length || seen[n]) continue;
+        seen[n] = 1;
+        parent[n] = i;
+        depth[n] = depth[i] + 1;
+        queue.push(n);
+      }
+    }
+    if (target < 0) return false;
+    // Space the circles 12 px apart: still overlapping, fewer cuts.
+    let step = 0;
+    for (let i = target; i >= 0; i = parent[i], step += 1) {
+      reached[i] = 1;
+      if (step % 3 !== 0) continue;
+      const x = (i % COLS) * CELL + CELL / 2;
+      const y = ((i / COLS) | 0) * CELL + CELL / 2;
+      this.carve(x, y, radius);
+      this.generationCuts.push({ x, y, radius });
+    }
+    return true;
   }
 
   surfaceY(x: number): number {

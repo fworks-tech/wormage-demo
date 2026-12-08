@@ -35,18 +35,17 @@ export function isNum(value: unknown, min: number, max: number): value is number
 
 /**
  * Version preflight for creating or joining a room: a client built for other
- * rules must not open a room or claim a slot it cannot play. Older clients send
- * no version and stay compatible; the server stamps its own version.
+ * rules must not open a room or claim a slot it cannot play. The version is
+ * required - a cached older client omitting it would otherwise create a room
+ * it cannot enter. Rollout order matters: deploy the Lambda before the
+ * frontend, or the old server ignores the field.
  */
 export function engineVersionPreflight(
   body: { engineVersion?: unknown },
   engineVersion: number,
 ): { status: number; message: string } | null {
-  if (body.engineVersion === undefined) return null;
-  if (body.engineVersion !== engineVersion) {
-    return { status: 409, message: 'engine version mismatch: match uses different rules' };
-  }
-  return null;
+  if (body.engineVersion === engineVersion) return null;
+  return { status: 409, message: 'engine version mismatch: match uses different rules' };
 }
 
 export function validateAction(action: OnlineActionLike, weapons: Record<string, unknown>): string | null {

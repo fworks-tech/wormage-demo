@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import { setupServer } from 'msw/node';
 import { GameEngine } from '../../src/game/engine';
+import { ENGINE_VERSION } from '../../src/game/engineVersion';
 import { api, apiMode } from '../../src/api/client';
 import { onlineMatchRefetchInterval } from '../../src/api/queries';
 import {
@@ -425,7 +426,7 @@ test('local adapter returns legacy 410 on every online route', async () => {
     expect(apiMode()).toBe('local');
     await expect(api.get(base)).rejects.toMatchObject(legacy);
     await expect(api.get(`${base}/replay`)).rejects.toMatchObject(legacy);
-    await expect(api.post(`${base}/join`, { playerId: 'p2', playerName: 'Bob' })).rejects.toMatchObject(legacy);
+    await expect(api.post(`${base}/join`, { playerId: 'p2', playerName: 'Bob', engineVersion: ENGINE_VERSION })).rejects.toMatchObject(legacy);
     await expect(api.post(`${base}/action`, { playerId: 'p1', action: { type: 'endTurn' }, clientActionId: 'legacy-action' })).rejects.toMatchObject(legacy);
     await expect(api.post(`${base}/forfeit`, { playerId: 'p1' })).rejects.toMatchObject(legacy);
   } finally {
@@ -445,7 +446,7 @@ test('MSW handlers return legacy 410 on every online route', async () => {
     for (const [method, suffix, body] of [
       ['GET', '', undefined],
       ['GET', '/replay', undefined],
-      ['POST', '/join', { playerId: 'p2', playerName: 'Bob' }],
+      ['POST', '/join', { playerId: 'p2', playerName: 'Bob', engineVersion: ENGINE_VERSION }],
       ['POST', '/action', { playerId: 'p1', action: { type: 'endTurn' }, clientActionId: 'legacy-action' }],
       ['POST', '/forfeit', { playerId: 'p1' }],
     ] as const) {
@@ -483,6 +484,14 @@ test('MSW handlers reject a client built for another engine version before creat
     const joined = await post(`/api/matches/online/${match.code}/join`, { playerId: 'p2', playerName: 'Bob', engineVersion: 1 });
     expect(joined.status).toBe(409);
     // The rejected join did not claim a slot.
+    expect(getOnlineMatch(match.code)!.players).toHaveLength(1);
+
+    // No version at all is rejected too: a cached older client must not open a
+    // room it cannot enter.
+    const omittedCreate = await post('/api/matches/online', { playerId: 'p1', playerName: 'Alice' });
+    expect(omittedCreate.status).toBe(409);
+    const omittedJoin = await post(`/api/matches/online/${match.code}/join`, { playerId: 'p2', playerName: 'Bob' });
+    expect(omittedJoin.status).toBe(409);
     expect(getOnlineMatch(match.code)!.players).toHaveLength(1);
   } finally {
     server.close();
