@@ -1,4 +1,4 @@
-import { CRUST_MIN, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
+import { CRUST_MIN, MOB, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
 import type { MapId } from './types';
 
 const CELL = 4;
@@ -31,6 +31,13 @@ export interface TerrainShelf {
   y: number;
   rx: number;
   ry: number;
+}
+
+/** A wide walkable floor in the caverns, usable for spawns. */
+export interface TerrainChamber {
+  x: number;
+  y: number;
+  width: number;
 }
 
 /** Two floating shelves give the arena vertical play. */
@@ -69,6 +76,8 @@ export class Terrain {
   readonly shafts: ReadonlyArray<number> = [];
   /** Tunnel level baselines (y) from the map's cave layout, before crust clamping. */
   readonly caveLevels: ReadonlyArray<number>;
+  /** Wide walkable cavern floors, widest first. Empty on island. */
+  readonly chambers: ReadonlyArray<TerrainChamber>;
   /**
    * Circles carved during generation (tunnels, shafts). The painter replays
    * them because onCarve attaches only after construction; runtime carves go
@@ -153,6 +162,75 @@ export class Terrain {
     if (theme !== 'island') {
       (this as { shafts: ReadonlyArray<number> }).shafts = this.carveCaverns(waterY);
     }
+    this.chambers = theme === 'island' ? [] : this.findChambers(waterY);
+  }
+
+  /**
+   * Wide walkable cavern floors: a mob-height air run over solid ground,
+   * grouped across neighbouring columns and kept when wide enough for a team or
+   * a mob. Widest first. Sealed pockets were repaired before this runs.
+   */
+  private findChambers(waterY: number): TerrainChamber[] {
+    const minHeight = Math.ceil((MOB.radius * 2 + 8) / CELL);
+    const waterRow = Math.floor(waterY / CELL);
+    const spans: Array<{ cx: number; floor: number }> = [];
+    for (let cx = 0; cx < COLS; cx += 1) {
+      const surfaceRow = Math.floor(this.surfaceAt(cx * CELL + CELL / 2) / CELL);
+      let start: number | null = null;
+      for (let cy = 0; cy < waterRow; cy += 1) {
+        const air = this.mask[cy * COLS + cx] === 0;
+        if (air && start === null) start = cy;
+        if (!air && start !== null) {
+          // Below the surface (not the sky or a trench) and tall enough.
+          if (start > surfaceRow && cy - start >= minHeight) spans.push({ cx, floor: cy });
+          start = null;
+        }
+      }
+      // A run touching the water row has no floor: skip it.
+    }
+    const chambers: TerrainChamber[] = [];
+    const flush = (group: Array<{ cx: number; floor: number }>) => {
+      const width = group.length * CELL;
+      if (width < 40) return;
+      const mid = group[Math.floor(group.length / 2)];
+      chambers.push({ x: mid.cx * CELL + CELL / 2, y: mid.floor * CELL, width });
+    };
+    // A two-level map can have two qualifying runs per column, so keep one open
+    // group per floor instead of comparing only against the last span.
+    let open: Array<Array<{ cx: number; floor: number }>> = [];
+    for (let index = 0; index < spans.length;) {
+      const cx = spans[index].cx;
+      const next: typeof open = [];
+      while (index < spans.length && spans[index].cx === cx) {
+        const span = spans[index];
+        index += 1;
+        // The nearest open floor wins: two groups can sit within the tolerance.
+        let match: (typeof open)[number] | undefined;
+        let bestDiff = 3;
+        for (const group of open) {
+          if (next.includes(group)) continue;
+          // An empty column ends the run: do not join across a trench gap.
+          if (group[group.length - 1].cx !== span.cx - 1) continue;
+          // Anchor to the group's first span: a long slope must not drift
+          // the recorded floor away from its extremes.
+          const diff = Math.abs(group[0].floor - span.floor);
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            match = group;
+          }
+        }
+        if (match) {
+          match.push(span);
+          next.push(match);
+        } else {
+          next.push([span]);
+        }
+      }
+      for (const group of open) if (!next.includes(group)) flush(group);
+      open = next;
+    }
+    for (const group of open) flush(group);
+    return chambers.sort((a, b) => b.width - a.width);
   }
 
   /** Lowest center that keeps CRUST_MIN of ground over the whole circle. */

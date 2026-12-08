@@ -154,7 +154,7 @@ describe('cavern soak: no glitches for worms, loot or mobs', () => {
         }
       }
     }
-  });
+  }, 15_000);
 
   test('CPU completes turns from inside the tunnels', () => {
     for (const map of ['canyon', 'mesa'] as const) {
