@@ -155,7 +155,9 @@ function qs(event) {
 }
 
 async function health() {
-  return json(200, { ok: true, service: 'wormage', time: new Date().toISOString() });
+  // The rules version lets a frontend deploy verify the Lambda is current
+  // before it is promoted (scripts/check-deployed-rules.mjs).
+  return json(200, { ok: true, service: 'wormage', engineVersion: ENGINE_VERSION, time: new Date().toISOString() });
 }
 
 async function postAuthSession(event, getSecret = getAuthSecret) {
