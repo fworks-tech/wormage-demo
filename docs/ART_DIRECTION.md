@@ -82,10 +82,13 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
   needs above.
 - **Persistent `RenderTexture` trails**: deferred. The projectile trail is a
   short particle burst; a baked trail only pays off for long-lived trails.
-- **Partial terrain texture updates on carve**: deferred. `TextureSource.update`
-  has no range for a normal texture, so this needs tiled sources; adopt only if
-  a profile shows a carve hitch on a mid-range device.
-- **`prepare` GPU upload**: deferred; a first-frame hitch is not visible yet.
+- **Partial terrain texture updates on carve**: deferred, measured. A 40 px
+  carve costs 0.2 ms median / 1.9 ms p95 on desktop and 0.1 / 1.5 ms on the
+  mobile project (headless Chrome on the Playwright machine, not real mid-range
+  hardware). No hitch to remove, so tiled sources stay on the shelf.
+- **`prepare` GPU upload**: deferred, measured. During a match frames hold
+  16.7 ms median and 16.8 ms p95 with a single 33 ms first frame on desktop
+  (17.3 ms max on mobile): no first-frame hitch is visible yet.
 
 ## Rules
 
