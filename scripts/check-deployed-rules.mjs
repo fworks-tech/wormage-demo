@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { loadEnv } from 'vite';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WAIT_SECONDS = Number(process.env.RULES_VERSION_WAIT_SECONDS ?? 600);
@@ -23,8 +24,13 @@ export function shouldGate(env = process.env) {
   return env.VERCEL_ENV === 'production' && live && !!env.VITE_API_BASE_URL;
 }
 
-async function servedVersion(baseUrl, fetchImpl) {
-  const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/health?ts=${Date.now()}`);
+// Vite also exposes VITE_* from .env files; process env wins, as in Vite.
+export function buildEnv(processEnv = process.env, root = ROOT) {
+  return { ...loadEnv('production', root, 'VITE_'), ...processEnv };
+}
+
+async function servedVersion(baseUrl, fetchImpl, signal) {
+  const response = await fetchImpl(`${baseUrl.replace(/\/$/, '')}/health?ts=${Date.now()}`, { signal });
   if (!response.ok) throw new Error(`GET /health answered ${response.status}`);
   return (await response.json()).engineVersion;
 }
@@ -35,27 +41,35 @@ export async function waitForRulesVersion({
   waitSeconds = WAIT_SECONDS,
   fetchImpl = fetch,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now = Date.now,
 }) {
-  const deadline = Date.now() + waitSeconds * 1000;
+  const deadline = now() + waitSeconds * 1000;
   let served;
   let lastError;
   for (;;) {
+    const remaining = deadline - now();
+    if (remaining <= 0) break;
+    // Bound the request and its body read by the budget, not just the loop.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), remaining);
     try {
-      served = await servedVersion(baseUrl, fetchImpl);
+      served = await servedVersion(baseUrl, fetchImpl, controller.signal);
       lastError = undefined;
       if (served === expected) return served;
     } catch (error) {
       lastError = error;
+    } finally {
+      clearTimeout(timer);
     }
-    if (Date.now() >= deadline) {
-      throw new Error(`API serves rules v${served ?? '?'}, bundle is v${expected}${lastError ? ` (${lastError.message})` : ''}. Wait for the infra deploy, then redeploy the frontend.`);
-    }
-    await sleep(POLL_MS);
+    const left = deadline - now();
+    if (left <= 0) break;
+    await sleep(Math.min(POLL_MS, left));
   }
+  throw new Error(`API serves rules v${served ?? '?'}, bundle is v${expected}${lastError ? ` (${lastError.message})` : ''}. Wait for the infra deploy, then redeploy the frontend.`);
 }
 
 async function main() {
-  if (!shouldGate()) {
+  if (!shouldGate(buildEnv())) {
     console.log('rules version gate: not a production live build, skipping');
     return;
   }
