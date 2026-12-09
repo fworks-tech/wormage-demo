@@ -199,11 +199,13 @@ test('every test file is reachable from a source change', () => {
   }
 
   expect(specs.filter((spec) => !reachedE2e.has(spec))).toEqual([]);
-  // Selector, smoke-policy and Playwright-config tests need their own shared-file triggers.
+  // Selector, deploy-gate, smoke-policy and Playwright-config tests are
+  // reached through full-suite shared-file triggers, not a single source.
   expect(selection(['scripts/affected.mjs']).full).toBe(true);
   expect(selection(['playwright.config.ts']).full).toBe(true);
   expect(units.filter((unit) => !reachedUnit.has(unit) && ![
     'tests/unit/affected.test.ts',
+    'tests/unit/deployGate.test.ts',
     'tests/unit/playwrightConfig.test.ts',
     'tests/unit/smoke.test.ts',
   ].includes(unit))).toEqual([]);

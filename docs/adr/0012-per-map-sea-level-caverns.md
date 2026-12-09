@@ -80,6 +80,12 @@ arena keeps visible water instead of drowning the map off-screen.
 - Create and join require the client's `ENGINE_VERSION`. Deploy the Lambda
   before the frontend on a rules bump: an old Lambda ignores the field, while
   the new Lambda rejects clients that do not send it.
+- The production frontend build is gated on `GET /health` reporting the same
+  `ENGINE_VERSION` as the bundle (`scripts/check-deployed-rules.mjs`, wired in
+  `vercel.json`). It waits up to 10 minutes for the infra deploy, then fails the
+  Vercel build instead of promoting a client the Lambda would 409; rebump by
+  redeploying the frontend once the "Deploy infra" workflow is green. Previews
+  and local builds skip the gate.
 - v7 (#420) makes tunnel radius, dug edges and ramp paths organic; the same
   replay rules apply.
 - v8 (#425) spawns whole teams on cavern floors in 3-4 team matches: a lottery
