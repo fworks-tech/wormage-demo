@@ -157,6 +157,16 @@ function makeMockDdb(options = {}) {
                 throw err;
               }
             }
+            if (condition.includes('instanceId = :instanceId') && (!stored || stored.instanceId !== vals[':instanceId'])) {
+              const err = new Error('TransactionCanceled');
+              err.name = 'TransactionCanceledException';
+              throw err;
+            }
+            if (condition.includes('attribute_not_exists(instanceId)') && stored && stored.instanceId !== undefined) {
+              const err = new Error('TransactionCanceled');
+              err.name = 'TransactionCanceledException';
+              throw err;
+            }
           }
           for (const item of input.TransactItems || []) {
             if (item.Put) await this.send(new PutCommand(item.Put));
@@ -225,10 +235,12 @@ function ev(method, path, query = {}, body) {
 }
 
 async function storedActions(ddb, code, includeSync = false) {
+  const meta = ddb.store.get(`ONLINE#${code}#META`);
+  const pk = meta && meta.instanceId ? `MATCH#${code}#${meta.instanceId}` : `MATCH#${code}`;
   const result = await ddb.send(new QueryCommand({
     TableName: 't',
     KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)',
-    ExpressionAttributeValues: { ':pk': `MATCH#${code}`, ':prefix': 'ACTION#' },
+    ExpressionAttributeValues: { ':pk': pk, ':prefix': 'ACTION#' },
     ConsistentRead: true,
     ScanIndexForward: true,
   }));
@@ -733,9 +745,11 @@ test('submitAction stores one ordered item per action', async () => {
   const actions = await storedActions(ddb, code);
   assert.deepEqual(actions.map((item) => item.sk), ['ACTION#0001#0001', 'ACTION#0001#0002']);
   assert.deepEqual(actions.map((item) => item.seq), [1, 2]);
-  assert.ok(actions.every((item) => item.pk === `MATCH#${code}`));
+  const instanceId = ddb.store.get(`ONLINE#${code}#META`).instanceId;
+  assert.ok(instanceId);
+  assert.ok(actions.every((item) => item.pk === `MATCH#${code}#${instanceId}`));
   assert.deepEqual(actions[0], {
-    pk: `MATCH#${code}`,
+    pk: `MATCH#${code}#${instanceId}`,
     sk: 'ACTION#0001#0001',
     seq: 1,
     tick: 5,
@@ -831,10 +845,12 @@ test('getActionLog follows Query pagination and replay order', async () => {
   const ddb = makeMockDdb();
   const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
   const code = JSON.parse(c.body).code;
+  const { instanceId } = ddb.store.get(`ONLINE#${code}#META`);
   for (const [seq, tick] of [[3, 20], [1, 30], [2, 10]]) {
-    ddb.store.set(`MATCH#${code}#ACTION#0001#${String(seq).padStart(4, '0')}`, {
-      pk: `MATCH#${code}`,
-      sk: `ACTION#0001#${String(seq).padStart(4, '0')}`,
+    const sk = `ACTION#0001#${String(seq).padStart(4, '0')}`;
+    ddb.store.set(`MATCH#${code}#${instanceId}#${sk}`, {
+      pk: `MATCH#${code}#${instanceId}`,
+      sk,
       seq,
       tick,
       turn: 1,
@@ -851,8 +867,83 @@ test('getActionLog follows Query pagination and replay order', async () => {
     return send(cmd);
   };
 
-  const log = await L.getActionLog(code, ddb);
+  const log = await L.getActionLog(code, ddb, false, instanceId);
   assert.deepEqual(log.actions.map((item) => item.seq), [2, 3, 1]);
+});
+
+test('a reissued invite code cannot read or append the previous room log', async () => {
+  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  const atJoin = { ...ddb.store.get(`ONLINE#${code}#META`) };
+  const oldAction = await L.submitAction(ev('POST', `/api/matches/online/${code}/action`, {}, {
+    playerId: 'p1', action: { type: 'endTurn' }, clientActionId: 'old-room', tick: 0,
+  }), code, ddb);
+  assert.equal(oldAction.statusCode, 200, oldAction.body);
+  assert.equal((await storedActions(ddb, code)).length, 1);
+  const oldPk = `MATCH#${code}#${atJoin.instanceId}`;
+
+  // The room expired (TTL deletes metadata asynchronously, its rows survive)
+  // and the code was reissued to a new room instance.
+  ddb.store.set(`ONLINE#${code}#META`, { ...atJoin, instanceId: 'instance-2' });
+
+  const log = await L.getActionLog(code, ddb, true, 'instance-2');
+  assert.equal(log.actions.length, 0);
+
+  // Same turn/seq as the old room's first action: a shared partition would
+  // fail the attribute_not_exists(pk) put condition.
+  const appended = await L.submitAction(ev('POST', `/api/matches/online/${code}/action`, {}, {
+    playerId: 'p1', action: { type: 'endTurn' }, clientActionId: 'new-room', tick: 0,
+  }), code, ddb);
+  assert.equal(appended.statusCode, 200, appended.body);
+  assert.equal((await storedActions(ddb, code)).length, 1);
+  assert.equal(ddb.store.get(`${oldPk}#ACTION#0001#0001`).clientActionId, 'old-room');
+});
+
+test('submitAction cannot commit into a reissued room instance', async () => {
+  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  const inspected = { ...ddb.store.get(`ONLINE#${code}#META`) };
+  // Swap the room between the read and the transaction: the code was reissued
+  // to a ready room at the same revision, so only the instance tells them apart.
+  const send = ddb.send.bind(ddb);
+  let swapped = false;
+  ddb.send = async (cmd) => {
+    const result = await send(cmd);
+    if (!swapped && cmd instanceof GetCommand && cmd.input.Key && cmd.input.Key.pk === `ONLINE#${code}` && cmd.input.Key.sk === 'META') {
+      swapped = true;
+      ddb.store.set(`ONLINE#${code}#META`, { ...inspected, instanceId: 'instance-2' });
+    }
+    return result;
+  };
+
+  const r = await L.submitAction(ev('POST', `/api/matches/online/${code}/action`, {}, {
+    playerId: 'p1', action: { type: 'endTurn' }, clientActionId: 'stale-room', tick: 0,
+  }), code, ddb);
+
+  assert.equal(r.statusCode, 409);
+  const after = ddb.store.get(`ONLINE#${code}#META`);
+  assert.equal(after.instanceId, 'instance-2');
+  assert.equal(after.revision, inspected.revision);
+  assert.equal((await L.getActionLog(code, ddb, true, inspected.instanceId)).actions.length, 0);
+});
+
+test('rooms without instanceId keep reading the legacy action partition', async () => {  const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  const code = JSON.parse(c.body).code;
+  const meta = ddb.store.get(`ONLINE#${code}#META`);
+  delete meta.instanceId;
+  ddb.store.set(`ONLINE#${code}#META`, meta);
+  ddb.store.set(`MATCH#${code}#ACTION#0001#0001`, {
+    pk: `MATCH#${code}`, sk: 'ACTION#0001#0001', seq: 1, tick: 0, turn: 1, engineTick: 0,
+    action: { type: 'endTurn' }, playerId: 'p1', clientActionId: 'legacy-room', at: '2026-01-01T00:00:00.000Z',
+  });
+
+  const log = await L.getActionLog(code, ddb, true);
+  assert.deepEqual(log.actions.map((item) => item.clientActionId), ['legacy-room']);
 });
 
 test('submitAction enforces the 500-action cap without mutating metadata', async () => {
@@ -860,10 +951,11 @@ test('submitAction enforces the 500-action cap without mutating metadata', async
   const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
   const code = JSON.parse(c.body).code;
   await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  const { instanceId } = ddb.store.get(`ONLINE#${code}#META`);
   for (let seq = 1; seq <= 500; seq += 1) {
     const sk = `ACTION#0001#${String(seq).padStart(4, '0')}`;
-    ddb.store.set(`MATCH#${code}#${sk}`, {
-      pk: `MATCH#${code}`, sk, seq, tick: 0, turn: 1, engineTick: 0,
+    ddb.store.set(`MATCH#${code}#${instanceId}#${sk}`, {
+      pk: `MATCH#${code}#${instanceId}`, sk, seq, tick: 0, turn: 1, engineTick: 0,
       action: { type: 'aim', delta: 0 }, playerId: 'p1', clientActionId: `seed-${seq}`, at: '2026-01-01T00:00:00.000Z',
     });
   }

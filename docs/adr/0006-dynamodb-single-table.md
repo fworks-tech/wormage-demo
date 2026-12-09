@@ -20,10 +20,12 @@ The Lambda computes best-per-player and sorting in code; the GSI only narrows th
 
 ### Online action log (M4b)
 
-Online match metadata remains at `pk = ONLINE#<code>`, `sk = META`. Matches created with `actionLogVersion: 2` store each accepted gameplay action at:
+Online match metadata remains at `pk = ONLINE#<code>`, `sk = META`. Each room is created with an `instanceId` (a UUID) because the six-character invite code is reusable once a room expires. Matches created with `actionLogVersion: 2` store each accepted gameplay action at:
 
-- `pk = MATCH#<code>`
+- `pk = MATCH#<code>#<instanceId>`
 - `sk = ACTION#<turn:04d>#<seq:04d>`
+
+The instance in the partition key keeps a reissued code from reading or appending the previous room's rows: TTL deletion is asynchronous, so action rows can outlive their metadata. Rooms created before `instanceId` existed keep the legacy `MATCH#<code>` partition until their TTL removes them; no in-flight match is frozen by the change.
 
 The action item carries `seq`, `turn`, `playerId`, `action`, `tick`, `engineTick`, `clientActionId` and `at`. `seq` is global and monotonic within the match. The Lambda reads the partition with a consistent, ascending, paginated `Query`; replay sorts by `tick → seq → at` because client ticks can arrive out of order.
 
@@ -42,4 +44,4 @@ The previous `ACTION#<code>/LOG` array is not read, migrated or kept in sync. Ma
 
 One table to operate and back up. Adding a new access pattern means a new GSI (limit 20 per table) or a new query shape; document any new pattern here before adding it.
 
-Per-action items avoid the 400 KB single-item ceiling and make append/idempotency conditions explicit. The trade-off is a paginated read per action submission and a hard compatibility cutover for legacy online matches; rollback requires rolling forward because the old Lambda cannot read version 2 logs.
+Per-action items avoid the 400 KB single-item ceiling and make append/idempotency conditions explicit. The trade-off is a paginated read per action submission and a hard compatibility cutover for legacy online matches; rollback requires rolling forward because the old Lambda cannot read version 2 logs. Once instance-scoped rooms exist, rolling back to a handler that predates `instanceId` is also unsafe: it reads and appends the code-only partition while updating the same metadata, splitting the log. Roll forward instead.

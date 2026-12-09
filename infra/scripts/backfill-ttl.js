@@ -68,7 +68,7 @@ async function main() {
       const isMeta = item.pk.startsWith('ONLINE#');
       const isLegacy = isMeta
         ? isLegacyMeta(item)
-        : await parentIsLegacy(item.pk.slice('MATCH#'.length));
+        : await parentIsLegacy(item.pk.slice('MATCH#'.length).split('#')[0]);
       if (isLegacy) {
         legacy += 1;
         if (!APPLY && legacy <= 20) console.log(`skipping legacy ${item.pk}#${item.sk}`);
