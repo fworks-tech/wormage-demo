@@ -188,9 +188,9 @@ describe('cavern soak: no glitches for worms, loot or mobs', () => {
         }
       }
     }
-    // Load-flaky under CI parallelism (took 7.5s once vs the 5s default); the
-    // work is real simulation, not a hang.
-  }, 15000);
+    // Load-flaky under CI parallelism (7.5s once, 15.6s on a loaded runner): the
+    // work is real simulation, not a hang, so keep generous headroom.
+  }, 60_000);
 
   test('mobs walk the tunnels without entering rock', () => {
     const probe = new GameEngine(config({ map: 'canyon', seed: 424242, wormsPerTeam: 1, teamCount: 2 }));
