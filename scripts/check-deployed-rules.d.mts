@@ -2,6 +2,10 @@
 export function bundledVersion(root?: string): number;
 export function shouldGate(env?: Record<string, string | undefined>): boolean;
 export function buildEnv(processEnv?: Record<string, string | undefined>, root?: string): Record<string, string | undefined>;
+export function main(options?: {
+  env?: Record<string, string | undefined>;
+  fetchImpl?: typeof fetch;
+}): Promise<void>;
 export function waitForRulesVersion(input: {
   baseUrl: string;
   expected: number;

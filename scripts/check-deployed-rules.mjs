@@ -68,14 +68,13 @@ export async function waitForRulesVersion({
   throw new Error(`API serves rules v${served ?? '?'}, bundle is v${expected}${lastError ? ` (${lastError.message})` : ''}. Wait for the infra deploy, then redeploy the frontend.`);
 }
 
-async function main() {
-  const env = buildEnv();
+export async function main({ env = buildEnv(), fetchImpl = fetch } = {}) {
   if (!shouldGate(env)) {
     console.log('rules version gate: not a production live build, skipping');
     return;
   }
   const expected = bundledVersion();
-  const served = await waitForRulesVersion({ baseUrl: env.VITE_API_BASE_URL, expected });
+  const served = await waitForRulesVersion({ baseUrl: env.VITE_API_BASE_URL, expected, fetchImpl });
   console.log(`rules version gate: API serves v${served}`);
 }
 

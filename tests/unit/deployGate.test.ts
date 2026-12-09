@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ENGINE_VERSION } from '../../src/game/engineVersion';
-import { buildEnv, bundledVersion, shouldGate, waitForRulesVersion } from '../../scripts/check-deployed-rules.mjs';
+import { buildEnv, bundledVersion, main, shouldGate, waitForRulesVersion } from '../../scripts/check-deployed-rules.mjs';
 
 const fakeFetch = (versions: number[]) =>
   (async () => ({ ok: true, json: async () => ({ engineVersion: versions.shift() }) })) as unknown as typeof fetch;
@@ -28,8 +28,22 @@ describe('deployed rules version gate', () => {
     expect(buildEnv({ VERCEL_ENV: 'production', VITE_API_MODE: 'mock' }, root).VITE_API_MODE).toBe('mock');
   });
 
-  test('waits for a stale API and gives up reporting the served version', async () => {
-    let clock = 0;
+  test('main polls the API from the resolved env and skips elsewhere', async () => {
+    const urls: string[] = [];
+    const fetchImpl = (async (url: string) => {
+      urls.push(String(url));
+      return { ok: true, json: async () => ({ engineVersion: ENGINE_VERSION }) };
+    }) as unknown as typeof fetch;
+
+    await main({ env: { VERCEL_ENV: 'production', VITE_API_MODE: 'live', VITE_API_BASE_URL: 'https://api.example' }, fetchImpl });
+    expect(urls).toHaveLength(1);
+    expect(urls[0].startsWith('https://api.example/health')).toBe(true);
+
+    await main({ env: { VERCEL_ENV: 'preview', VITE_API_MODE: 'live', VITE_API_BASE_URL: 'https://api.example' }, fetchImpl });
+    expect(urls).toHaveLength(1);
+  });
+
+  test('waits for a stale API and gives up reporting the served version', async () => {    let clock = 0;
     const now = () => clock;
     const served = await waitForRulesVersion({
       baseUrl: 'https://api',
