@@ -14,6 +14,12 @@ permissions:
   id-token: write
   contents: read
 
+# One deploy at a time: two pushes seconds apart used to race and the second
+# run failed on "stack is in UPDATE_IN_PROGRESS". Queue instead of cancelling.
+concurrency:
+  group: deploy-infra
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
