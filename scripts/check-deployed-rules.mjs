@@ -69,12 +69,13 @@ export async function waitForRulesVersion({
 }
 
 async function main() {
-  if (!shouldGate(buildEnv())) {
+  const env = buildEnv();
+  if (!shouldGate(env)) {
     console.log('rules version gate: not a production live build, skipping');
     return;
   }
   const expected = bundledVersion();
-  const served = await waitForRulesVersion({ baseUrl: process.env.VITE_API_BASE_URL, expected });
+  const served = await waitForRulesVersion({ baseUrl: env.VITE_API_BASE_URL, expected });
   console.log(`rules version gate: API serves v${served}`);
 }
 
