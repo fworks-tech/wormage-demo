@@ -1304,6 +1304,14 @@ async function submitAction(event, rawCode, ddbClient, authenticatedPlayerId) {
   values[':expectedRevision'] = revision;
   values[':ready'] = 'ready';
   names['#status'] = 'status';
+  // Pin the metadata write to the instance that was inspected: if the room
+  // expired and its code was reissued before commit, the action would land in
+  // the retired instance's log while its snapshot landed in the new room.
+  // Rooms created before instanceId existed keep the old condition.
+  const instanceCondition = match.instanceId
+    ? ' AND instanceId = :instanceId'
+    : ' AND attribute_not_exists(instanceId)';
+  if (match.instanceId) values[':instanceId'] = match.instanceId;
   transactItems.push({
     Update: {
       TableName: TABLE,
@@ -1311,7 +1319,7 @@ async function submitAction(event, rawCode, ddbClient, authenticatedPlayerId) {
       UpdateExpression: 'SET ' + exprParts.join(', '),
       ExpressionAttributeNames: names,
       ExpressionAttributeValues: values,
-      ConditionExpression: '(attribute_not_exists(revision) OR revision = :expectedRevision) AND #status = :ready',
+      ConditionExpression: '(attribute_not_exists(revision) OR revision = :expectedRevision) AND #status = :ready' + instanceCondition,
     },
   });
   try {

@@ -157,6 +157,16 @@ function makeMockDdb(options = {}) {
                 throw err;
               }
             }
+            if (condition.includes('instanceId = :instanceId') && (!stored || stored.instanceId !== vals[':instanceId'])) {
+              const err = new Error('TransactionCanceled');
+              err.name = 'TransactionCanceledException';
+              throw err;
+            }
+            if (condition.includes('attribute_not_exists(instanceId)') && stored && stored.instanceId !== undefined) {
+              const err = new Error('TransactionCanceled');
+              err.name = 'TransactionCanceledException';
+              throw err;
+            }
           }
           for (const item of input.TransactItems || []) {
             if (item.Put) await this.send(new PutCommand(item.Put));
@@ -891,8 +901,37 @@ test('a reissued invite code cannot read or append the previous room log', async
   assert.equal(ddb.store.get(`${oldPk}#ACTION#0001#0001`).clientActionId, 'old-room');
 });
 
-test('rooms without instanceId keep reading the legacy action partition', async () => {
+test('submitAction cannot commit into a reissued room instance', async () => {
   const ddb = makeMockDdb();
+  const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
+  const code = JSON.parse(c.body).code;
+  await L.joinOnlineMatch(ev('POST', `/api/matches/online/${code}/join`, {}, { playerId: 'p2', playerName: 'Bob' }), code, ddb);
+  const inspected = { ...ddb.store.get(`ONLINE#${code}#META`) };
+  // Swap the room between the read and the transaction: the code was reissued
+  // to a ready room at the same revision, so only the instance tells them apart.
+  const send = ddb.send.bind(ddb);
+  let swapped = false;
+  ddb.send = async (cmd) => {
+    const result = await send(cmd);
+    if (!swapped && cmd instanceof GetCommand && cmd.input.Key && cmd.input.Key.pk === `ONLINE#${code}` && cmd.input.Key.sk === 'META') {
+      swapped = true;
+      ddb.store.set(`ONLINE#${code}#META`, { ...inspected, instanceId: 'instance-2' });
+    }
+    return result;
+  };
+
+  const r = await L.submitAction(ev('POST', `/api/matches/online/${code}/action`, {}, {
+    playerId: 'p1', action: { type: 'endTurn' }, clientActionId: 'stale-room', tick: 0,
+  }), code, ddb);
+
+  assert.equal(r.statusCode, 409);
+  const after = ddb.store.get(`ONLINE#${code}#META`);
+  assert.equal(after.instanceId, 'instance-2');
+  assert.equal(after.revision, inspected.revision);
+  assert.equal((await L.getActionLog(code, ddb, true, inspected.instanceId)).actions.length, 0);
+});
+
+test('rooms without instanceId keep reading the legacy action partition', async () => {  const ddb = makeMockDdb();
   const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);
   const code = JSON.parse(c.body).code;
   const meta = ddb.store.get(`ONLINE#${code}#META`);

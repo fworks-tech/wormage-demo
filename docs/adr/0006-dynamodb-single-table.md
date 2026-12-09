@@ -44,4 +44,4 @@ The previous `ACTION#<code>/LOG` array is not read, migrated or kept in sync. Ma
 
 One table to operate and back up. Adding a new access pattern means a new GSI (limit 20 per table) or a new query shape; document any new pattern here before adding it.
 
-Per-action items avoid the 400 KB single-item ceiling and make append/idempotency conditions explicit. The trade-off is a paginated read per action submission and a hard compatibility cutover for legacy online matches; rollback requires rolling forward because the old Lambda cannot read version 2 logs.
+Per-action items avoid the 400 KB single-item ceiling and make append/idempotency conditions explicit. The trade-off is a paginated read per action submission and a hard compatibility cutover for legacy online matches; rollback requires rolling forward because the old Lambda cannot read version 2 logs. Once instance-scoped rooms exist, rolling back to a handler that predates `instanceId` is also unsafe: it reads and appends the code-only partition while updating the same metadata, splitting the log. Roll forward instead.
