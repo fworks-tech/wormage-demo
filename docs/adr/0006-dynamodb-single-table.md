@@ -20,10 +20,12 @@ The Lambda computes best-per-player and sorting in code; the GSI only narrows th
 
 ### Online action log (M4b)
 
-Online match metadata remains at `pk = ONLINE#<code>`, `sk = META`. Matches created with `actionLogVersion: 2` store each accepted gameplay action at:
+Online match metadata remains at `pk = ONLINE#<code>`, `sk = META`. Each room is created with an `instanceId` (a UUID) because the six-character invite code is reusable once a room expires. Matches created with `actionLogVersion: 2` store each accepted gameplay action at:
 
-- `pk = MATCH#<code>`
+- `pk = MATCH#<code>#<instanceId>`
 - `sk = ACTION#<turn:04d>#<seq:04d>`
+
+The instance in the partition key keeps a reissued code from reading or appending the previous room's rows: TTL deletion is asynchronous, so action rows can outlive their metadata. Rooms created before `instanceId` existed keep the legacy `MATCH#<code>` partition until their TTL removes them; no in-flight match is frozen by the change.
 
 The action item carries `seq`, `turn`, `playerId`, `action`, `tick`, `engineTick`, `clientActionId` and `at`. `seq` is global and monotonic within the match. The Lambda reads the partition with a consistent, ascending, paginated `Query`; replay sorts by `tick → seq → at` because client ticks can arrive out of order.
 

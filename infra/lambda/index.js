@@ -897,6 +897,9 @@ async function postOnlineMatch(event, ddbClient = ddb, authenticatedPlayerId) {
       sk: 'META',
       type: 'online-match',
       code,
+      // Identity of this room, distinct from the reusable invite code: action
+      // rows are partitioned by it so a reissued code never sees the old log.
+      instanceId: crypto.randomUUID(),
       actionLogVersion: ACTION_LOG_VERSION,
       status: 'waiting',
       createdAt: now,
@@ -1012,7 +1015,7 @@ async function getOnlineMatch(event, rawCode, ddbClient = ddb, authenticatedPlay
     return json(403, { message: 'not a participant' });
   }
 
-  const log = await getActionLog(code, ddbClient);
+  const log = await getActionLog(code, ddbClient, false, match.instanceId);
   const actions = log.actions;
 
   // A draw has no winnerTeam, so phase is the authoritative terminal marker.
@@ -1078,14 +1081,22 @@ function toActionLogEntry(item) {
   };
 }
 
-async function getActionLog(code, ddbClient = ddb, includeSync = false) {
+// Action rows live under the room instance, not only the invite code: codes are
+// reissued once a room expires and its rows can outlive the metadata TTL, so a
+// code-only partition could feed the old room's log to the new one. Rooms
+// created before instanceId existed keep the legacy partition until they expire.
+function actionLogPk(code, instanceId) {
+  return instanceId ? `MATCH#${code}#${instanceId}` : 'MATCH#' + code;
+}
+
+async function getActionLog(code, ddbClient = ddb, includeSync = false, instanceId) {
   const actions = [];
   let exclusiveStartKey;
   do {
     const query = {
       TableName: TABLE,
       KeyConditionExpression: 'pk = :pk AND begins_with(sk, :prefix)',
-      ExpressionAttributeValues: { ':pk': 'MATCH#' + code, ':prefix': 'ACTION#' },
+      ExpressionAttributeValues: { ':pk': actionLogPk(code, instanceId), ':prefix': 'ACTION#' },
       ConsistentRead: true,
       ScanIndexForward: true,
     };
@@ -1108,7 +1119,7 @@ async function replayOnlineMatch(code, ddbClient, authenticatedPlayerId) {
     return FORBIDDEN_MATCH;
   }
   if (got.Item.engineVersion !== ENGINE_VERSION) return ENGINE_MISMATCH;
-  const log = await getActionLog(normalized, client);
+  const log = await getActionLog(normalized, client, false, got.Item.instanceId);
   return replayActionLog({ GameEngine, match: got.Item, actions: log.actions });
 }
 
@@ -1158,7 +1169,7 @@ async function submitAction(event, rawCode, ddbClient, authenticatedPlayerId) {
     ? body.clientActionId
     : null;
   // Idempotency: check before readiness, turn and phase validation.
-  const log = await getActionLog(code, ddbClient, true);
+  const log = await getActionLog(code, ddbClient, true, match.instanceId);
   const allActions = log.actions;
   const actions = allActions.filter((entry) => !entry.syncOnly);
   const duplicate = allActions.find((entry) => entry.clientActionId === body.clientActionId);
@@ -1277,7 +1288,7 @@ async function submitAction(event, rawCode, ddbClient, authenticatedPlayerId) {
   transactItems.push({
     Put: {
       TableName: TABLE,
-      Item: { pk: 'MATCH#' + code, sk, ...entry, expiresAt: onlineExpiresAt() },
+      Item: { pk: actionLogPk(code, match.instanceId), sk, ...entry, expiresAt: onlineExpiresAt() },
       ConditionExpression: 'attribute_not_exists(pk)',
     },
   });
@@ -1309,7 +1320,7 @@ async function submitAction(event, rawCode, ddbClient, authenticatedPlayerId) {
     if (err && err.name === 'TransactionCanceledException') {
       const [after, latestLog] = await Promise.all([
         ddbClient.send(new GetCommand({ TableName: TABLE, Key: { pk: 'ONLINE#' + code, sk: 'META' } })),
-        getActionLog(code, ddbClient, true),
+        getActionLog(code, ddbClient, true, match.instanceId),
       ]);
       const stored = after.Item || match;
       const duplicate = latestLog.actions.find((entry) => entry.clientActionId === body.clientActionId);
