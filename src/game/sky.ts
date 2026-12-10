@@ -20,8 +20,8 @@ export function lightCenter(seed: number, waterY: number, surfaceAt: (x: number)
 }
 
 /**
- * Thin bands for the static sky. The match animates its own clouds in the
- * renderer, so only the menu backdrop asks for them.
+ * Thin bands for the static sky, painted above the horizon so the subsoil
+ * covers them wherever the surface rises over them.
  */
 function paintCloudBands(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = readCssColor('--cloud-band');
@@ -127,8 +127,7 @@ export function paintSky(ctx: CanvasRenderingContext2D, terrain: Terrain): void 
 /**
  * The world backdrop for one terrain: sky, sun, hills, water and the rock
  * under the surface. The menu and the match both paint through here, so the
- * two views cannot drift apart; only the clouds differ (the menu draws static
- * bands, the match animates screen-space ones).
+ * two views cannot drift apart.
  */
 export function paintBackdrop(ctx: CanvasRenderingContext2D, terrain: Terrain, { clouds = false } = {}): void {
   paintSky(ctx, terrain);
