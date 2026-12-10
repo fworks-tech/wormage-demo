@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react';
 import { RETREAT_SECONDS, WEAPONS, WEAPON_ORDER, windLabel, windTier } from '../game/config';
 import type { GameSnapshot, HudDensity, WeaponId } from '../game/types';
 import { aliveCounts, killCount, otherHudTeams, pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
+import { useDialogFocus } from './useDialogFocus';
 import { WeaponIcon } from './WeaponIcon';
 
 interface HudProps {
@@ -75,6 +76,12 @@ export function Hud({
   useEffect(() => {
     setPeek(false);
   }, [snapshot.turn, snapshot.activeTeam]);
+  // Loadout is a momentary choice, not a panel to keep across turns or pause.
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const inventoryRef = useDialogFocus<HTMLDivElement>(inventoryOpen, 'weapons');
+  useEffect(() => {
+    setInventoryOpen(false);
+  }, [snapshot.turn, snapshot.activeTeam, paused]);
   const [pulseKey, setPulseKey] = useState(0);
   const [killMsg, setKillMsg] = useState('');
   const prevKills = useRef<Record<number, number>>({});
@@ -246,8 +253,15 @@ export function Hud({
                 ))}
               </div>
             </div>
-            <button className="ghost-btn pause-btn" type="button" onClick={onPause} data-testid="btn-pause">
-              Pause
+            <button
+              className="ghost-btn pause-btn"
+              type="button"
+              onClick={onPause}
+              data-testid="btn-pause"
+              aria-label="Pause"
+              title="Pause"
+            >
+              <span aria-hidden="true">❚❚</span>
             </button>
           </div>
         ) : (
@@ -268,8 +282,15 @@ export function Hud({
                 Alive {alive.mine}/{alive.total}
               </span>
             </button>
-            <button className="ghost-btn pause-btn" type="button" onClick={onPause} data-testid="btn-pause">
-              Pause
+            <button
+              className="ghost-btn pause-btn"
+              type="button"
+              onClick={onPause}
+              data-testid="btn-pause"
+              aria-label="Pause"
+              title="Pause"
+            >
+              <span aria-hidden="true">❚❚</span>
             </button>
           </div>
         )}
@@ -329,26 +350,10 @@ export function Hud({
 
       <div className="hud-bottom">
         <div className="move-cluster">
-          <button
-            type="button"
-            className="pad-btn"
-            aria-label="Walk left"
-            data-testid="btn-left"
-            disabled={!canSteer}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              onMove(-1);
-            }}
-            onPointerUp={disarm}
-            onPointerLeave={disarm}
-            onPointerCancel={disarm}
-          >
-            ◀
-          </button>
-          <div className="aim-cluster">
+          <div className="dpad">
             <button
               type="button"
-              className="pad-btn pad-btn-small"
+              className="pad-btn dpad-up"
               aria-label="Aim up"
               disabled={!canAim && !canReel}
               onPointerDown={() => {
@@ -376,7 +381,23 @@ export function Hud({
             </button>
             <button
               type="button"
-              className="pad-btn pad-btn-small"
+              className="pad-btn dpad-left"
+              aria-label="Walk left"
+              data-testid="btn-left"
+              disabled={!canSteer}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                onMove(-1);
+              }}
+              onPointerUp={disarm}
+              onPointerLeave={disarm}
+              onPointerCancel={disarm}
+            >
+              ◀
+            </button>
+            <button
+              type="button"
+              className="pad-btn dpad-down"
               aria-label="Aim down"
               disabled={!canAim && !canReel}
               onPointerDown={() => {
@@ -402,67 +423,51 @@ export function Hud({
             >
               ▼
             </button>
+            <button
+              type="button"
+              className="pad-btn dpad-right"
+              aria-label="Walk right"
+              data-testid="btn-right"
+              disabled={!canSteer}
+              onPointerDown={(e) => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                onMove(1);
+              }}
+              onPointerUp={disarm}
+              onPointerLeave={disarm}
+              onPointerCancel={disarm}
+            >
+              ▶
+            </button>
           </div>
-          <button
-            type="button"
-            className="pad-btn"
-            aria-label="Walk right"
-            data-testid="btn-right"
-            disabled={!canSteer}
-            onPointerDown={(e) => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              onMove(1);
-            }}
-            onPointerUp={disarm}
-            onPointerLeave={disarm}
-            onPointerCancel={disarm}
-          >
-            ▶
-          </button>
-          <button
-            type="button"
-            className="pad-btn jump-btn"
-            onClick={onJump}
-            disabled={!canJump}
-            data-testid="btn-jump"
-          >
-            {ropeAttached ? 'Let go' : 'Jump'}
-          </button>
         </div>
 
-        <div className="weapon-dock" role="group" aria-label="Weapons and rope">
-          {WEAPON_ORDER.map((id) => {
-            const def = WEAPONS[id];
-            const count = myTeam?.ammo[id] ?? 0;
-            const out = def.ammo !== null && count <= 0;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`weapon-card ${snapshot.weapon === id ? 'weapon-active' : ''}`}
-                onClick={() => onSelectWeapon(id)}
-                disabled={!playerTurn || out || ropeAttached}
-                data-testid={`weapon-${id}`}
-                title={def.blurb}
-              >
-                <WeaponIcon id={id} />
-                <span className="weapon-name">{def.name}</span>
-                <span className="weapon-ammo">{def.ammo === null ? '∞' : count}</span>
-              </button>
-            );
-          })}
+        <div className="gear-cluster">
           <button
             type="button"
-            className={`weapon-card rope-card ${ropeAttached ? 'weapon-active' : ''}`}
+            className="weapon-slot"
+            data-testid="btn-weapons"
+            aria-haspopup="dialog"
+            aria-expanded={inventoryOpen}
+            aria-label={`Weapons. ${weapon.name} equipped.`}
+            disabled={!playerTurn || ropeAttached}
+            onClick={() => setInventoryOpen(true)}
+            title={weapon.blurb}
+          >
+            <WeaponIcon id={snapshot.weapon} />
+            <span className="weapon-slot-ammo">{weapon.ammo === null ? '∞' : ammo}</span>
+          </button>
+          <button
+            type="button"
+            className={`weapon-slot rope-slot ${ropeAttached ? 'weapon-active' : ''}`}
             onClick={onRope}
             disabled={!canRope || snapshot.charging}
             aria-pressed={ropeAttached}
+            aria-label="Rope"
             data-testid="btn-rope"
             title="Anchor to the aimed terrain; A/D swing, W/S reel, J lets go"
           >
             <WeaponIcon id="rope" />
-            <span className="weapon-name">Rope</span>
-            <span className="weapon-ammo">∞</span>
           </button>
         </div>
 
@@ -480,6 +485,15 @@ export function Hud({
             </div>
             <div className="weapon-hint">{weapon.name} · {ammo === Infinity ? '∞' : ammo} rounds</div>
           </div>
+          <button
+            type="button"
+            className="pad-btn jump-btn"
+            onClick={onJump}
+            disabled={!canJump}
+            data-testid="btn-jump"
+          >
+            {ropeAttached ? 'Let go' : 'Jump'}
+          </button>
           <button
             type="button"
             className="fire-btn"
@@ -523,6 +537,61 @@ export function Hud({
           </button>
         </div>
       </div>
+
+      {inventoryOpen && (
+        <div
+          ref={inventoryRef}
+          className="overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Weapon inventory"
+          data-testid="weapon-dialog"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setInventoryOpen(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') setInventoryOpen(false);
+          }}
+        >
+          <div className="overlay-card weapon-dialog">
+            <p className="eyebrow">Loadout</p>
+            <h2>Weapons</h2>
+            <div className="weapon-grid" role="group" aria-label="Weapons">
+              {WEAPON_ORDER.map((id) => {
+                const def = WEAPONS[id];
+                const count = myTeam?.ammo[id] ?? 0;
+                const out = def.ammo !== null && count <= 0;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`weapon-card ${snapshot.weapon === id ? 'weapon-active' : ''}`}
+                    onClick={() => {
+                      onSelectWeapon(id);
+                      setInventoryOpen(false);
+                    }}
+                    disabled={!playerTurn || out || ropeAttached}
+                    data-testid={`weapon-${id}`}
+                    title={def.blurb}
+                  >
+                    <WeaponIcon id={id} />
+                    <span className="weapon-name">{def.name}</span>
+                    <span className="weapon-ammo">{def.ammo === null ? '∞' : count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="ghost-btn"
+              data-testid="btn-close-weapons"
+              onClick={() => setInventoryOpen(false)}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="sr-only" aria-live="polite">
         {snapshot.phase === 'aim'

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { WEAPON_ORDER } from '../src/content/weapons';
 
 const startMatch = async (page: import('@playwright/test').Page) => {
   await page.goto('/demo?seed=4242');
@@ -39,7 +40,7 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
   expectTarget(await box(page, '[data-testid="btn-end-turn"]'), 'end turn');
   expectTarget(await box(page, '[data-testid="btn-pause"]'), 'pause');
   expectTarget(await box(page, '[data-testid="btn-jump"]'), 'jump');
-  expectTarget(await box(page, '[data-testid="weapon-bazooka"]'), 'weapon');
+  expectTarget(await box(page, '[data-testid="btn-weapons"]'), 'weapons');
   expectTarget(await box(page, '[data-testid="btn-rope"]'), 'rope');
   expectTarget(await box(page, '[data-testid="btn-fire"]'), 'fire');
 
@@ -93,12 +94,7 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
     '[data-testid="btn-jump"]',
     '[data-testid="btn-fire"]',
     '[data-testid="btn-end-turn"]',
-    '[data-testid="weapon-bazooka"]',
-    '[data-testid="weapon-grenade"]',
-    '[data-testid="weapon-shotgun"]',
-    '[data-testid="weapon-dynamite"]',
-    '[data-testid="weapon-medkit"]',
-    '[data-testid="weapon-shield"]',
+    '[data-testid="btn-weapons"]',
     '[data-testid="btn-rope"]',
   ];
   const controlBoxes = await Promise.all(controls.map((selector) => box(page, selector)));
@@ -115,15 +111,22 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
     }
   }
 
-  const weaponCards = await page.locator('.weapon-card').evaluateAll((els) =>
+  await page.getByTestId('btn-weapons').click();
+  const inventory = page.getByTestId('weapon-dialog');
+  await expect(inventory).toBeVisible();
+  const weaponCards = await inventory.locator('.weapon-card').evaluateAll((els) =>
     els.map((el) => {
       const rect = el.getBoundingClientRect();
-      return { y: rect.y, height: rect.height };
+      return { width: rect.width, height: rect.height };
     }),
   );
-  expect(new Set(weaponCards.map((card) => card.y)).size, 'weapon cards in one row').toBe(1);
-  expect(Math.max(...weaponCards.map((card) => card.height))).toBeGreaterThanOrEqual(44);
-  expect((await box(page, '.weapon-dock')).height).toBeLessThanOrEqual(52);
+  expect(weaponCards.length, 'every weapon in the inventory').toBe(WEAPON_ORDER.length);
+  for (const card of weaponCards) {
+    expect(card.width, 'weapon card width').toBeGreaterThanOrEqual(44);
+    expect(card.height, 'weapon card height').toBeGreaterThanOrEqual(44);
+  }
+  await page.getByTestId('btn-close-weapons').click();
+  await expect(inventory).toHaveCount(0);
 
   const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   expect(scrollWidth).toBeLessThanOrEqual(viewport.width);
@@ -136,8 +139,8 @@ test.describe('HUD layout 412x839', () => {
 
   test('portrait 412', async ({ page }) => {
     const { bottomBox, topBox } = await checkViewport(page, { width: 412, height: 839 });
-    expect(bottomBox.height).toBeLessThanOrEqual(170);
-    expect(topBox.height).toBeLessThanOrEqual(170);
+    expect(bottomBox.height).toBeLessThanOrEqual(160);
+    expect(topBox.height).toBeLessThanOrEqual(140);
   });
 });
 
@@ -146,8 +149,8 @@ test.describe('HUD layout 390x664', () => {
 
   test('portrait 390', async ({ page }) => {
     const { bottomBox, topBox } = await checkViewport(page, { width: 390, height: 664 });
-    expect(bottomBox.height).toBeLessThanOrEqual(170);
-    expect(topBox.height).toBeLessThanOrEqual(170);
+    expect(bottomBox.height).toBeLessThanOrEqual(160);
+    expect(topBox.height).toBeLessThanOrEqual(140);
   });
 });
 
@@ -156,8 +159,8 @@ test.describe('HUD layout 360x640', () => {
 
   test('portrait 360', async ({ page }) => {
     const { bottomBox, topBox } = await checkViewport(page, { width: 360, height: 640 });
-    expect(bottomBox.height).toBeLessThanOrEqual(170);
-    expect(topBox.height).toBeLessThanOrEqual(170);
+    expect(bottomBox.height).toBeLessThanOrEqual(160);
+    expect(topBox.height).toBeLessThanOrEqual(140);
   });
 });
 
@@ -201,7 +204,7 @@ test.describe('HUD layout 667x375 compact iPhone landscape', () => {
   });
 });
 
-test('the desktop HUD hides the touch controls and centers the weapon dock', async ({ page }) => {
+test('the desktop HUD hides the touch controls and centers the weapon slot', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop', 'desktop-only layout');
   await startMatch(page);
 
@@ -242,11 +245,16 @@ test('the desktop HUD hides the touch controls and centers the weapon dock', asy
   for (const id of ['btn-pause', 'btn-left', 'btn-right', 'btn-jump', 'btn-fire', 'btn-end-turn']) {
     await expect(page.getByTestId(id)).toBeHidden();
   }
-  await expect(page.getByTestId('weapon-bazooka')).toBeVisible();
+  await expect(page.getByTestId('btn-weapons')).toBeVisible();
   await expect(page.getByTestId('btn-rope')).toBeVisible();
 
-  const dock = await box(page, '.weapon-dock');
-  expect(Math.abs(dock.x + dock.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2);
+  const gear = await box(page, '.gear-cluster');
+  expect(Math.abs(gear.x + gear.width / 2 - page.viewportSize()!.width / 2)).toBeLessThan(2);
+
+  await page.getByTestId('btn-weapons').click();
+  await expect(page.getByTestId('weapon-bazooka')).toBeVisible();
+  await page.getByTestId('btn-close-weapons').click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
   await page.keyboard.down('Space');
   await page.waitForTimeout(120);
