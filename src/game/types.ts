@@ -165,6 +165,9 @@ export interface Projectile {
   age: number;
   fuse: number | null;
   trailTimer: number;
+  /** Shotgun only: closest enemy approach this pellet has made (near-miss mockery). */
+  nearWormId?: string | null;
+  nearDistance?: number;
 }
 
 export type Phase = 'aim' | 'projectile' | 'settle' | 'gameover';

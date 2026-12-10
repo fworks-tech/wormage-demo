@@ -1895,10 +1895,24 @@ export class GameEngine {
       const steps = this.chunksFor(speed);
       const sdt = dt / steps;
       let consumed = false;
+      let hitWormOrMob = false;
 
       for (let i = 0; i < steps; i += 1) {
         const nx = p.x + p.vx * sdt;
         const ny = p.y + p.vy * sdt;
+
+        if (p.weapon === 'shotgun') {
+          for (const team of this.teams) {
+            for (const w of team.worms) {
+              if (!w.alive || w.teamId === p.teamId) continue;
+              const d = Math.hypot(w.x - nx, w.y - 13 - ny);
+              if (d < (p.nearDistance ?? Infinity)) {
+                p.nearDistance = d;
+                p.nearWormId = w.id;
+              }
+            }
+          }
+        }
 
         const mobVictim =
           p.weapon === 'shotgun'
@@ -1920,6 +1934,7 @@ export class GameEngine {
           }
           this.events.push({ type: 'impact', x: nx, y: ny });
           consumed = true;
+          hitWormOrMob = true;
           break;
         }
 
@@ -1938,6 +1953,7 @@ export class GameEngine {
             this.hurt(victim, def.damage, p.x, p.y, p.teamId, 0.35);
             this.events.push({ type: 'impact', x: nx, y: ny });
             consumed = true;
+            hitWormOrMob = true;
             break;
           }
           this.explode(nx, ny, p.weapon, p.teamId);
@@ -1983,6 +1999,22 @@ export class GameEngine {
         if (life !== null && p.age >= life) {
           consumed = true;
           break;
+        }
+      }
+
+      // A shotgun pellet that whistled past an enemy without touching anyone
+      // earns that worm a mockery line (same event the blast path uses).
+      if (p.weapon === 'shotgun' && consumed && !hitWormOrMob && p.nearWormId) {
+        const hitRadius = 14 + WORM.radius * 0.4;
+        const distance = p.nearDistance ?? Infinity;
+        if (distance > hitRadius && distance <= hitRadius + SPEECH.shotgunNearMissBandPx) {
+          const worm = this.teams.flatMap((t) => t.worms).find((w) => w.id === p.nearWormId && w.alive);
+          if (worm) {
+            this.events.push({
+              type: 'nearMiss', x: worm.x, y: worm.y - 26,
+              wormId: worm.id, sourceTeam: p.teamId, distance: Math.round(distance),
+            });
+          }
         }
       }
 

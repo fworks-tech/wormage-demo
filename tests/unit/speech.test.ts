@@ -465,6 +465,38 @@ describe('engine speech events', () => {
     expect(engine.events.find((e) => e.type === 'loot')).toMatchObject({ wormId: picker.id });
   });
 
+  test('a shotgun pellet that passes close emits nearMiss; a direct hit does not', () => {
+    const setup = (offset: number) => {
+      const engine = new GameEngine(config({ wormsPerTeam: 1, wind: 'off' }));
+      engine.mobs.splice(0);
+      const shooter = engine.teams[0].worms[0];
+      const target = engine.teams[1].worms[0];
+      const ground = engine.terrain.groundY(1500, 0, 2000) ?? 500;
+      shooter.x = 1500;
+      shooter.y = ground - 10;
+      shooter.vx = 0;
+      shooter.vy = 0;
+      shooter.onGround = true;
+      shooter.aimAngle = -0.1;
+      target.x = 1560;
+      target.y = shooter.y + offset;
+      target.vx = 0;
+      target.vy = 0;
+      engine.activeTeam = 0;
+      engine.activeWormId = shooter.id;
+      engine.selectWeapon('shotgun');
+      engine.fire();
+      for (let i = 0; i < 40; i += 1) engine.update(1 / 60);
+      return { engine, target };
+    };
+    const near = setup(-35);
+    expect(near.engine.events.find((e) => e.type === 'nearMiss')).toMatchObject({ wormId: near.target.id, sourceTeam: 0 });
+    expect(near.engine.events.some((e) => e.type === 'hurt' && e.wormId === near.target.id)).toBe(false);
+    const direct = setup(-7);
+    expect(direct.engine.events.some((e) => e.type === 'hurt' && e.wormId === direct.target.id)).toBe(true);
+    expect(direct.engine.events.some((e) => e.type === 'nearMiss')).toBe(false);
+  });
+
   test('fire events are stamped with the shooter, even when the weapon ends the turn', () => {
     const engine = new GameEngine(config());
     const shooter = engine.activeWormId;
