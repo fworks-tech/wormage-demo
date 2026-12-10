@@ -170,8 +170,12 @@ class WormView {
     // Head (bulbous front segment).
     g.circle(6 + facing * 2, -26, 7).fill(color);
     g.circle(6 + facing * 2, -26, 7).stroke({ width: 1.5, color: 0x15201f, alpha: 0.8 });
-    // Headband: dark for team 0; pale with a dark team mark for the others,
-    // so the pattern reads at head scale too (#473).
+    // Large cartoon eyes, closely spaced, tiny pupils.
+    const eyeX = 4 + facing * 2;
+    g.circle(eyeX - 3, -27, 4.2).fill(0xfdf6e6);
+    g.circle(eyeX + 3, -27, 4.2).fill(0xfdf6e6);
+    // Headband drawn after the eye whites so its team mark is not covered by
+    // the eyes (#474 review); pupils and catchlights still draw last.
     g.roundRect(0 + facing * 2, -31, 12, 4, 2).fill(pattern === 0 ? 0x101a1c : 0xf4ead7);
     if (pattern === 1) {
       g.rect(3 + facing * 2, -31, 2, 4).fill({ color: 0x101a1c, alpha: 0.85 });
@@ -182,10 +186,6 @@ class WormView {
     } else if (pattern === 3) {
       g.moveTo(2 + facing * 2, -27.5).lineTo(10 + facing * 2, -30.5).stroke({ width: 1.6, color: 0x101a1c, alpha: 0.9 });
     }
-    // Large cartoon eyes, closely spaced, tiny pupils.
-    const eyeX = 4 + facing * 2;
-    g.circle(eyeX - 3, -27, 4.2).fill(0xfdf6e6);
-    g.circle(eyeX + 3, -27, 4.2).fill(0xfdf6e6);
     g.circle(eyeX - 3 + facing * 1.2, -27, 1.4).fill(0x12181a);
     g.circle(eyeX + 3 + facing * 1.2, -27, 1.4).fill(0x12181a);
     // Catchlights.
