@@ -69,7 +69,7 @@ describe('flattenSettings', () => {
     expect(flat.turnSeconds).toBe(90);
     expect(flat.sound).toBe(false);
     // hudDensity has no DEFAULT_SETTINGS entry; sanitizeSettings fills the HUD default.
-    expect(flat.hudDensity).toBe('compact');
+    expect(flat.hudDensity).toBe('minimal');
   });
 });
 
