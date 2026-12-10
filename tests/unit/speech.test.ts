@@ -61,7 +61,7 @@ describe('speech lines', () => {
 
   test('every line respects its word limit', () => {
     const words = (line: string) => line.trim().split(/\s+/).length;
-    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4, friendlyfire: 4, fall: 4, falldeath: 4, mock: 4, loot: 4, revenge: 4, chat: 4, jump: 4, rope: 4, mobfear: 4, ambient: 4, strategy: 4, protect: 4 } as const;
+    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4, friendlyfire: 4, fall: 4, falldeath: 4, mock: 4, loot: 4, revenge: 4, chat: 4, jump: 4, rope: 4, mobfear: 4, ambient: 4, strategy: 4, protect: 4, selfhurt: 4, witness: 4, finalblow: 4, longshot: 4, mobwitness: 4, suddendeath: 4, laststand: 4, matchpoint: 4 } as const;
     const queue = new SpeechQueue();
     const seen = new Set<string>();
     for (const [kind, limit] of Object.entries(limits)) {
@@ -299,6 +299,54 @@ describe('speech reactions', () => {
     const cpuQueue = new SpeechQueue();
     const cpuCtx = ctx({ wormTeam: 1, isHuman: false });
     expect(cpuQueue.speakAll({ ...fire, teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver).some((u) => u.kind === 'shout')).toBe(true);
+  });
+
+  test('own-team hurt splits self-mockery from friendly fire by the resolved attacker', () => {
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 0), ctx({ wormTeam: 0, attackerWormId: 't0-w0' })))?.toMatchObject({ kind: 'selfhurt', wormId: 't0-w0' });
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 0), ctx({ wormTeam: 0, attackerWormId: 't0-w1' })))?.toMatchObject({ kind: 'friendlyfire' });
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 1), ctx({ wormTeam: 0, attackerWormId: 't1-w0' })))?.toMatchObject({ kind: 'hurt' });
+  });
+
+  test('a living ally witnesses a death', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 0, allyWormId: 't0-w1' });
+    const utterances = queue.speakAll(deathEvent('t0-w0', null, 'fall'), c, resolver);
+    expect(utterances.find((u) => u.kind === 'witness')?.wormId).toBe('t0-w1');
+    expect(utterances.some((u) => u.kind === 'falldeath')).toBe(true);
+    const alone = new SpeechQueue();
+    expect(alone.speakAll(deathEvent('t0-w0', null, 'fall'), ctx({ wormTeam: 0, allyWormId: null }), resolver).some((u) => u.kind === 'witness')).toBe(false);
+  });
+
+  test('final blow and long-range kills take the taunt slot in order', () => {
+    const queue = new SpeechQueue();
+    const atkCtx = (extra: Partial<SpeechContext>) => ctx({ wormTeam: 0, attackerWormId: 't1-w0', ...extra });
+    // First kill of the match still announces first blood.
+    expect(kindsOf(queue.speakAll(deathEvent('t0-w0', 1), atkCtx({}), resolver))).toContain('firstblood');
+    // Second kill from far away: longshot instead of the once-per-match taunt.
+    expect(kindsOf(queue.speakAll(deathEvent('t0-w1', 1), atkCtx({ attackerDistance: 1500 }), resolver))).toContain('longshot');
+    // Final blow beats longshot and taunt (fresh queue: a third kill would be hat-trick).
+    const finQueue = new SpeechQueue();
+    finQueue.speakAll(deathEvent('t0-w0', 1), atkCtx({}), resolver);
+    const fin = finQueue.speakAll(deathEvent('t0-w2', 1), atkCtx({ finalBlow: true, attackerDistance: 1500 }), resolver);
+    expect(kindsOf(fin)).toContain('finalblow');
+    expect(kindsOf(fin)).not.toContain('taunt');
+    // A plain short kill falls back to the taunt.
+    const queue2 = new SpeechQueue();
+    queue2.speakAll(deathEvent('t0-w0', 1), atkCtx({}), resolver);
+    expect(kindsOf(queue2.speakAll(deathEvent('t0-w1', 1), atkCtx({ attackerDistance: 100 }), resolver))).toContain('taunt');
+  });
+
+  test('a mob bite can draw ally mobwitness barking', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 0, allyWormId: 't0-w1' });
+    let found = false;
+    for (let i = 0; i < 40 && !found; i += 1) {
+      found = queue.speakAll(hurtEvent('t0-w0', 'mob', null, 90), c, resolver).some((u) => u.kind === 'mobwitness' && u.wormId === 't0-w1');
+      queue.update(2);
+    }
+    expect(found).toBe(true);
+    const weaponQueue = new SpeechQueue();
+    expect(weaponQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 90), c, resolver).some((u) => u.kind === 'mobwitness')).toBe(false);
   });
 
   test('a low-hp crossing inside the hurt cooldown still speaks', () => {

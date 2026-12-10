@@ -5,7 +5,9 @@ export type SpeechKind =
   | 'turn' | 'hurt' | 'mob' | 'death' | 'victory'
   | 'hit' | 'lowhp' | 'drown' | 'selfkill' | 'mobdeath' | 'firstblood' | 'hattrick' | 'taunt' | 'gale'
   | 'friendlyfire' | 'fall' | 'falldeath' | 'mock' | 'loot' | 'revenge' | 'chat' | 'shout'
-  | 'jump' | 'rope' | 'mobfear' | 'ambient' | 'strategy' | 'protect';
+  | 'jump' | 'rope' | 'mobfear' | 'ambient' | 'strategy' | 'protect'
+  | 'selfhurt' | 'witness' | 'finalblow' | 'longshot' | 'mobwitness'
+  | 'suddendeath' | 'laststand' | 'matchpoint';
 
 export interface PendingReply {
   wormId: string;
@@ -82,6 +84,16 @@ export interface SpeechContext {
   revengeActive?: boolean;
   /** Lowest-HP living ally of the event worm at/under the low-HP fraction. */
   lowAllyWormId?: string | null;
+  /** Death removed the victim team's last worm. */
+  finalBlow?: boolean;
+  /** Drain-time distance from the credited attacker to the death point. */
+  attackerDistance?: number;
+  /** Turn ctx: sudden-death damage is active this turn. */
+  suddenDeathActive?: boolean;
+  /** Turn ctx: the turn worm is its team's last living worm. */
+  lastWormStanding?: boolean;
+  /** Turn ctx: exactly one enemy worm remains in the match. */
+  matchPoint?: boolean;
   windTier?: WindTier;
   victimMaxHp?: number;
 }
@@ -114,6 +126,14 @@ const LINES: Record<Exclude<SpeechKind, 'shout'>, string[]> = {
   ambient: ['Their aim stinks.', 'I call the crater.', 'Watch and learn.'],
   strategy: ['Pay them back!', 'Focus fire, now!', 'Focus their lead worm!', 'Hit them hard.'],
   protect: ['Cover me, please!', "I'm hanging on!", 'Guard the wounded!', 'Stay close, team!'],
+  selfhurt: ['Nice one, me.', 'Real smooth, me.', 'Watch the step!', 'Oops, all me.'],
+  witness: ['Nooo!', 'Not you!', 'Stay with us!', 'Get up!'],
+  finalblow: ['Last one down.', 'Down goes their last!', 'And that is that.'],
+  longshot: ['From downtown!', 'What a shot!', 'Half a map away!'],
+  mobwitness: ['Ew, get off them!', 'Back off, zombie!', 'Hands off our worm!'],
+  suddendeath: ['No hiding now.', 'The ground turns hostile!', 'Sudden death, folks!'],
+  laststand: ['It is all me.', 'Last worm standing.', 'Alone, but angry.'],
+  matchpoint: ['One left. Finish it!', 'One worm stands.', 'Their last worm!'],
 };
 
 /** Per-weapon shouts; the wormId hits counter rotates the variations on every use. */
@@ -129,17 +149,20 @@ export const SHOUT_LINES: Record<WeaponId, string[]> = {
 const PRIORITY: Record<SpeechKind, number> = {
   victory: 4, death: 3, drown: 3, selfkill: 3, firstblood: 3, hattrick: 3, falldeath: 3,
   mob: 2, hurt: 2, hit: 2, lowhp: 2, mobdeath: 2, taunt: 2, friendlyfire: 2, fall: 2, shout: 2, mobfear: 2,
+  selfhurt: 2, witness: 2, finalblow: 2, longshot: 2,
   turn: 1, gale: 1, mock: 1, loot: 1, revenge: 1, chat: 1, jump: 1, rope: 1, ambient: 1, strategy: 1, protect: 1,
+  mobwitness: 1, suddendeath: 1, laststand: 1, matchpoint: 1,
 };
 
 /** Kinds gated by the shared per-worm damage cooldown (checked at build). */
 const COOLDOWN_CHECK_KINDS: ReadonlySet<SpeechKind> = new Set([
   'hurt', 'mob', 'hit', 'lowhp', 'friendlyfire', 'fall', 'mock', 'loot', 'revenge', 'jump', 'rope', 'mobfear',
+  'selfhurt', 'witness', 'mobwitness',
 ]);
 
 /** Kinds that stamp the shared cooldown on admission; movement/ambient kinds never do. */
 const COOLDOWN_STAMP_KINDS: ReadonlySet<SpeechKind> = new Set([
-  'hurt', 'mob', 'hit', 'lowhp', 'friendlyfire', 'fall', 'mock',
+  'hurt', 'mob', 'hit', 'lowhp', 'friendlyfire', 'fall', 'mock', 'selfhurt', 'witness',
 ]);
 
 /** FNV-1a over the pick key; deterministic with no RNG dependency. */
@@ -169,6 +192,8 @@ export function speechFor(
       if (event.source === 'mob') return { kind: 'mob', wormId: event.wormId };
       if (event.source === 'fall') return { kind: 'fall', wormId: event.wormId };
       const friendly = event.source === 'weapon' && event.sourceTeam !== null && event.sourceTeam === ctx.wormTeam;
+      // The worm hit itself (own blast/mine): it mocks itself, not a teammate.
+      if (friendly && ctx.attackerWormId === event.wormId) return { kind: 'selfhurt', wormId: event.wormId };
       return { kind: friendly ? 'friendlyfire' : 'hurt', wormId: event.wormId };
     }
     case 'death': {
@@ -403,6 +428,10 @@ export class SpeechQueue {
       ) {
         mappings.push({ kind: 'revenge', wormId: ctx.allyWormId });
       }
+      // A mob bit our worm: a nearby ally may bark at the zombie.
+      if (reactions && event.source === 'mob' && ctx.allyWormId && this.ambientGate('mobwitness', ctx.seed)) {
+        mappings.push({ kind: 'mobwitness', wormId: ctx.allyWormId });
+      }
     }
 
     // Loot chatter is occasional by design; the gate counts every pickup opportunity.
@@ -437,11 +466,20 @@ export class SpeechQueue {
         let milestone = false;
         if (kills === 1 && !this.firstKillDone) { mappings.push({ kind: 'firstblood', wormId: ctx.attackerWormId }); this.firstKillDone = true; milestone = true; }
         else if (kills === 3) { mappings.push({ kind: 'hattrick', wormId: ctx.attackerWormId }); milestone = true; }
+        else if (ctx.finalBlow) { mappings.push({ kind: 'finalblow', wormId: ctx.attackerWormId }); milestone = true; }
+        else if (ctx.attackerDistance !== undefined && ctx.attackerDistance >= SPEECH.longRangeKillPx) {
+          mappings.push({ kind: 'longshot', wormId: ctx.attackerWormId });
+          milestone = true;
+        }
         if (!milestone && !this.taunted) {
           mappings.push({ kind: 'taunt', wormId: ctx.attackerWormId });
           this.taunted = true;
         }
       }
+    }
+    // A living ally witnesses the death (victim keeps its own death line).
+    if (reactions && event.type === 'death' && ctx.allyWormId && ctx.allyWormId !== event.wormId) {
+      mappings.push({ kind: 'witness', wormId: ctx.allyWormId });
     }
     return mappings;
   }

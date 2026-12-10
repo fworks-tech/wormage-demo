@@ -495,10 +495,19 @@ export function GameView({
         const team = engine.teams.find((t) => t.worms.some((w) => w.id === event.wormId));
         const victim = team?.worms.find((w) => w.id === event.wormId);
         const allyWormId = team?.worms.find((w) => w.alive && w.id !== event.wormId)?.id ?? null;
+        const attacker = attackerFor(event.sourceTeam);
+        // Drain-time attacker distance for the longshot line (presentation approximation).
+        let attackerDistance: number | undefined;
+        if (event.type === 'death' && event.sourceTeam !== null && attacker.attackerWormId) {
+          const atk = engine.teams[event.sourceTeam]?.worms.find((w) => w.id === attacker.attackerWormId);
+          if (atk) attackerDistance = Math.hypot(atk.x - event.x, atk.y - event.y);
+        }
         return {
           seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
           wormTeam: team?.id ?? -1, winnerWormId: null, victimMaxHp: victim?.maxHp, allyWormId,
-          ...attackerFor(event.sourceTeam),
+          finalBlow: event.type === 'death' && team ? team.worms.every((w) => !w.alive) : false,
+          attackerDistance,
+          ...attacker,
         };
       }
       if (event.type === 'fire') {
