@@ -84,3 +84,12 @@ test('bubbles still render under reduced motion', async ({ page }) => {
   const lines = await speech(page);
   expect(lines.length).toBeGreaterThan(0);
 });
+
+test('an active bubble survives a viewport resize', async ({ page }) => {
+  await startMatch(page);
+  await page.waitForFunction(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech().length > 0);
+  await page.setViewportSize({ width: 900, height: 600 });
+  // The scaler is recomputed per frame, so the bubble keeps rendering at the new size.
+  await page.waitForFunction(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech().length > 0);
+  expect((await speech(page)).length).toBeGreaterThan(0);
+});

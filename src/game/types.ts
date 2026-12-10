@@ -173,8 +173,9 @@ export type GameEvent =
   | { type: 'fire'; x: number; y: number; angle: number; weapon: WeaponId }
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'mineExplosion'; x: number; y: number; radius: number }
-  | { type: 'hurt'; x: number; y: number; amount: number; wormId: string; source: 'mob' | 'weapon' | 'fall' }
-  | { type: 'death'; x: number; y: number; color: TeamColorToken; wormId: string }
+  | { type: 'hurt'; x: number; y: number; amount: number; wormId: string; source: 'mob' | 'weapon' | 'fall' | 'sudden'; sourceTeam: number | null; hp: number }
+  | { type: 'death'; x: number; y: number; color: TeamColorToken; wormId: string; sourceTeam: number | null; cause: 'weapon' | 'mob' | 'fall' | 'drown' | 'sudden' }
+  | { type: 'mobDeath'; x: number; y: number; sourceTeam: number | null }
   | { type: 'splash'; x: number; y: number }
   | { type: 'bounce'; x: number; y: number }
   | { type: 'jump'; x: number; y: number }
