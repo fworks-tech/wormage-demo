@@ -110,18 +110,18 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.y + mob.radius).toBe(352);
   });
 
-  test('an 80 px face is beyond jump reach and cancels the order (#479 review)', () => {
+  test('a 130 px face is beyond mob jump reach and cancels the order (#479 review)', () => {
     const engine = new GameEngine(config());
-    buildTerrain(engine, (x) => (x < 700 ? 400 : 320));
-    const mob = isolate(engine, 1000, 320);
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 270));
+    const mob = isolate(engine, 1000, 270);
     mob.x = 600;
     mob.y = 400 - mob.radius;
 
     engine.endTurn();
     step(engine, 4);
 
-    // Jump apex is ~58 px: an 80 px rise can never be mounted, so the mob
-    // gives up below the face instead of spending jump attempts.
+    // The mob jump apex is ~103 px: a 130 px rise can never be mounted, so the
+    // mob gives up below the face instead of spending jump attempts.
     expect(mob.x).toBeLessThan(700);
     expect(mob.y + mob.radius).toBe(400);
     expect(mob.moveLeft).toBe(0);
@@ -134,8 +134,8 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mobReachable(low.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 352 - MOB.radius })).toBe(true);
 
     const tall = new GameEngine(config());
-    buildTerrain(tall, (x) => (x < 700 ? 400 : 320));
-    expect(mobReachable(tall.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 320 - MOB.radius })).toBe(false);
+    buildTerrain(tall, (x) => (x < 700 ? 400 : 270));
+    expect(mobReachable(tall.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 270 - MOB.radius })).toBe(false);
   });
 
   test('mobReachable rejects a ledge jump under a low ceiling (#479 review)', () => {
@@ -227,6 +227,42 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
       expect(mob.y + mob.radius).toBeGreaterThan(surface! + 48);
     }
   });
+
+  test('subsoil mobs reach a surface target on every cave map (#480)', () => {
+    for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
+      for (const seed of [4242, 777]) {
+        const engine = new GameEngine(config({ map, seed, wormsPerTeam: 2, hotseat: true }));
+        const skyGround = (x: number) => engine.terrain.groundY(x, 120, engine.terrain.waterY - 120);
+        for (const team of engine.teams) {
+          for (const worm of team.worms) worm.alive = false;
+        }
+        const target = engine.teams[0].worms[0];
+        target.alive = true;
+        target.hp = 9999;
+        target.x = 1920;
+        target.y = skyGround(1920) ?? 400;
+        const distant = engine.teams[1].worms[0];
+        distant.alive = true;
+        distant.hp = 9999;
+        distant.x = 3600;
+        distant.y = skyGround(3600) ?? 400;
+        const starts = new Map(engine.mobs.map((m) => [m.id, { x: Math.round(m.x), y: Math.round(m.y) }]));
+        const arrived = new Set<number>();
+        for (let turn = 0; turn < 60 && arrived.size < engine.mobs.length; turn += 1) {
+          engine.endTurn();
+          step(engine, 2.5);
+          for (const mob of engine.mobs) {
+            const surface = skyGround(mob.x);
+            if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1) arrived.add(mob.id);
+          }
+        }
+        const stuck = engine.mobs
+          .filter((m) => !arrived.has(m.id))
+          .map((m) => `#${m.id} start=${JSON.stringify(starts.get(m.id))} end=(${Math.round(m.x)},${Math.round(m.y)}) alive=${m.alive}`);
+        expect(stuck, `${map} seed ${seed} mobs that never surfaced: ${stuck.join('; ')}`).toEqual([]);
+      }
+    }
+  }, 180000);
 
   test('every cave map fits the full mob count underground (#480)', () => {
     for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
