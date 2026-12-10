@@ -783,6 +783,59 @@ test('planning stays under the sim budget across maps and seeds', () => {
   expect(max).toBeLessThan(AI.planSimBudget);
 });
 
+test('utility weapons do not outrank weak attacks from spawn distance (#461)', () => {
+  // Regression: from spawn the teams are ~3300px apart and no simulated shot
+  // scores, so the flat shield score used to win and the CPU ended its first
+  // turn instantly (utility fire finishes the turn) without moving or firing.
+  const ground = new Terrain(7919, 'island');
+  const at = (x: number) => ({ y: ground.groundY(x, 120, ground.waterY - 120) ?? 500 });
+  const worm = { id: 'a', teamId: 1, x: 3530, y: at(3530).y, hp: 100 };
+  const enemies = [160, 255, 350].map((x, i) => ({ id: `e${i}`, teamId: 0, x, y: at(x).y, hp: 100 }));
+  const turn = planAiTurn({
+    terrain: ground,
+    worm,
+    worms: [worm, ...enemies],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(turn?.weapon).not.toBe('shield');
+});
+
+test('a wounded CPU shoots when a worthwhile attack exists and heals only without one (#461)', () => {
+  const wounded = { id: 'a', teamId: 0, x: 400, y: 500, hp: 30 };
+  const close = { id: 'b', teamId: 1, x: 900, y: 500, hp: 100 };
+  const shooting = planAiTurn({
+    terrain: terrain(),
+    worm: wounded,
+    worms: [wounded, close],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(shooting?.weapon).not.toBe('medkit');
+
+  const ground = new Terrain(7919, 'island');
+  const at = (x: number) => ({ y: ground.groundY(x, 120, ground.waterY - 120) ?? 500 });
+  const farWorm = { id: 'a', teamId: 1, x: 3530, y: at(3530).y, hp: 30 };
+  const enemies = [160, 255, 350].map((x, i) => ({ id: `e${i}`, teamId: 0, x, y: at(x).y, hp: 100 }));
+  const healing = planAiTurn({
+    terrain: ground,
+    worm: farWorm,
+    worms: [farWorm, ...enemies],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(healing?.weapon).toBe('medkit');
+});
+
 test('needsRope trips only above jump reach', () => {
   expect(needsRope(500, 500)).toBe(false);
   expect(needsRope(500, 500 - JUMP_REACH)).toBe(false);
