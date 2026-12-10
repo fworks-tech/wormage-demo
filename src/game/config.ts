@@ -452,6 +452,12 @@ export function arenaScale(width: number, height: number): number {
   return Math.max(0.25, Math.min(1, Math.min(width / BASE_W, height / BASE_H)));
 }
 
+/** Stereo pan (-1..1) for a world X relative to the visible viewport: cameraX is its left edge, viewW its width. */
+export function panForView(cameraX: number, viewW: number, worldX: number): number {
+  if (viewW <= 0) return 0;
+  return worldClamp((worldX - (cameraX + viewW / 2)) / (viewW / 2), -1, 1);
+}
+
 /** Human-controlled teams, clamped to the match size. Legacy configs without humanCount keep their old mapping. */
 export function humanCountFor(config: { humanCount?: number; hotseat?: boolean; teamCount?: number }): number {
   const fallback = config.hotseat ? 2 : 1;

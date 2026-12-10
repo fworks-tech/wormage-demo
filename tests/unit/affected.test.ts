@@ -43,6 +43,7 @@ test('game sources run the game units and the gameplay specs', () => {
   expect(result.unit).toEqual([
     'tests/unit/ai.test.ts',
     'tests/unit/authoritativeInputs.test.ts',
+    'tests/unit/cameraPan.test.ts',
     'tests/unit/caveAwareness.test.ts',
     'tests/unit/caveSpawns.test.ts',
     'tests/unit/cavernSoak.test.ts',

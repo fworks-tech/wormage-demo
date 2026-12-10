@@ -11,7 +11,8 @@ This folder has **no React imports**. It can be unit-tested or moved to a worker
 | `aim.ts` | bounded aim reticle: fixed-radius circle, stops on terrain inside it |
 | `ai.ts` | ballistic forward simulation (`simulateShot`), turn planner (`planAiTurn`), fallback shot planner, angle helpers |
 | `renderer.ts` | Pixi application, scene graph, worms, particles, aim preview, camera shake, resize/camera |
-| `audio.ts` | WebAudio synth for fire/explosion/jump/turn/victory |
+| `audio.ts` | WebAudio synth kit (`SoundKit`) for fire/explosion/jump/turn/victory; `playOrSynth` prefers samples and falls back to synth |
+| `samplePool.ts` | decoded `.ogg` variants from `public/sounds/sounds.json`; every failure is silent so the synth fallback keeps working |
 
 ## Rules of the folder
 
