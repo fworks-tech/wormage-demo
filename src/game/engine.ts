@@ -1702,7 +1702,12 @@ export class GameEngine {
     const h = dt / steps;
     for (let i = 0; i < steps && mob.alive; i += 1) {
       if (mob.vx !== 0) {
-        const nx = worldClamp(mob.x + mob.vx * h, 0, WORLD_W);
+        // Cap voluntary air travel at the remaining order budget before
+        // moving, so the final substep cannot overshoot it (#479 review);
+        // launched knockback travel is uncapped and excluded from the budget.
+        const stepX = mob.launched ? mob.vx * h : Math.sign(mob.vx) * Math.min(Math.abs(mob.vx * h), mob.moveLeft);
+        if (stepX === 0) mob.vx = 0;
+        const nx = worldClamp(mob.x + stepX, 0, WORLD_W);
         const dir = Math.sign(mob.vx);
         const edgeX = nx + dir * mob.radius;
         const blocked =

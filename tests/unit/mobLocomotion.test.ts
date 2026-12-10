@@ -79,7 +79,7 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.hp).toBeLessThan(MOB.maxHp);
     expect(mob.hp).toBeGreaterThan(MOB.maxHp - 15);
     // Air travel spends the same order budget as walking (#479 review).
-    expect(mob.x).toBeLessThanOrEqual(600 + mob.speed * MOB.orderSeconds + 4);
+    expect(mob.x).toBeLessThanOrEqual(600 + mob.speed * MOB.orderSeconds + 0.01);
   });
 
   test('a drop within the safe height deals no fall damage', () => {
@@ -152,6 +152,25 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(
       mobReachable(engine.terrain, { x: 600, y: 400 - MOB.radius }, { x: 720, y: 352 - MOB.radius }),
     ).toBe(false);
+  });
+
+  test('air travel stops exactly at a fractional remaining budget (#479 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, () => 400);
+    const mob = isolate(engine, 3000, 400);
+    mob.x = 600;
+    mob.y = 400 - mob.radius - 100;
+    mob.onGround = false;
+    mob.vx = mob.speed;
+    mob.vy = 0;
+    mob.moveDir = 0;
+    mob.moveLeft = 0.5;
+
+    engine.update(DT);
+
+    expect(mob.x).toBeCloseTo(600.5);
+    expect(mob.moveLeft).toBe(0);
+    expect(mob.vx).toBe(0);
   });
 
   test('gives up after its jump attempts against a tall wall', () => {
