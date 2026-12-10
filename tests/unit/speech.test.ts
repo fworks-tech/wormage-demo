@@ -235,6 +235,36 @@ describe('speech reactions', () => {
     expect(shouted).toBe(true);
   });
 
+  test('a low-hp crossing inside the hurt cooldown still speaks', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 0, victimMaxHp: 100 });
+    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 36), c, resolver))).toEqual(['hurt']);
+    // Second pellet moments later crosses the line while the cooldown is hot.
+    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 12), c, resolver))).toEqual(['lowhp']);
+  });
+
+  test('first blood is match-wide, not per team', () => {
+    const queue = new SpeechQueue();
+    const team1Kills = ctx({ wormTeam: 0, attackerWormId: 't1-w0', attackerIsHuman: true });
+    expect(kindsOf(queue.speakAll(deathEvent('t0-w0', 1), team1Kills, resolver))).toContain('firstblood');
+    const team0Kills = ctx({ wormTeam: 1, attackerWormId: 't0-w1', attackerIsHuman: true });
+    expect(kindsOf(queue.speakAll(deathEvent('t1-w0', 0), team0Kills, resolver))).not.toContain('firstblood');
+  });
+
+  test('a victim who dies before the reply is due never answers', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    let revenge = false;
+    for (let i = 0; i < 40 && !revenge; i += 1) {
+      revenge = queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 90), c, resolver).some((u) => u.kind === 'revenge');
+      if (!revenge) queue.update(2);
+    }
+    expect(revenge).toBe(true);
+    queue.speakAll(deathEvent('t1-w0', 0), c, resolver);
+    queue.update(5);
+    expect(queue.active.some((u) => u.kind === 'chat')).toBe(false);
+  });
+
   test('a CPU ally may vow revenge and the victim answers later; humans stay out', () => {
     const queue = new SpeechQueue();
     const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });

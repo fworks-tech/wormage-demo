@@ -157,6 +157,7 @@ export class SpeechQueue {
     anchor?: { x: number; y: number };
   }> = [];
   private taunted = false;
+  private firstKillDone = false;
   private clock = 0;
 
   get active(): readonly Utterance[] {
@@ -303,13 +304,14 @@ export class SpeechQueue {
       this.killCounts.set(event.sourceTeam, kills);
       if (ctx.attackerWormId) {
         let milestone = false;
-        if (kills === 1) { mappings.push({ kind: 'firstblood', wormId: ctx.attackerWormId }); milestone = true; }
+        if (kills === 1 && !this.firstKillDone) { mappings.push({ kind: 'firstblood', wormId: ctx.attackerWormId }); milestone = true; }
         else if (kills === 3) { mappings.push({ kind: 'hattrick', wormId: ctx.attackerWormId }); milestone = true; }
         if (!milestone && !this.taunted) {
           mappings.push({ kind: 'taunt', wormId: ctx.attackerWormId });
           this.taunted = true;
         }
       }
+      if (kills === 1) this.firstKillDone = true;
     }
     return mappings;
   }
@@ -325,7 +327,8 @@ export class SpeechQueue {
     // Rapid damage chatter collapses to one bubble per cooldown window.
     if (kind === 'hurt' || kind === 'mob' || kind === 'hit' || kind === 'lowhp' || kind === 'friendlyfire' || kind === 'fall' || kind === 'mock' || kind === 'loot' || kind === 'revenge') {
       const last = this.hurtCooldown.get(wormId) ?? -Infinity;
-      if (this.clock - last < SPEECH.hurtCooldownSeconds) return null;
+      // The low-HP crossing is once per worm: losing it to the cooldown loses it forever.
+      if (kind !== 'lowhp' && this.clock - last < SPEECH.hurtCooldownSeconds) return null;
       this.hurtCooldown.set(wormId, this.clock);
     }
     if (kind === 'lowhp') this.lowHpSpoken.add(wormId);
@@ -374,6 +377,12 @@ export class SpeechQueue {
     ctx: SpeechContext,
     resolve: (wormId: string, kind: SpeechKind) => { color: string; anchor?: { x: number; y: number } },
   ): Utterance[] {
+    // A worm that dies stops owing anyone a delayed reply.
+    if (event.type === 'death') {
+      for (let i = this.pendingReplies.length - 1; i >= 0; i -= 1) {
+        if (this.pendingReplies[i].wormId === event.wormId) this.pendingReplies.splice(i, 1);
+      }
+    }
     const utterances: Utterance[] = [];
     for (const mapping of this.mappingsFor(event, ctx, true)) {
       const { color, anchor } = resolve(mapping.wormId, mapping.kind);
