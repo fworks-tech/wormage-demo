@@ -31,6 +31,7 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `PROJECTILE_GRAVITY` | 520 | px/s² | multiplied by the weapon's `gravityScale` |
 | `MOB.speed` | 120 | px/s | engine-owned walking speed |
 | `MOB.maxHp` / `damage` / `attackRange` | 60 / 5 / 60 | HP / HP / px | mob health, melee damage and reach |
+| `MOB.jumpVelocity` | 360 | px/s | mob jump launch speed; trench junctions (~60 px rises) need the extra apex (#480) |
 | `MOB.orderSeconds` | 2 | s | movement budget issued by each hostile phase |
 | `MOB.radius` / `maxGroundStep` | 18 / 40 | px | body radius and maximum supported ground-height change |
 | `MOB.jumpAttemptsPerOrder` | 2 | jumps | blocked-step jump attempts per hostile order before giving up (#477) |

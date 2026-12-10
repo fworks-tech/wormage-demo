@@ -266,6 +266,8 @@ export const WORM = {
 export const MOB = {
   radius: 18,
   speed: 120,
+  /** Mob jump launch speed; trench junctions sit ~60px, past the worm apex (#480). */
+  jumpVelocity: 360,
   maxHp: 60,
   damage: 5,
   attackRange: 60,
@@ -303,6 +305,14 @@ export const SHOTGUN = { spread: 0.08 } as const;
 
 /** Peak height of a jump, derived so planning and physics cannot drift. */
 export const JUMP_REACH = (WORM.jumpVelocity * WORM.jumpVelocity) / (2 * GRAVITY);
+
+/**
+ * Highest face a mob jump can mount (#480): at apex the mob's lowest side
+ * sample (center + radius*0.6) clears the ledge top and the landing snap
+ * seats it, so the mountable rise is the mob jump apex plus that sample
+ * offset — the trench junctions sit at ~60px, past the bare worm apex.
+ */
+export const MOB_JUMP_REACH = (MOB.jumpVelocity * MOB.jumpVelocity) / (2 * GRAVITY) + MOB.radius * 0.6;
 
 /** Loot physics: items fall, settle on terrain and get thrown by blasts. */
 export const LOOT = {
