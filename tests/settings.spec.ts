@@ -313,6 +313,28 @@ test('H while Options is open edits its draft instead of saving behind it', asyn
   await expect(page.getByTestId('team-panel-1')).toBeVisible();
 });
 
+test('a retained per-team CPU style is visible and resettable', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem(
+      'wormage.settings.v2',
+      JSON.stringify({
+        version: 2,
+        match: { cpuProfile: 'textbook', cpuProfiles: [null, 'devil'] },
+        preferences: { sound: true, hudDensity: 'compact' },
+      }),
+    );
+  });
+  await page.goto('/demo?seed=4242');
+  await page.getByTestId('btn-play').click();
+  await page.getByText('Advanced options').click();
+
+  // The engine runs team 2 as Devil; the setup must show it, not just the default.
+  const reset = page.getByTestId('btn-reset-team-profile-1');
+  await expect(reset).toContainText('Devil');
+  await reset.click();
+  await expect(reset).toHaveCount(0);
+});
+
 test('Options opens on the checked option of a roving radio group', async ({ page }) => {
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-settings').click();

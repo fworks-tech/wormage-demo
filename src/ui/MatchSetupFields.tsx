@@ -102,34 +102,52 @@ function MapPicker({ map, onPick }: { map: MapId; onPick: (map: MapId) => void }
   );
 }
 
-function TeamNameInputs({
-  teamCount,
-  names,
-  onChange,
-}: {
-  teamCount: number;
-  names: string[];
-  onChange: (names: string[]) => void;
-}) {
+function TeamRows({ settings, onChange }: SectionProps) {
+  const teamCount = settings.teamCount ?? 2;
+  const humans = humanCountFor({ ...settings, teamCount });
+  const globalProfile = settings.cpuProfile ?? 'textbook';
+  const overrides = settings.cpuProfiles ?? [];
+
   return (
     <div className="team-names">
-      {Array.from({ length: teamCount }, (_, i) => (
-        <input
-          key={i}
-          type="text"
-          maxLength={24}
-          placeholder={TEAM_PALETTE[i]?.name ?? `Team ${i + 1}`}
-          value={names[i] ?? ''}
-          aria-label={`Team ${i + 1} name`}
-          data-testid={`input-team-name-${i}`}
-          onChange={(event) => {
-            const next = [...names];
-            while (next.length <= i) next.push('');
-            next[i] = event.target.value;
-            onChange(next);
-          }}
-        />
-      ))}
+      {Array.from({ length: teamCount }, (_, i) => {
+        // The engine applies per-team styles ahead of the match default; a
+        // retained override stays visible so the shown style is the one that plays.
+        const override = i >= humans ? overrides[i] : undefined;
+        return (
+          <div key={i} className="team-name-row">
+            <input
+              type="text"
+              maxLength={24}
+              placeholder={TEAM_PALETTE[i]?.name ?? `Team ${i + 1}`}
+              value={(settings.teamNames ?? [])[i] ?? ''}
+              aria-label={`Team ${i + 1} name`}
+              data-testid={`input-team-name-${i}`}
+              onChange={(event) => {
+                const next = [...(settings.teamNames ?? [])];
+                while (next.length <= i) next.push('');
+                next[i] = event.target.value;
+                onChange({ ...settings, teamNames: next });
+              }}
+            />
+            {override && (
+              <button
+                type="button"
+                className="ghost-btn"
+                title={`Team ${i + 1} runs ${CPU_PROFILES[override].label} instead of ${CPU_PROFILES[globalProfile].label}`}
+                onClick={() => {
+                  const next = [...overrides];
+                  next[i] = undefined;
+                  onChange({ ...settings, cpuProfiles: next });
+                }}
+                data-testid={`btn-reset-team-profile-${i}`}
+              >
+                {CPU_PROFILES[override].label} · reset
+              </button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -198,11 +216,7 @@ function MatchAdvancedFields({ settings, onChange }: SectionProps) {
       <section className="setup-section">
         <h3>Team names</h3>
         <p className="muted small">Leave blank to use the default names.</p>
-        <TeamNameInputs
-          teamCount={teamCount}
-          names={settings.teamNames ?? []}
-          onChange={(teamNames) => onChange({ ...settings, teamNames })}
-        />
+        <TeamRows settings={settings} onChange={onChange} />
       </section>
     </details>
   );
