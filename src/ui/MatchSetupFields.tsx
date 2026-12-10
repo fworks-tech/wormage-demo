@@ -8,7 +8,7 @@ interface SectionProps {
   onChange: (settings: GameSettings) => void;
 }
 
-const MAPS: { value: MapId; label: string }[] = [
+export const MAPS: { value: MapId; label: string }[] = [
   { value: 'island', label: 'Island' },
   { value: 'mesa', label: 'Mesa' },
   { value: 'canyon', label: 'Canyon' },
@@ -17,7 +17,7 @@ const MAPS: { value: MapId; label: string }[] = [
   { value: 'highlands', label: 'Highlands' },
 ];
 
-const MODES: { value: ModeId; label: string; rule: string }[] = [
+export const MODES: { value: ModeId; label: string; rule: string }[] = [
   { value: 'deathmatch', label: 'Deathmatch', rule: 'Wipe out every enemy worm.' },
   {
     value: 'assassinate',

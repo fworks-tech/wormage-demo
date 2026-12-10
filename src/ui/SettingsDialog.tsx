@@ -14,7 +14,6 @@ export function SettingsDialog({ settings, onSave, onClose }: SettingsDialogProp
 
   return (
     <div className="overlay-card settings-dialog" data-testid="settings-dialog">
-      <p className="eyebrow">Options</p>
       <h2>Settings</h2>
       <p className="muted">These apply to every match.</p>
 

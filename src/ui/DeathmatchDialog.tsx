@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { humanCountFor, teamMixLabel } from '../game/config';
 import type { GameSettings } from '../game/types';
-import { MatchSetupFields } from './MatchSetupFields';
+import { MatchSetupFields, MAPS, MODES } from './MatchSetupFields';
 import { playUiClick } from './uiSound';
 
 interface DeathmatchDialogProps {
@@ -14,12 +13,15 @@ interface DeathmatchDialogProps {
 /** Rules for this match. Saved automatically, so the next match starts from the same choices. */
 export function DeathmatchDialog({ settings, onSaveSettings, onStart, onClose }: DeathmatchDialogProps) {
   const [draft, setDraft] = useState(settings);
-  const teamCount = draft.teamCount ?? 2;
+  // Live summary of the draft being edited (#468): mode and map change as
+  // the player picks them; the roster already appears under Opponent below.
+  const modeLabel = MODES.find((m) => m.value === (draft.mode ?? 'deathmatch'))?.label ?? 'Deathmatch';
+  const mapLabel = MAPS.find((m) => m.value === (draft.map ?? 'island'))?.label ?? 'Island';
 
   return (
     <div className="overlay-card deathmatch-dialog" data-testid="deathmatch-dialog">
       <p className="eyebrow">
-        Deathmatch · {teamMixLabel(humanCountFor({ ...draft, teamCount }), teamCount)}
+        {modeLabel} · {mapLabel}
       </p>
       <h2>Set up your match</h2>
 

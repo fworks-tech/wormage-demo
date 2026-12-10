@@ -106,6 +106,19 @@ test('the result card focuses on outcome and story, not match statistics', async
   await expect(page.getByTestId('btn-play-again')).toBeVisible();
 });
 
+test('the result eyebrow names the map the match was played on (#468)', async ({ page }) => {
+  await page.goto('/?seed=777');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('seg-map-mesa').click();
+  await page.getByTestId('btn-start-match').click();
+  await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
+  await page.evaluate(() => {
+    (window as never as { __WORMAGE__: { engine: Engine } }).__WORMAGE__.engine.surrender();
+  });
+  await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('result-screen').locator('.eyebrow')).toContainText('Mesa lost');
+});
+
 test('quitting a match returns to the main menu', async ({ page }) => {
   await finishMatch(page);
   await page.getByTestId('btn-main-menu').click();

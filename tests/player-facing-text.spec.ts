@@ -96,13 +96,16 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
   );
   await expectSingleColumn(page.getByTestId('controls-dialog').locator('.overlay-actions'));
   await expectWidthAtMost(page.getByTestId('controls-dialog'), 420);
+  // No synonym eyebrow over the Controls title (#468).
+  await expect(page.getByTestId('controls-dialog').locator('.eyebrow')).toHaveCount(0);
   await page.getByTestId('btn-close-bindings').click();
 
   await page.getByTestId('btn-settings').click();
   await expect(page.getByTestId('settings-dialog')).toContainText(
     'These apply to every match.',
   );
-  await expect(page.getByTestId('settings-dialog').locator('.eyebrow')).toHaveText('Options');
+  // No synonym eyebrow over the Settings title (#468).
+  await expect(page.getByTestId('settings-dialog').locator('.eyebrow')).toHaveCount(0);
   await expectSingleColumn(page.getByTestId('settings-dialog').locator('.overlay-actions'));
   await expectWidthAtMost(page.getByTestId('settings-dialog'), 420);
   await page.getByTestId('btn-close-settings').click();

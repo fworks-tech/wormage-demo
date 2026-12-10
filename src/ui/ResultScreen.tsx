@@ -1,5 +1,6 @@
 import type { SessionResult } from '../types';
 import type { Stage } from '../state/stages';
+import { MAPS } from './MatchSetupFields';
 import { reasonCopy } from './resultLines';
 import { playUiClick } from './uiSound';
 
@@ -33,11 +34,13 @@ export function ResultScreen({
   // A null winner is a draw in every mode: sudden-death can leave no team
   // alive, and multiplayer assassinate can end with 3+ teams standing.
   const outcome = result.winnerTeam === null ? 'draw' : hotseat || won ? 'win' : 'loss';
+  // Name the played map, not always the island (#468).
+  const mapLabel = MAPS.find((m) => m.value === (result.config.map ?? 'island'))?.label ?? 'Island';
 
   return (
     <div className="result-shell">
       <div className={`result-card result-card-${outcome}`} data-testid="result-screen">
-        <p className="eyebrow">{outcome === 'draw' || hotseat ? 'Match complete' : won ? 'Island secured' : 'Island lost'}</p>
+        <p className="eyebrow">{outcome === 'draw' || hotseat ? 'Match complete' : won ? `${mapLabel} secured` : `${mapLabel} lost`}</p>
         <h1>
           {hotseat
             ? result.winnerTeam === null
