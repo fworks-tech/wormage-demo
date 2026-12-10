@@ -71,6 +71,18 @@ html:fullscreen {
   margin-left: auto;
 }
 
+/* Minimal density (#459): the player's panel collapses to a thin bar. */
+.team-panel-thin {
+  width: 220px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+}
+
+.team-panel-thin .team-bar {
+  height: 6px;
+  margin: 5px 0 0;
+}
+
 .team-head {
   display: flex;
   align-items: center;

@@ -272,7 +272,6 @@
   --shadow-fire: 0 6px 0 var(--surface-shadow-strong), inset 0 1px 0 var(--surface-highlight);
   --shadow-active: 0 0 0 1px var(--amber-outline-glow), 0 0 22px var(--amber-shadow-glow);
   --z-menu: 1;
-  --z-minimap: 2;
   --z-loading: 5;
   --z-dialog: 6;
   --z-system: 7;

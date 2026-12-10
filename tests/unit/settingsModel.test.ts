@@ -52,7 +52,7 @@ describe('migrateSettings', () => {
     });
     expect(stored.match.difficulty).toBe(DEFAULT_SETTINGS.difficulty);
     expect(stored.match.turnSeconds).toBe(45);
-    expect(stored.preferences.hudDensity).toBe('compact');
+    expect(stored.preferences.hudDensity).toBe('minimal');
     expect(stored.preferences.sound).toBe(true);
   });
 

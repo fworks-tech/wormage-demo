@@ -216,7 +216,7 @@ Firing spots above jump reach enter planning with kind `'rope'` and a flat `AI.r
 
 ## 31. HUD density is presentation-only and hover never reveals information
 
-`hudDensity` (full/compact/minimal, default compact) lives in `GameSettings` but never enters `MatchConfig`: it changes what the HUD draws, not the rules, so it applies live to the running match. `H` (rebindable via `BINDING_ACTIONS`) cycles the three levels; tapping the enemy row or the badge peeks the full enemy cards until the turn passes, then collapses.
+`hudDensity` (full/compact/minimal, default minimal since #459) lives in `GameSettings` but never enters `MatchConfig`: it changes what the HUD draws, not the rules, so it applies live to the running match. `H` (rebindable via `BINDING_ACTIONS`) cycles the three levels; tapping the enemy row or the badge peeks the full enemy cards until the turn passes, then collapses. Minimal collapses the player's own panel to a thin bar (no worm pips) and compacts the turn block on small screens; the default flipped from compact because its centered enemy row sat in the playfield on fresh profiles (#459, which also removed the minimap toggle).
 
 **Why:** hover is unusable with touch and fails WCAG 1.4.13 (content on hover must be dismissible, hoverable and persistent); tap and a real key work on every viewport. Keeping density out of the rules means no replay, scoring or `ENGINE_VERSION` impact.
 **Cost:** tap-to-peek state resets on every turn handoff, and kill announcements reuse the existing polite live region (one message per kill, never per frame).

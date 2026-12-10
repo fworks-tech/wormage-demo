@@ -42,7 +42,6 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
   expectTarget(await box(page, '[data-testid="weapon-bazooka"]'), 'weapon');
   expectTarget(await box(page, '[data-testid="btn-rope"]'), 'rope');
   expectTarget(await box(page, '[data-testid="btn-fire"]'), 'fire');
-  expectTarget(await box(page, '[data-testid="btn-minimap"]'), 'map');
 
   const hudBox = await box(page, '.hud');
   expect(hudBox.x, 'HUD uses the left edge of the arena').toBeLessThanOrEqual(16);
@@ -58,9 +57,9 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
   if (cards) {
     expect(Math.abs(cards[0].width - cards[1].width), 'team cards match').toBeLessThanOrEqual(1);
   } else {
-    // Compact default: the player card stays, enemies collapse into one thin row.
-    await expect(page.getByTestId('enemy-row')).toBeVisible();
+    // Minimal default (#459): thin player bar, enemies behind the badge only.
     await expect(page.getByTestId('hud-status-badge')).toBeVisible();
+    await expect(page.getByTestId('enemy-row')).toHaveCount(0);
   }
   await expect(page.getByTestId('hud-wind')).toBeVisible();
   await expect(page.getByTestId('hud-wind')).toHaveAttribute('aria-label', /^Wind: /);
@@ -94,7 +93,6 @@ const checkViewport = async (page: import('@playwright/test').Page, viewport: { 
     '[data-testid="btn-jump"]',
     '[data-testid="btn-fire"]',
     '[data-testid="btn-end-turn"]',
-    '[data-testid="btn-minimap"]',
     '[data-testid="weapon-bazooka"]',
     '[data-testid="weapon-grenade"]',
     '[data-testid="weapon-shotgun"]',
@@ -207,15 +205,12 @@ test('the desktop HUD hides the touch controls and centers the weapon dock', asy
   test.skip(test.info().project.name !== 'desktop', 'desktop-only layout');
   await startMatch(page);
 
-  // Compact is the default everywhere: badge plus thin enemy row, no second card.
+  // Minimal is the default everywhere (#459): badge only, no enemy row or card.
   await expect(page.getByTestId('hud-status-badge')).toBeVisible();
-  await expect(page.getByTestId('enemy-row')).toBeVisible();
-  await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
-
-  // H cycles compact -> minimal -> full; full renders exactly as before.
-  await page.keyboard.press('h');
   await expect(page.getByTestId('enemy-row')).toHaveCount(0);
   await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
+
+  // H cycles minimal -> full; full renders exactly as before.
   await page.keyboard.press('h');
 
   const [mine, theirs] = await Promise.all([

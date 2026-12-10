@@ -17,32 +17,36 @@ const startMatch = async (page: Page) => {
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 };
 
-test('compact is the default: badge plus thin enemy row, no second card', async ({ page }) => {
+test('minimal is the default: thin player bar and badge, no enemy row, pips or second card', async ({ page }) => {
   await startMatch(page);
   await expect(page.getByTestId('hud-status-badge')).toBeVisible();
-  await expect(page.getByTestId('enemy-row')).toBeVisible();
+  await expect(page.getByTestId('enemy-row')).toHaveCount(0);
   await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
   await expect(page.getByTestId('team-strip')).toHaveCount(0);
+  await expect(page.getByTestId('team-panel-0').locator('.worm-pips')).toHaveCount(0);
   await expect(page.getByTestId('hud-kills')).toContainText('Kills 0');
   await expect(page.getByTestId('hud-alive')).toContainText(/^Alive \d+\/\d+$/);
 });
 
 test('H cycles density and the choice persists across reloads', async ({ page }) => {
   await startMatch(page);
-  await page.keyboard.press('h');
-  await expect(page.getByTestId('enemy-row')).toHaveCount(0);
-  await expect(page.getByTestId('hud-status-badge')).toBeVisible();
+  // Default minimal -> full -> compact.
   await page.keyboard.press('h');
   await expect(page.getByTestId('team-panel-1')).toBeVisible();
+  await expect(page.getByTestId('enemy-row')).toHaveCount(0);
+  await page.keyboard.press('h');
+  await expect(page.getByTestId('enemy-row')).toBeVisible();
+  await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
 
   await page.reload();
   await startMatch(page);
-  await expect(page.getByTestId('team-panel-1')).toBeVisible();
+  await expect(page.getByTestId('enemy-row')).toBeVisible();
+  await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
 });
 
 test('tapping the badge reveals full enemy cards until the turn passes', async ({ page }) => {
   await startMatch(page);
-  await page.keyboard.press('h');
+  // Default minimal: no enemy panel until the badge is tapped.
   await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
   await page.getByTestId('hud-status-badge').click();
   await expect(page.getByTestId('team-panel-1')).toBeVisible();
