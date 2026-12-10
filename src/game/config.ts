@@ -118,6 +118,7 @@ export const SPEECH = {
   hurtCooldownSeconds: 1.2,
   lowHpFraction: 0.25,
   nearMissBandPx: 36,
+  shotgunNearMissBandPx: 32,
   ambientChance: 0.35,
   blipEveryChars: 3,
   fontPx: 15,
