@@ -18,6 +18,9 @@ export interface Utterance {
   elapsed: number;
   shown: number;
   blips: number;
+  /** No-repeat bookkeeping, recorded by push() only if this utterance is admitted. */
+  lineSlot?: string;
+  lineIndex?: number;
 }
 
 export interface SpeechView {
@@ -194,6 +197,11 @@ export class SpeechQueue {
       }
       this.items.splice(victim, 1);
     }
+    // History counts displayed lines only: a rejected or instantly evicted
+    // utterance must not consume the no-repeat slot.
+    if (u.lineSlot !== undefined && u.lineIndex !== undefined && this.items.includes(u)) {
+      this.lastLine.set(u.lineSlot, u.lineIndex);
+    }
   }
 
   /** Advance timers; returns blip cues (chars typed since last update). Emits cooldown-aware. */
@@ -364,10 +372,13 @@ export class SpeechQueue {
     const lines = kind === 'shout' ? SHOUT_LINES[weapon ?? 'bazooka'] : LINES[kind];
     let index = pickIndex(key, lines.length);
     // No immediate repeats for the same worm: nudge a collision forward one slot.
+    // Recorded by push() on admission, not here: a rejected line must not count.
+    let lineSlot: string | undefined;
+    let lineIndex: number | undefined;
     if (lines.length > 1) {
-      const slot = `${wormId}:${kind}:${weapon ?? ''}`;
-      if (this.lastLine.get(slot) === index) index = (index + 1) % lines.length;
-      this.lastLine.set(slot, index);
+      lineSlot = `${wormId}:${kind}:${weapon ?? ''}`;
+      if (this.lastLine.get(lineSlot) === index) index = (index + 1) % lines.length;
+      lineIndex = index;
     }
     const text = lines[index];
     const pos =
@@ -384,6 +395,8 @@ export class SpeechQueue {
       elapsed: 0,
       shown: 0,
       blips: 0,
+      lineSlot,
+      lineIndex,
     };
     // Death stays anchored where the worm fell; the renderer re-anchors the living each frame.
     if (event.type === 'death' && wormId === event.wormId) {

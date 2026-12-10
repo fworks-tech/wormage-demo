@@ -219,10 +219,33 @@ describe('speech reactions', () => {
     const queue = new SpeechQueue();
     const texts: string[] = [];
     for (let i = 0; i < 30; i += 1) {
-      texts.push(queue.speak(turnEvent('t0-w0'), ctx({ turn: i + 1 }), 'red')!.text);
+      const utterance = queue.speak(turnEvent('t0-w0'), ctx({ turn: i + 1 }), 'red')!;
+      queue.push(utterance);
+      texts.push(utterance.text);
     }
     for (let i = 1; i < texts.length; i += 1) expect(texts[i]).not.toBe(texts[i - 1]);
     expect(new Set(texts).size).toBeGreaterThan(1);
+  });
+
+  test('a line rejected behind a higher-priority bubble does not consume the no-repeat history', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ seed: 1, turn: 1 });
+    const ropeEvent: GameEvent = { type: 'rope', x: 0, y: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(turnEvent('t0-w0'), c, 'red')!);
+    const firstRope = queue.speak(ropeEvent, c, 'red')!;
+    queue.push(firstRope);
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('rope');
+    queue.update(SPEECH.hurtCooldownSeconds + 0.1);
+    const fire: GameEvent = { type: 'fire', x: 0, y: 0, angle: 0, weapon: 'shotgun', teamId: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(fire, c, 'red')!);
+    queue.update(SPEECH.hurtCooldownSeconds + 0.1);
+    queue.push(queue.speak(ropeEvent, c, 'red')!);
+    // Still behind the shout (priority 2 over rope 1): nothing was admitted.
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('shout');
+    queue.update(3);
+    queue.update(SPEECH.hurtCooldownSeconds + 0.1);
+    const nextRope = queue.speak(ropeEvent, c, 'red')!;
+    expect(nextRope.text).not.toBe(firstRope.text);
   });
 
   test('a weapon shout replaces the turn bubble; CPU shooters shout only sometimes', () => {
@@ -575,5 +598,25 @@ describe('engine speech events', () => {
     const events = engine.events.filter((e) => e.type === 'mobFear');
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ alertTeam: 0 });
+  });
+
+  test('an attack order interrupting a flee clears the flag so the next flee emits again', () => {
+    const engine = new GameEngine(config());
+    const anchor = engine.teams[0].worms[0];
+    const mob = {
+      id: 56, x: anchor.x + 30, y: anchor.y, vy: 0, hp: 10, maxHp: 60, damage: 5, speed: 160,
+      radius: 18, alive: true, moveDir: 0 as -1 | 0 | 1, moveLeft: 0, threat: 1, alertX: anchor.x, alertTeam: 0, alertAge: 0, fear: 0, fleeing: false,
+    };
+    engine.mobs.push(mob);
+    const flee = (engine as unknown as { fleeIfScared: (m: typeof mob) => boolean }).fleeIfScared;
+    const order = (engine as unknown as { orderMob: (m: typeof mob, t: unknown) => void }).orderMob;
+    expect(flee.call(engine, mob)).toBe(true);
+    expect(mob.fleeing).toBe(true);
+    // Threat decayed below the flee threshold; the next order is a bite.
+    order.call(engine, mob, { w: anchor, d: 20, visible: true, canAttack: true });
+    expect(mob.moveLeft).toBe(0);
+    expect(mob.fleeing).toBe(false);
+    expect(flee.call(engine, mob)).toBe(true);
+    expect(engine.events.filter((e) => e.type === 'mobFear')).toHaveLength(2);
   });
 });

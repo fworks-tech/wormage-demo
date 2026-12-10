@@ -1117,6 +1117,7 @@ export class GameEngine {
       if (!target) {
         mob.moveDir = 0;
         mob.moveLeft = 0;
+        mob.fleeing = false;
         this.logDebug('mob.idle', 'Mob found no target', {
           mobId: mob.id,
           x: mob.x,
@@ -1214,6 +1215,8 @@ export class GameEngine {
 
   /** Walk toward the target, or bite it when in range, and log the order. */
   private orderMob(mob: Mob, target: MobSenses): void {
+    // Only reached when fleeIfScared declined, so any order replaces a flee in progress.
+    mob.fleeing = false;
     const dx = target.w.x - mob.x;
     const attacked = target.canAttack;
     mob.moveDir = attacked ? 0 : dx >= 0 ? 1 : -1;
