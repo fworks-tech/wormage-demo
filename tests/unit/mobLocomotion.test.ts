@@ -110,6 +110,62 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.y + mob.radius).toBe(352);
   });
 
+  test('scripted jump flight spends the order budget (#482 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    // Step only until the jump lands: afterwards the mob walks on and
+    // spends the remaining budget for unrelated reasons.
+    for (let i = 0; i < 120 && mob.jumpAttempts === 0; i += 1) engine.update(DT);
+    for (let i = 0; i < 120 && !mob.onGround; i += 1) engine.update(DT);
+
+    expect(mob.y + mob.radius).toBe(352);
+    expect(mob.x).toBeGreaterThan(700);
+    // Every px travelled since the order (walking + flight) is charged:
+    // the remaining budget is the 240 px order cap minus total displacement.
+    expect(mob.moveLeft).toBeLessThanOrEqual(MOB.speed * MOB.orderSeconds - (mob.x - 600) + 1);
+  });
+
+  test('a pathed mob does not snap into a wall face it cannot stand beside (#482 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 600 : 400));
+    const mob = isolate(engine, 1000, 400);
+    mob.x = 690;
+    mob.y = 600 - mob.radius;
+
+    engine.endTurn();
+    // Stored route along the plateau, as if planned before a fall dropped
+    // the mob to the floor below: feet far under the route floor.
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 175, floor: 400 },
+        { cx: 200, floor: 400 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 400,
+    });
+    mob.moveLeft = MOB.speed * MOB.orderSeconds;
+    mob.onGround = true;
+
+    step(engine, 0.5);
+
+    // The wall column at x=700 has rock where the body would stand on the
+    // snapped floor: the order stops instead of embedding the mob in it.
+    expect(mob.x).toBeLessThan(700);
+    expect(mob.y + mob.radius).toBe(600);
+    expect(mob.moveLeft).toBe(0);
+  });
+
   test('a 130 px face is beyond mob jump reach and cancels the order (#479 review)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 400 : 270));

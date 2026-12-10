@@ -1875,8 +1875,18 @@ export class GameEngine {
       const steps = Math.max(1, Math.ceil(travel / MOB.collisionStep));
       const h = dt / steps;
       for (let i = 0; i < steps && mob.alive; i += 1) {
-        const prevFeet = mob.y + mob.radius;
-        mob.x = worldClamp(mob.x + mob.vx * h, MOB.radius, WORLD_W - MOB.radius);
+        // Scripted flight spends the same order budget as ordinary voluntary
+        // air travel (#482 review): cap the step by the remaining budget and
+        // charge the distance flown; gravity and the landing check below
+        // keep running after the budget is exhausted.
+        const prevX = mob.x;
+        const stepX = Math.sign(mob.vx) * Math.min(Math.abs(mob.vx * h), mob.moveLeft);
+        mob.x = worldClamp(mob.x + stepX, MOB.radius, WORLD_W - MOB.radius);
+        const travelled = Math.abs(mob.x - prevX);
+        if (travelled > 0) {
+          mob.moveLeft = Math.max(0, mob.moveLeft - travelled);
+          if (mob.moveLeft === 0) mob.vx = 0;
+        }
         const dy = mob.vy * h;
         mob.y += dy;
         if (mob.vy > 0) mob.fallDistance += dy;
@@ -2119,6 +2129,14 @@ export class GameEngine {
         // is a face to snap onto; on a slope the high probe is barely above
         // the low one and the low snap is right.
         if (high !== null && high < ground - 20 && high >= feet - MOB.maxGroundStep) ground = high;
+        // Wall-side snap guard (#482 review): a floor kept beside a rock
+        // face can have rock where the body would stand, and snapping there
+        // embeds the mob in the wall. Stop the order; the next hostile
+        // phase replans from here. Genuine ledge tops have open air above.
+        if (!this.mobFits(nx, ground)) {
+          mob.moveLeft = 0;
+          break;
+        }
       }
       if (ground !== null && ground > feet + MOB.maxGroundStep && ground <= feet + 72) {
         // Slope step-down (#480): snap instead of walk-off — falling at walk
