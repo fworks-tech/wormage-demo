@@ -1,8 +1,9 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { sunCenter } from '../../src/game/sky';
+import { lightCenter, sunCenter } from '../../src/game/sky';
 import { WATER_BY_MAP, WORLD_W } from '../../src/game/config';
+import { Terrain } from '../../src/game/terrain';
 import type { MapId } from '../../src/game/types';
 
 const THEMES = Object.keys(WATER_BY_MAP) as MapId[];
@@ -26,6 +27,24 @@ describe('sun placement', () => {
         expect(y + 46, `${theme} seed ${seed}`).toBeLessThan(waterY - 102);
       }
     }
+  });
+
+  it('keeps the disc above the opaque foreground on every map', () => {
+    let clamped = 0;
+    for (const theme of THEMES) {
+      for (let seed = 1; seed <= 20; seed += 1) {
+        const terrain = new Terrain(seed, theme);
+        const light = lightCenter(seed, terrain.waterY, (x) => terrain.surfaceY(x));
+        const surface = terrain.surfaceY(light.x);
+        // The seed still owns the horizontal position (and so the reflection).
+        expect(light.x, `${theme} seed ${seed}`).toBe(sunCenter(seed, terrain.waterY).x);
+        expect(light.y, `${theme} seed ${seed}`).toBeGreaterThanOrEqual(70);
+        expect(light.y + 46, `${theme} seed ${seed}`).toBeLessThanOrEqual(surface - 24);
+        if (light.y !== sunCenter(seed, terrain.waterY).y) clamped += 1;
+      }
+    }
+    // The clamp must actually engage, or this test proves nothing.
+    expect(clamped).toBeGreaterThan(0);
   });
 });
 

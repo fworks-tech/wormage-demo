@@ -10,6 +10,16 @@ export function sunCenter(seed: number, waterY: number): { x: number; y: number 
 }
 
 /**
+ * Light center that stays above the opaque foreground: the terrain sprite is
+ * painted over the sky, so a disc below the surface would light nothing.
+ * Only the height moves; the seeded x (and its reflection) is preserved.
+ */
+export function lightCenter(seed: number, waterY: number, surfaceAt: (x: number) => number): { x: number; y: number } {
+  const light = sunCenter(seed, waterY);
+  return { ...light, y: Math.max(70, Math.min(light.y, surfaceAt(light.x) - 70)) };
+}
+
+/**
  * Thin bands for the static sky. The match animates its own clouds in the
  * renderer, so only the menu backdrop asks for them.
  */
@@ -49,7 +59,7 @@ export function paintSky(ctx: CanvasRenderingContext2D, terrain: Terrain): void 
 
   // The sun keeps its height above the water line on every map and drifts
   // horizontally per seed; its reflection follows it.
-  const { x: sunX, y: sunY } = sunCenter(terrain.seed, waterY);
+  const { x: sunX, y: sunY } = lightCenter(terrain.seed, waterY, (x) => terrain.surfaceY(x));
 
   const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 230);
   sunGlow.addColorStop(0, readCssColor('--sun-glow-core'));
