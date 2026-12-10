@@ -104,7 +104,8 @@
   letter-spacing: 0.03em;
   text-transform: uppercase;
   line-height: 0.95;
-  margin: 8px 0 10px;
+  /* Same title breathing room as the cards (issue 475). */
+  margin: 14px 0 16px;
 }
 
 .result-reason {
