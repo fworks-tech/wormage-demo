@@ -6,7 +6,7 @@ import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
 import { previewFlight } from './ai';
 import { TerrainPainter } from './terrain-painter';
 import { mulberry32 } from './terrain';
-import { paintSky, paintSubsoilBackdrop } from './sky';
+import { paintBackdrop } from './sky';
 import { readPixiColor } from './canvasPalette';
 import { GAMEPLAY_COLOR_TOKENS, MAP_SCENE_TOKENS } from './palette';
 import { SpeechQueue, type SpeechContext, type SpeechView } from './speech';
@@ -472,8 +472,7 @@ export class ArenaRenderer {
     canvas.height = WORLD_H;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      paintSky(ctx, this.engine.terrain.theme, this.engine.terrain.waterY);
-      paintSubsoilBackdrop(ctx, this.engine.terrain);
+      paintBackdrop(ctx, this.engine.terrain);
     }
     const texture = Texture.from(canvas);
     return new Sprite(texture);
@@ -1309,7 +1308,8 @@ export class ArenaRenderer {
     // The body never moves: paint it once instead of clearing 3840 px every frame.
     if (!this.waterPainted) {
       this.waterPainted = true;
-      this.water.rect(0, waterY, WORLD_W, WORLD_H - waterY).fill({ color: 0x0a1c22, alpha: 0.55 });
+      // The sky already paints the sea body; only the shimmer bands are added
+      // here so the menu and the match show the same water.
       for (let i = 0; i < 4; i += 1) {
         const y = waterY + 5 + i * 10;
         this.water

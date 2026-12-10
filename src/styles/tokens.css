@@ -177,8 +177,9 @@
   --amber-outline-glow: rgba(232, 173, 104, 0.35);
   --amber-shadow-glow: rgba(232, 173, 104, 0.16);
   --amber-border: rgba(232, 173, 104, 0.45);
-  --skyline: rgba(12, 24, 25, 0.62);
-  --skyline-light: rgba(241, 166, 91, 0.4);
+  --hill-far: rgba(26, 44, 48, 0.42);
+  --hill-mid: rgba(16, 30, 34, 0.68);
+  --hill-near: rgba(10, 21, 24, 0.84);
   --terrain-dust-light: rgba(255, 220, 180, 0.075);
   --terrain-dust-shadow: rgba(0, 0, 0, 0.16);
   --terrain-strata-shadow: rgba(0, 0, 0, 0.13);

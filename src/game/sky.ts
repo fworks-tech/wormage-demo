@@ -1,51 +1,29 @@
-import { WATER_Y, WORLD_H, WORLD_W } from './config';
+import { WORLD_H, WORLD_W } from './config';
 import { readCssColor } from './canvasPalette';
 import { MAP_SCENE_TOKENS } from './palette';
 import { mulberry32, type Terrain } from './terrain';
 
-type SkylineRect = readonly [x: number, y: number, width: number, height: number];
+/** Sun disc center for a world: seeded horizontally, a fixed height above the water line. */
+export function sunCenter(seed: number, waterY: number): { x: number; y: number } {
+  const drift = mulberry32((seed ^ 0x51f15e) >>> 0)();
+  return { x: WORLD_W * (0.16 + drift * 0.68), y: waterY - 296 };
+}
 
 /**
- * The sky canvas sits behind the terrain sprite, so the whole silhouette is
- * authored 120 px higher to clear the generated island surface. `sky.test.ts`
- * keeps that clearance honest across seeds.
+ * Light center that stays above the opaque foreground: the terrain sprite is
+ * painted over the sky, so a disc below the surface would light nothing.
+ * Only the height moves; the seeded x (and its reflection) is preserved.
  */
-export const SKYLINE_OFFSET = -120;
-
-/** Industrial blocks, tallest stacks at x 178 and x 1088. */
-export const SKYLINE_BLOCKS: readonly SkylineRect[] = [
-  [150, 587, 124, 86],
-  [165, 565, 43, 108],
-  [178, 526, 16, 147],
-  [214, 548, 24, 125],
-  [1006, 578, 142, 95],
-  [1024, 548, 30, 125],
-  [1088, 534, 17, 139],
-  [1120, 560, 20, 113],
-  [260, 610, 46, 63],
-  [970, 605, 50, 68],
-];
-
-const SKYLINE_CAPS: readonly SkylineRect[] = [
-  [201, 582, 57, 5],
-  [1052, 574, 37, 5],
-  [174, 523, 24, 5],
-  [1084, 531, 25, 5],
-];
-
-const SKYLINE_LIGHTS: readonly SkylineRect[] = [
-  [181, 553, 4, 5],
-  [181, 568, 4, 5],
-  [1032, 566, 5, 5],
-  [1032, 582, 5, 5],
-  [1094, 552, 5, 5],
-];
+export function lightCenter(seed: number, waterY: number, surfaceAt: (x: number) => number): { x: number; y: number } {
+  const light = sunCenter(seed, waterY);
+  return { ...light, y: Math.max(70, Math.min(light.y, surfaceAt(light.x) - 70)) };
+}
 
 /**
  * Thin bands for the static sky. The match animates its own clouds in the
- * renderer, so only the menu backdrop calls this.
+ * renderer, so only the menu backdrop asks for them.
  */
-export function paintCloudBands(ctx: CanvasRenderingContext2D): void {
+function paintCloudBands(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = readCssColor('--cloud-band');
   for (let i = 0; i < 6; i += 1) {
     const x = 90 + i * 213;
@@ -60,11 +38,15 @@ export function paintCloudBands(ctx: CanvasRenderingContext2D): void {
 }
 
 /**
- * Paints the arena sky, sun, distant hills, skyline and water into a
- * world-sized context. Shared by the match renderer and the menu backdrop.
+ * Paints the arena sky, sun, distant hills and water into a
+ * world-sized context. Shared by the match renderer and the menu backdrop, so
+ * both show the same world for the same terrain. Scenery is anchored to the
+ * map's sea level and the sun is placed from the world seed.
  */
-export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island', waterY = WATER_Y): void {
+export function paintSky(ctx: CanvasRenderingContext2D, terrain: Terrain): void {
   ctx.save();
+  const theme = terrain.theme;
+  const waterY = terrain.waterY;
   const palette = MAP_SCENE_TOKENS[theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
 
   const sky = ctx.createLinearGradient(0, 0, 0, waterY);
@@ -75,7 +57,11 @@ export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island', waterY
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
-  const sunGlow = ctx.createRadialGradient(928, 372, 8, 928, 372, 230);
+  // The sun keeps its height above the water line on every map and drifts
+  // horizontally per seed; its reflection follows it.
+  const { x: sunX, y: sunY } = lightCenter(terrain.seed, waterY, (x) => terrain.surfaceY(x));
+
+  const sunGlow = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 230);
   sunGlow.addColorStop(0, readCssColor('--sun-glow-core'));
   sunGlow.addColorStop(0.22, readCssColor('--sun-glow-mid'));
   sunGlow.addColorStop(1, readCssColor('--sun-glow-end'));
@@ -83,16 +69,17 @@ export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island', waterY
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
 
   ctx.beginPath();
-  ctx.arc(928, 372, 46, 0, Math.PI * 2);
+  ctx.arc(sunX, sunY, 46, 0, Math.PI * 2);
   ctx.fillStyle = readCssColor('--sun-fill');
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(914, 357, 35, Math.PI * 1.05, Math.PI * 1.55);
+  ctx.arc(sunX - 14, sunY - 15, 35, Math.PI * 1.05, Math.PI * 1.55);
   ctx.strokeStyle = readCssColor('--sun-outline');
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Distant hills establish depth behind the destructible island.
+  // Distant hills establish depth behind the destructible island. Their bases
+  // ride the sea level, so the horizon matches the map instead of island's.
   const hill = (color: string, base: number, amp: number, phase: number) => {
     ctx.beginPath();
     ctx.moveTo(0, WORLD_H);
@@ -105,19 +92,9 @@ export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island', waterY
     ctx.fillStyle = color;
     ctx.fill();
   };
-  hill(readCssColor('--hill-far'), 470, 26, 1.2);
-  hill(readCssColor('--hill-mid'), 520, 20, 2.6);
-  hill(readCssColor('--hill-near'), 566, 14, 0.4);
-
-  // A restrained Rustbelt skyline gives the arena a place-specific silhouette.
-  ctx.save();
-  ctx.translate(0, SKYLINE_OFFSET);
-  ctx.fillStyle = readCssColor('--skyline');
-  for (const [x, y, w, h] of [...SKYLINE_BLOCKS, ...SKYLINE_CAPS]) ctx.fillRect(x, y, w, h);
-  // Lit windows keep the silhouette from reading as another terrain outline.
-  ctx.fillStyle = readCssColor('--skyline-light');
-  for (const [x, y, w, h] of SKYLINE_LIGHTS) ctx.fillRect(x, y, w, h);
-  ctx.restore();
+  hill(readCssColor('--hill-far'), waterY - 198, 26, 1.2);
+  hill(readCssColor('--hill-mid'), waterY - 148, 20, 2.6);
+  hill(readCssColor('--hill-near'), waterY - 102, 14, 0.4);
 
   // Water body and subtle sunset reflections.
   const water = ctx.createLinearGradient(0, waterY, 0, WORLD_H);
@@ -127,7 +104,7 @@ export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island', waterY
   ctx.fillStyle = water;
   ctx.fillRect(0, waterY, WORLD_W, WORLD_H - waterY);
 
-  const reflection = ctx.createLinearGradient(690, 0, 1110, 0);
+  const reflection = ctx.createLinearGradient(sunX - 210, 0, sunX + 210, 0);
   reflection.addColorStop(0, 'transparent');
   reflection.addColorStop(0.5, readCssColor('--sun-reflection'));
   reflection.addColorStop(1, 'transparent');
@@ -148,11 +125,23 @@ export function paintSky(ctx: CanvasRenderingContext2D, theme = 'island', waterY
 }
 
 /**
+ * The world backdrop for one terrain: sky, sun, hills, water and the rock
+ * under the surface. The menu and the match both paint through here, so the
+ * two views cannot drift apart; only the clouds differ (the menu draws static
+ * bands, the match animates screen-space ones).
+ */
+export function paintBackdrop(ctx: CanvasRenderingContext2D, terrain: Terrain, { clouds = false } = {}): void {
+  paintSky(ctx, terrain);
+  if (clouds) paintCloudBands(ctx);
+  paintSubsoilBackdrop(ctx, terrain);
+}
+
+/**
  * Dark rock painted on the sky canvas under the surface. Carved holes then read
  * as depth instead of showing the sky, and a blast that opens the ground
  * reveals rock. Cosmetic only: it never touches collision.
  */
-export function paintSubsoilBackdrop(ctx: CanvasRenderingContext2D, terrain: Terrain): void {
+function paintSubsoilBackdrop(ctx: CanvasRenderingContext2D, terrain: Terrain): void {
   const palette = MAP_SCENE_TOKENS[terrain.theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
   const waterY = terrain.waterY;
   const surface = (x: number): number => terrain.surfaceY(x);

@@ -107,7 +107,7 @@ Because the solver and the game share one integrator, the CPU never "cheats" —
 
 ## 6. Rendering
 
-`ArenaRenderer` builds, in order: sky canvas (gradient, sun, hills, industrial skyline, water reflection), water graphics, terrain sprite, projectile graphics, mob graphics, loot graphics, worms, FX, aim layer, vignette and drifting clouds. `paintSky` also backs the menu backdrop, which adds the static cloud bands the match replaces with drifting ones. The menu backdrop cycles existing map presets and fresh seeds; this is decorative and does not alter match settings.
+`ArenaRenderer` builds, in order: sky canvas (gradient, sun, hills, water reflection), water graphics, terrain sprite, projectile graphics, mob graphics, loot graphics, worms, FX, aim layer, vignette and drifting clouds. `paintSky` also backs the menu backdrop, which adds the static cloud bands the match replaces with drifting ones. The menu backdrop cycles existing map presets and fresh seeds; this is decorative and does not alter match settings.
 
 - Worms are `Graphics` built once per worm, with a redrawn HP bar only when HP or active state changes. The rope is a single line from the chest to the anchor, drawn in the aim layer; the aim preview hides while the worm is attached, and during a CPU turn it stays hidden until the worm stops walking and starts aiming.
 - The active worm holds its selected weapon along the aim angle; the draw switch is exhaustive over `WeaponId`, non-active worms carry a bazooka silhouette, and the sprite hides while the worm hangs from the rope. Airborne shelves are painted by `TerrainPainter` as miniature islands: a soil gradient, clipped strata, a grass cap on the collision ellipse and seeded blades.
