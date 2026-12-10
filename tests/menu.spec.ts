@@ -59,6 +59,16 @@ test('@smoke match settings persist after reload', async ({ page }) => {
 });
 
 test('the demo menu animates a generated arena behind the dialog', async ({ page }) => {
+  // Control the backdrop's theme picks: consecutive Math.random calls cycle
+  // through indices 0,2,4,0,… and a theme pick always follows its seed pick,
+  // so consecutive scenes are guaranteed distinct themes no matter how many
+  // calls other mount code consumed first. That makes the subtitle
+  // transition assertion below deterministic instead of hoping the random
+  // backdrop eventually changes theme.
+  await page.addInitScript(() => {
+    let calls = 0;
+    Math.random = () => (((calls++ * 2) % 6) / 6) + 0.01;
+  });
   await page.goto('/demo?seed=4242');
   const backdrop = page.getByTestId('menu-backdrop');
   await expect(backdrop).toBeVisible();
@@ -74,17 +84,29 @@ test('the demo menu animates a generated arena behind the dialog', async ({ page
 
   // The card subtitle narrates the biome currently behind it (#457):
   // read map and subtitle in one evaluation so the pair cannot straddle
-  // a backdrop tick, then poll until React renders the new line.
-  const subtitleMatchesBackdrop = () =>
+  // a backdrop tick. Phase 1 pins the first matched pair; phase 2 requires
+  // a matched pair for a *different* map, which a missing interval report
+  // can never produce (the frozen subtitle only matches its own map).
+  const readBackdropPair = () =>
     page.evaluate(() => {
       const map = document.querySelector('[data-testid="menu-backdrop"]')?.getAttribute('data-map');
       const subtitle = document.querySelector('.overlay-card .muted')?.textContent;
       return { map, subtitle };
     });
+  let matchedMap: string | null | undefined = null;
   await expect
     .poll(async () => {
-      const { map, subtitle } = await subtitleMatchesBackdrop();
-      return map !== null && BACKDROP_LINES[map as MapId] === subtitle;
+      const { map, subtitle } = await readBackdropPair();
+      const matched = map !== null && BACKDROP_LINES[map as MapId] === subtitle;
+      if (matched && matchedMap === null) matchedMap = map;
+      return matched;
     }, { timeout: 5000 })
+    .toBe(true);
+  expect(matchedMap).not.toBeNull();
+  await expect
+    .poll(async () => {
+      const { map, subtitle } = await readBackdropPair();
+      return map !== null && map !== matchedMap && BACKDROP_LINES[map as MapId] === subtitle;
+    }, { timeout: 7000 })
     .toBe(true);
 });
