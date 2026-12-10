@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
+import { mobReachable } from '../../src/game/ai';
 import { MOB, WORLD_W } from '../../src/game/config';
 import { COLS } from '../../src/game/terrain';
 import type { MatchConfig } from '../../src/game/types';
@@ -77,6 +78,8 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     // 220 px drop: (220-150) * 0.16 = 11.2 damage, survived.
     expect(mob.hp).toBeLessThan(MOB.maxHp);
     expect(mob.hp).toBeGreaterThan(MOB.maxHp - 15);
+    // Air travel spends the same order budget as walking (#479 review).
+    expect(mob.x).toBeLessThanOrEqual(600 + mob.speed * MOB.orderSeconds + 4);
   });
 
   test('a drop within the safe height deals no fall damage', () => {
@@ -105,6 +108,34 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
 
     expect(mob.x).toBeGreaterThan(700);
     expect(mob.y + mob.radius).toBe(352);
+  });
+
+  test('an 80 px face is beyond jump reach and cancels the order (#479 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 320));
+    const mob = isolate(engine, 1000, 320);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    // Jump apex is ~58 px: an 80 px rise can never be mounted, so the mob
+    // gives up below the face instead of spending jump attempts.
+    expect(mob.x).toBeLessThan(700);
+    expect(mob.y + mob.radius).toBe(400);
+    expect(mob.moveLeft).toBe(0);
+    expect(mob.jumpAttempts).toBe(0);
+  });
+
+  test('mobReachable mirrors the jump-reach bound (#479 review)', () => {
+    const low = new GameEngine(config());
+    buildTerrain(low, (x) => (x < 700 ? 400 : 352));
+    expect(mobReachable(low.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 352 - MOB.radius })).toBe(true);
+
+    const tall = new GameEngine(config());
+    buildTerrain(tall, (x) => (x < 700 ? 400 : 320));
+    expect(mobReachable(tall.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 320 - MOB.radius })).toBe(false);
   });
 
   test('gives up after its jump attempts against a tall wall', () => {

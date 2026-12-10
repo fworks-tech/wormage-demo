@@ -1,7 +1,7 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { AIM, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { AIM, MOB, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
-import type { GameEngine } from './engine';
+import type { GameEngine, Mob } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
 import { previewFlight } from './ai';
 import { TerrainPainter } from './terrain-painter';
@@ -312,6 +312,64 @@ class WormView {
   }
 }
 
+/**
+ * Per-mob view (#479): the body container rotates with engine ragdoll state
+ * while the shadow stays flat; HP bars and alert glyphs render upright in
+ * the shared overlay graphics, like the worm label above WormView.
+ */
+class MobView {
+  readonly root = new Container();
+  private readonly body = new Container();
+  private readonly gfx = new Graphics();
+  private launched = false;
+
+  constructor() {
+    const shadow = new Graphics();
+    shadow.ellipse(0, MOB.radius, 13, 4).fill({ color: 0x000000, alpha: 0.3 });
+    this.body.addChild(this.gfx);
+    this.root.addChild(shadow, this.body);
+    this.draw(false);
+  }
+
+  private draw(launched: boolean): void {
+    const g = this.gfx;
+    g.clear();
+    const feet = MOB.radius;
+    const skin = 0x3a2f3a;
+    // Arms hang when grounded and fling out while launched.
+    g.moveTo(-9, feet - 20).lineTo(launched ? -18 : -13, launched ? feet - 30 : feet - 10)
+      .stroke({ width: 5, color: skin, alpha: 0.95 });
+    g.moveTo(9, feet - 20).lineTo(launched ? 18 : 13, launched ? feet - 30 : feet - 10)
+      .stroke({ width: 5, color: skin, alpha: 0.95 });
+    // Worm-like silhouette with a darker, sickly skin.
+    g.roundRect(-11, feet - 31, 22, 31, 10).fill(skin);
+    g.stroke({ width: 2, color: 0x15201f, alpha: 0.85 });
+    g.ellipse(-3.5, feet - 28, 4.8, 1.6).fill({ color: 0xffffff, alpha: 0.12 });
+    g.rect(-11.5, feet - 30, 23, 5).fill({ color: 0x101a1c, alpha: 0.55 });
+    // Red eyes (zombie look).
+    g.circle(-4.4, feet - 22, 4.4).fill(0xfdf6e6);
+    g.circle(4.4, feet - 22, 4.4).fill(0xfdf6e6);
+    g.circle(-4.4, feet - 22, 2.2).fill(0xff3b3b);
+    g.circle(4.4, feet - 22, 2.2).fill(0xff3b3b);
+    g.circle(-5.1, feet - 23, 0.75).fill(0xff9b9b);
+    g.circle(3.7, feet - 23, 0.75).fill(0xff9b9b);
+  }
+
+  sync(mob: Mob): void {
+    this.root.position.set(mob.x, mob.y);
+    this.root.visible = mob.alive;
+    this.body.rotation = mob.launched ? mob.rotation : 0;
+    if (mob.launched !== this.launched) {
+      this.launched = mob.launched;
+      this.draw(mob.launched);
+    }
+  }
+
+  destroy(): void {
+    this.root.destroy({ children: true });
+  }
+}
+
 export class ArenaRenderer {
   readonly app: Application;
   private readonly engine: GameEngine;
@@ -343,6 +401,7 @@ export class ArenaRenderer {
   private glowTexture: Texture | null = null;
   private shaftTexture: Texture | null = null;
   private readonly wormViews = new Map<string, WormView>();
+  private readonly mobViews = new Map<number, MobView>();
   private readonly particles: Particle[] = [];
   private readonly texts: FloatText[] = [];
   private projectileGfx = new Map<number, Graphics>();
@@ -390,7 +449,6 @@ export class ArenaRenderer {
     };
 
     this.fxLayer.addChild(this.fx);
-    this.mobLayer.addChild(this.mobGfx);
     this.lootLayer.addChild(this.lootGfx);
     this.aimLayer.addChild(this.aim);
     this.aimLayer.addChild(this.rope);
@@ -402,6 +460,14 @@ export class ArenaRenderer {
         this.wormLayer.addChild(view.root);
       }
     }
+
+    for (const mob of engine.mobs) {
+      const view = new MobView();
+      this.mobViews.set(mob.id, view);
+      this.mobLayer.addChild(view.root);
+    }
+    // HP bars and alert glyphs draw over the bodies, always upright (#479).
+    this.mobLayer.addChild(this.mobGfx);
 
     for (let i = 0; i < SPEECH.maxActive; i += 1) {
       const bubble = new SpeechBubble(readPixiColor(GAMEPLAY_COLOR_TOKENS.bone));
@@ -824,27 +890,14 @@ export class ArenaRenderer {
     }
 
     // Hostile mobs move in the fixed-step engine; rendering only reads their state.
+    // Bodies rotate with ragdoll state (#479); bars and glyphs stay upright.
     this.mobGfx.clear();
     for (const mob of this.engine.mobs) {
+      this.mobViews.get(mob.id)?.sync(mob);
       if (!mob.alive) continue;
       const x = mob.x;
       const y = mob.y;
       const r = mob.radius;
-      const feet = y + r;
-      // Worm-like silhouette with a darker, sickly skin and red eyes.
-      const skin = 0x3a2f3a;
-      this.mobGfx.ellipse(x, feet, 13, 4).fill({ color: 0x000000, alpha: 0.3 });
-      this.mobGfx.roundRect(x - 11, feet - 31, 22, 31, 10).fill(skin);
-      this.mobGfx.stroke({ width: 2, color: 0x15201f, alpha: 0.85 });
-      this.mobGfx.ellipse(x - 3.5, feet - 28, 4.8, 1.6).fill({ color: 0xffffff, alpha: 0.12 });
-      this.mobGfx.rect(x - 11.5, feet - 30, 23, 5).fill({ color: 0x101a1c, alpha: 0.55 });
-      // Red eyes (zombie look).
-      this.mobGfx.circle(x - 4.4, feet - 22, 4.4).fill(0xfdf6e6);
-      this.mobGfx.circle(x + 4.4, feet - 22, 4.4).fill(0xfdf6e6);
-      this.mobGfx.circle(x - 4.4, feet - 22, 2.2).fill(0xff3b3b);
-      this.mobGfx.circle(x + 4.4, feet - 22, 2.2).fill(0xff3b3b);
-      this.mobGfx.circle(x - 5.1, feet - 23, 0.75).fill(0xff9b9b);
-      this.mobGfx.circle(x + 3.7, feet - 23, 0.75).fill(0xff9b9b);
       const bw = 28;
       this.mobGfx.rect(x - bw / 2, y - r - 9, bw, 3).fill(0x101a1c);
       this.mobGfx.rect(x - bw / 2, y - r - 9, bw * (mob.hp / mob.maxHp), 3).fill(0xff6b5b);
@@ -1349,6 +1402,8 @@ export class ArenaRenderer {
     this.engine.terrain.onCarve = null;
     for (const view of this.wormViews.values()) view.destroy();
     this.wormViews.clear();
+    for (const view of this.mobViews.values()) view.destroy();
+    this.mobViews.clear();
     for (const bubble of this.speechBubbles) bubble.destroy();
     this.speechBubbles.length = 0;
     this.speechQueue.clear();

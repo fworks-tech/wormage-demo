@@ -74,7 +74,7 @@ interface LootItem {
   ammoGrant: number;
 }
 
-interface Mob {
+export interface Mob {
   id: number;
   x: number;
   y: number;
@@ -1710,7 +1710,15 @@ export class GameEngine {
           this.terrain.isSolid(edgeX, mob.y - mob.radius * 0.6) ||
           this.terrain.isSolid(edgeX, mob.y + mob.radius * 0.6);
         if (!blocked) {
+          const travelled = Math.abs(nx - mob.x);
           mob.x = nx;
+          // Voluntary air travel (jump, ledge walk-off) spends the same order
+          // budget as walking; knockback is free. Budget spent mid-air stops
+          // the carry and landing finishes on gravity alone (#479 review).
+          if (!mob.launched && travelled > 0) {
+            mob.moveLeft = Math.max(0, mob.moveLeft - travelled);
+            if (mob.moveLeft === 0) mob.vx = 0;
+          }
         } else if (mob.launched && Math.abs(mob.vx) > WORM.landingStopSpeed) {
           mob.vx = -mob.vx * WORM.wallRestitution;
         } else if (mob.launched) {
@@ -1730,7 +1738,7 @@ export class GameEngine {
             MOB.landingRange + Math.abs(dy) + MOB.collisionStep,
           );
           mob.y = (landing ?? nextY + mob.radius) - mob.radius;
-          if (mob.launched && Math.abs(mob.vy) > WORM.landingStopSpeed) {
+          if (mob.launched && Math.hypot(mob.vx, mob.vy) > WORM.landingStopSpeed) {
             mob.vy = -mob.vy * WORM.restitution;
             mob.vx *= 0.55;
             mob.fallDistance = 0;
@@ -1850,9 +1858,11 @@ export class GameEngine {
         break;
       }
       if (currentGround - nextGround > MOB.maxGroundStep) {
-        // Too tall to walk: jump it while attempts remain, else give up
-        // until the next order (#477).
-        if (mob.jumpAttempts < MOB.jumpAttemptsPerOrder) {
+        // Too tall to walk: jump it only within jump reach, else give up
+        // until the next order (#479 review: a rise over JUMP_REACH cannot
+        // be mounted, so attempts there would only waste the order).
+        const rise = currentGround - nextGround;
+        if (rise <= JUMP_REACH && mob.jumpAttempts < MOB.jumpAttemptsPerOrder) {
           mob.jumpAttempts += 1;
           mob.onGround = false;
           mob.vx = mob.moveDir * mob.speed;

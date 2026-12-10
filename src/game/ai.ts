@@ -1081,8 +1081,9 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
       next = terrain.groundY(x, y, terrain.waterY - y);
     }
     if (next === null || next > terrain.waterY - 30) return false;
-    // Drops of any height are fallable; rises must be walkable or jumpable.
-    if (ground - next > MOB.maxGroundStep + JUMP_REACH) return false;
+    // Drops of any height are fallable; a single-step rise must be walkable
+    // or within jump reach (a >JUMP_REACH face cannot be mounted, #479 review).
+    if (ground - next > JUMP_REACH) return false;
     for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
       if (terrain.isSolid(x, next - dy)) return false;
     }
