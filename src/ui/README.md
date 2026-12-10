@@ -22,7 +22,7 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | `Hud.tsx` | team panels, timer, wind, weapons, power, touch controls (hidden on a fine pointer) |
 | `WeaponIcon.tsx` | inline SVG weapon and rope art for the HUD |
 | `fullscreen.ts` | demo-route guard, Fullscreen API request, `fullscreenchange` state and the fullscreen-only landscape lock |
-| `../styles/` | cascade split by screen: `tokens.css`, `base.css`, `menu.css`, `tables.css`, `hud.css`, `controls.css`, `dialogs.css`, `screens.css`, `responsive.css`, `preferences.css`; see [DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) |
+| `../styles/` | cascade split by screen: `tokens.css`, `base.css`, `menu.css`, `tables.css`, `hud.css`, `controls.css`, `dialogs.css`, `setup.css`, `screens.css`, `responsive.css`, `preferences.css`; see [DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) |
 
 ## Conventions
 

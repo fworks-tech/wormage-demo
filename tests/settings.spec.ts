@@ -58,6 +58,8 @@ test('match setup persists into the next match', async ({ page }) => {
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-play').click();
   await expect(page.getByTestId('deathmatch-dialog')).toBeVisible();
+  // One scrollbar: the card clips and only the setup body scrolls.
+  await expect(page.getByTestId('deathmatch-dialog')).toHaveCSS('overflow-y', 'hidden');
 
   await page.getByText('Advanced options').click();
   await page.getByTestId('input-turn-seconds').fill('30');
