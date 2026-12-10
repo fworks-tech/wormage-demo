@@ -480,9 +480,10 @@ export function GameView({
       };
       if (event.type === 'turn') {
         const team = engine.teams[event.teamId];
+        const allyWormId = team?.worms.find((w) => w.alive && w.id !== event.wormId)?.id ?? null;
         return {
           seed: seedRef.current, turn: engine.turn, isHuman: !team?.isAi, wormTeam: event.teamId,
-          winnerWormId: null, windTier: windTier(engine.wind),
+          winnerWormId: null, windTier: windTier(engine.wind), allyWormId,
         };
       }
       if (event.type === 'hurt' || event.type === 'death') {
@@ -503,12 +504,27 @@ export function GameView({
           wormTeam: event.teamId, winnerWormId: null,
         };
       }
-      if (event.type === 'nearMiss' || event.type === 'loot') {
+      if (event.type === 'nearMiss' || event.type === 'loot' || event.type === 'jump' || event.type === 'rope') {
         const team = engine.teams.find((t) => t.worms.some((w) => w.id === event.wormId));
         return {
           seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
           wormTeam: team?.id ?? -1, winnerWormId: null,
           ...(event.type === 'nearMiss' ? attackerFor(event.sourceTeam) : {}),
+        };
+      }
+      if (event.type === 'mobFear') {
+        // The worm the mob fears most (nearest living member of its alert team) mocks it.
+        const team = engine.teams[event.alertTeam];
+        let speakerWormId: string | null = null;
+        let nearest = Infinity;
+        for (const w of team?.worms ?? []) {
+          if (!w.alive) continue;
+          const d = Math.hypot(w.x - event.x, w.y - event.y);
+          if (d < nearest) { nearest = d; speakerWormId = w.id; }
+        }
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
+          wormTeam: event.alertTeam, winnerWormId: null, speakerWormId,
         };
       }
       if (event.type === 'mobDeath') {

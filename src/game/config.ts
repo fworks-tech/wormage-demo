@@ -120,6 +120,8 @@ export const SPEECH = {
   nearMissBandPx: 36,
   shotgunNearMissBandPx: 32,
   ambientChance: 0.35,
+  jumpChance: 0.15,
+  turnChatChance: 0.2,
   blipEveryChars: 3,
   fontPx: 15,
   wrapPx: 168,
