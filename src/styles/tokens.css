@@ -177,9 +177,6 @@
   --amber-outline-glow: rgba(232, 173, 104, 0.35);
   --amber-shadow-glow: rgba(232, 173, 104, 0.16);
   --amber-border: rgba(232, 173, 104, 0.45);
-  --hill-far: rgba(26, 44, 48, 0.42);
-  --hill-mid: rgba(16, 30, 34, 0.68);
-  --hill-near: rgba(10, 21, 24, 0.84);
   --terrain-dust-light: rgba(255, 220, 180, 0.075);
   --terrain-dust-shadow: rgba(0, 0, 0, 0.16);
   --terrain-strata-shadow: rgba(0, 0, 0, 0.13);
@@ -197,9 +194,30 @@
   --sun-fill: rgba(255, 232, 176, 0.92);
   --sun-outline: rgba(255, 249, 220, 0.42);
   --sun-reflection: rgba(255, 190, 110, 0.22);
+  --hill-shade: rgba(4, 10, 12, 0.45);
+  --moon-fill: rgba(226, 232, 214, 0.92);
+  --moon-glow-core: rgba(190, 214, 226, 0.5);
+  --moon-glow-end: rgba(130, 170, 200, 0);
+  --moon-outline: rgba(240, 246, 235, 0.35);
+  --moon-reflection: rgba(180, 210, 225, 0.18);
+  --star: rgba(226, 236, 246, 0.9);
+  /* Night variant: shared by every map when the world seed lands at night. */
+  --night-sky-top: #050b14;
+  --night-sky-mid: #0a1524;
+  --night-sky-horizon: #12233a;
+  --night-sky-sunset: #1b2f42;
+  --night-hill-far: rgba(14, 26, 36, 0.5);
+  --night-hill-mid: rgba(9, 18, 26, 0.72);
+  --night-hill-near: rgba(5, 12, 18, 0.88);
+  --night-water-top: #0b1a26;
+  --night-water-mid: #06111a;
+  --night-water-deep: #03090e;
   --water-spark: rgba(232, 173, 104, 0.5);
   --cloud-band: rgba(197, 190, 159, 0.075);
   --water-glint: rgba(120, 190, 190, 0.18);
+  /* Hex forms for Pixi fills, which only parse six-digit hex. */
+  --water-crest: #9fd8d0;
+  --water-crest-warm: #e8ad68;
 
   /* Type roles and scale. */
   --display: 'Anton', 'Impact', sans-serif;

@@ -428,6 +428,11 @@ export function worldClamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
+/** Screen scale of the arena: one fit rule shared by the match renderer and the menu backdrop. */
+export function arenaScale(width: number, height: number): number {
+  return Math.max(0.25, Math.min(1, Math.min(width / BASE_W, height / BASE_H)));
+}
+
 /** Human-controlled teams, clamped to the match size. Legacy configs without humanCount keep their old mapping. */
 export function humanCountFor(config: { humanCount?: number; hotseat?: boolean; teamCount?: number }): number {
   const fallback = config.hotseat ? 2 : 1;

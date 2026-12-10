@@ -1,12 +1,22 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { lightCenter, sunCenter } from '../../src/game/sky';
+import { isNight, lightCenter, sunCenter } from '../../src/game/sky';
 import { WATER_BY_MAP, WORLD_W } from '../../src/game/config';
 import { Terrain } from '../../src/game/terrain';
 import type { MapId } from '../../src/game/types';
 
 const THEMES = Object.keys(WATER_BY_MAP) as MapId[];
+
+describe('night selection', () => {
+  it('is deterministic per seed and only some worlds are night', () => {
+    expect(isNight(42)).toBe(isNight(42));
+    const nights = Array.from({ length: 200 }, (_, i) => isNight(i + 1)).filter(Boolean).length;
+    // 1 in 4 worlds: generous bounds around 50 keep it seed-agnostic.
+    expect(nights).toBeGreaterThan(20);
+    expect(nights).toBeLessThan(80);
+  });
+});
 
 describe('sun placement', () => {
   it('is deterministic per seed and drifts between seeds', () => {

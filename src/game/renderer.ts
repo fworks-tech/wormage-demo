@@ -1,5 +1,5 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { AIM, BASE_H, BASE_W, WEAPONS, WORM, WORLD_H, WORLD_W, windLabel } from './config';
+import { AIM, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -518,8 +518,7 @@ export class ArenaRenderer {
 
   private resize(): void {
     const { width, height } = this.app.screen;
-    const scale = Math.min(width / BASE_W, height / BASE_H);
-    this.baseScale = Math.max(0.25, Math.min(1, scale));
+    this.baseScale = arenaScale(width, height);
     this.root.scale.set(this.baseScale);
     const viewW = width / this.baseScale;
     const viewH = height / this.baseScale;
@@ -1300,7 +1299,7 @@ export class ArenaRenderer {
         this.water
           .moveTo(0, y)
           .lineTo(WORLD_W, y)
-          .stroke({ width: 1, color: i % 2 ? 0x8fd7d7 : 0xe8ad68, alpha: 0.12 });
+          .stroke({ width: 1, color: i % 2 ? readPixiColor('--water-crest') : readPixiColor('--water-crest-warm'), alpha: 0.12 });
       }
     }
     // Only the surface animates: a slow swell with a second, deeper crest.
@@ -1313,13 +1312,13 @@ export class ArenaRenderer {
       const x = i * step;
       this.waterSurface.lineTo(x, waterY + 2 + Math.sin(phase + x * 0.006) * 1.5);
     }
-    this.waterSurface.stroke({ width: 2, color: 0x9fd8d0, alpha: 0.2 + Math.sin(phase) * 0.04 });
+    this.waterSurface.stroke({ width: 2, color: readPixiColor('--water-crest'), alpha: 0.2 + Math.sin(phase) * 0.04 });
     this.waterSurface.moveTo(0, waterY + 7 + Math.sin(phase * 0.7 + 1) * 2);
     for (let i = 1; i <= points; i += 1) {
       const x = i * step;
       this.waterSurface.lineTo(x, waterY + 7 + Math.sin(phase * 0.7 + 1 + x * 0.004) * 2);
     }
-    this.waterSurface.stroke({ width: 1, color: 0xe8ad68, alpha: 0.08 + Math.sin(phase * 0.7) * 0.02 });
+    this.waterSurface.stroke({ width: 1, color: readPixiColor('--water-crest-warm'), alpha: 0.08 + Math.sin(phase * 0.7) * 0.02 });
   }
 
   get windText(): string {
