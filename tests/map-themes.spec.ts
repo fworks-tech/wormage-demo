@@ -54,3 +54,15 @@ test('a campaign stage keeps its map over the URL', async ({ page }) => {
   await page.goto('/demo?seed=4242&map=canyon');
   expect(await startedMap(page)).toBe('island');
 });
+
+test('a storage read that throws does not block the match', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      if (key === 'wormage.currentStage') throw new Error('storage denied');
+      return original.call(this, key);
+    };
+  });
+  await page.goto('/demo?seed=4242&map=canyon');
+  expect(await startedMap(page)).toBe('canyon');
+});

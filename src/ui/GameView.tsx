@@ -241,7 +241,14 @@ export function GameView({
   // online and a campaign stage owns its map, so the URL only overrides a free match.
   const urlMapRef = useRef(
     (() => {
-      if (localStorage.getItem('wormage.currentStage')) return undefined;
+      // Storage can throw in private modes; then no stage pointer could have been saved either.
+      let campaign = false;
+      try {
+        campaign = Boolean(localStorage.getItem('wormage.currentStage'));
+      } catch {
+        // unreadable storage: treat as a free match
+      }
+      if (campaign) return undefined;
       const raw = new URLSearchParams(window.location.search).get('map');
       if (!raw) return undefined;
       const map = sanitizeSettings({ map: raw as GameSettings['map'] }).map;
