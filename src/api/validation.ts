@@ -129,7 +129,7 @@ export function validateBody(body: MatchBodyLike | null | undefined): string | n
   if (body.difficulty !== undefined && !['rookie', 'veteran', 'elite'].includes(body.difficulty as string)) {
     return 'invalid difficulty';
   }
-  if (body.map !== undefined && !['island', 'mesa', 'canyon', 'desert', 'arctic'].includes(body.map as string)) {
+  if (body.map !== undefined && !['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands'].includes(body.map as string)) {
     return 'invalid map';
   }
   if (body.mode !== undefined && !['deathmatch', 'assassinate', 'sudden-death', 'fort'].includes(body.mode as string)) {

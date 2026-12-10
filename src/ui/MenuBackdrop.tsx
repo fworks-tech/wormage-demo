@@ -6,7 +6,7 @@ import { Terrain } from '../game/terrain';
 import { TerrainPainter } from '../game/terrain-painter';
 
 const SCENE_MS = 2000;
-const MAP_THEMES: MapId[] = ['island', 'mesa', 'canyon', 'desert', 'arctic'];
+const MAP_THEMES: MapId[] = ['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands'];
 
 /**
  * Decorative arena behind /project and the /demo dialog, with no worms or HUD.

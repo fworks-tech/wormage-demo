@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-const MAP_THEMES = ['island', 'mesa', 'canyon', 'desert', 'arctic'] as const;
+const MAP_THEMES = ['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands'] as const;
 
 test('existing map choices render with their shared procedural palette', async ({ page }) => {
-  // Five full matches (one per map), each with a setup dialog: 30s is too tight.
+  // Six full matches (one per map), each with a setup dialog: 30s is too tight.
   test.setTimeout(120_000);
   const pageErrors: string[] = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));

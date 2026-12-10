@@ -1,7 +1,7 @@
 import type { TeamColorToken } from './palette';
 
 export type WeaponId = 'bazooka' | 'grenade' | 'shotgun' | 'dynamite' | 'medkit' | 'shield';
-export type MapId = 'island' | 'mesa' | 'canyon' | 'desert' | 'arctic';
+export type MapId = 'island' | 'mesa' | 'canyon' | 'desert' | 'arctic' | 'highlands';
 export type ModeId = 'deathmatch' | 'assassinate' | 'sudden-death' | 'fort';
 export type LoadoutId = 'default' | 'heavy' | 'scout';
 export type Difficulty = 'rookie' | 'veteran' | 'elite';

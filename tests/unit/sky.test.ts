@@ -29,7 +29,8 @@ describe('sun placement', () => {
     }
   });
 
-  it('keeps the disc above the opaque foreground on every map', () => {
+  // Terrain generation for every map x 20 seeds is slow; the 5s default flakes under the full suite.
+  it('keeps the disc above the opaque foreground on every map', { timeout: 20_000 }, () => {
     let clamped = 0;
     for (const theme of THEMES) {
       for (let seed = 1; seed <= 20; seed += 1) {

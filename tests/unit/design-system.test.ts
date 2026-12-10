@@ -127,7 +127,7 @@ describe('design system source of truth', () => {
     }
 
     expect(TEAM_COLOR_TOKENS).toEqual(['--team-a', '--team-b', '--team-c', '--team-d']);
-    expect(Object.keys(MAP_SCENE_TOKENS)).toEqual(['island', 'mesa', 'canyon', 'desert', 'arctic']);
+    expect(Object.keys(MAP_SCENE_TOKENS)).toEqual(['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands']);
   });
 
   test('converts resolved CSS hex colors into Pixi color numbers', () => {

@@ -97,9 +97,9 @@ export class Terrain {
     const [big, medium, small] = NOISE_POINTS.map((points) => smoothNoise(rng, points));
 
     // Theme tweaks the surface amplitude and base height.
-    const themeBoost: Record<string, number> = { mesa: 0.4, canyon: 1.3, desert: 0.7, arctic: 0.5, island: 1 };
+    const themeBoost: Record<string, number> = { mesa: 0.4, canyon: 1.3, desert: 0.7, arctic: 0.5, island: 1, highlands: 1.8 };
     const boost = themeBoost[theme] ?? 1;
-    const baseHeight = theme === 'mesa' ? 480 : theme === 'canyon' ? 420 : 452;
+    const baseHeight = theme === 'mesa' ? 480 : theme === 'canyon' ? 420 : theme === 'highlands' ? 400 : 452;
 
     const rawSurfaceAt = (x: number): number => {
       const t = x / WORLD_W;

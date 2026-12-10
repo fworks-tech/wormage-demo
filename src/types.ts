@@ -5,7 +5,7 @@ export interface SessionConfig {
   wind: 'off' | 'light' | 'strong';
   difficulty: 'rookie' | 'veteran' | 'elite';
   seed: number;
-  map?: 'island' | 'mesa' | 'canyon' | 'desert' | 'arctic';
+  map?: 'island' | 'mesa' | 'canyon' | 'desert' | 'arctic' | 'highlands';
   mode?: 'deathmatch' | 'assassinate' | 'sudden-death' | 'fort';
   loadout?: 'default' | 'heavy' | 'scout';
   wormsPerTeam?: number;
