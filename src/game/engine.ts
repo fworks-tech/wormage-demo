@@ -1893,11 +1893,14 @@ export class GameEngine {
         const feet = mob.y + mob.radius;
         if (mob.vy > 0 && Math.abs(mob.x - (jumpTarget.cx * 4 + 2)) <= 80) {
           const actual = this.terrain.groundY(mob.x, jumpTarget.floor - 96, 192);
-          // Seat only on a floor the arc actually cleared (#480 review):
-          // the flight's lowest feet point must have been above the floor
-          // (an overhead slab the mob never rose past must not snap it up),
-          // and the floor must lie near the planned height (ramp landings
-          // below it are real; misses fall through to normal physics).
+          // Seat on the real floor near the planned height (#480): the
+          // scan finds ramp tops beside the flight at trench junctions,
+          // where the arc can legitimately stay below the ramp top while
+          // already past its face. shortcut: no apex tracking — apex
+          // guards (pure, and with a 64px allowance) stranded mobs at
+          // the mesa4242/desert777 junctions in the every-map soak, so
+          // the planned-height window is the only guard; revisit if a
+          // junction case ever seats on the wrong slab.
           if (actual !== null && actual <= jumpTarget.floor + 8 && feet >= actual) {
             mob.y = actual - mob.radius;
             mob.vx = 0;
