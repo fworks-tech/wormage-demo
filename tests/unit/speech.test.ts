@@ -315,13 +315,37 @@ describe('speech reactions', () => {
     expect(found).toBe(true);
   });
 
+  test('a rejected ambient opening schedules no orphan reply', () => {
+    const queue = new SpeechQueue();
+    const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    // The ally was just bitten: a priority-2 mob bubble is up.
+    for (const u of queue.speakAll(hurtEvent('t1-w1', 'mob', null, 90), cpuCtx, resolver)) queue.push(u);
+    expect(queue.active.find((u) => u.wormId === 't1-w1')?.kind).toBe('mob');
+    let gossip = false;
+    for (let i = 0; i < 40 && !gossip; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver);
+      gossip = utterances.some((u) => u.kind === 'ambient');
+      for (const u of utterances) queue.push(u);
+    }
+    expect(gossip).toBe(true);
+    // Rejected behind the mob bubble: the ally still shows mob, not ambient.
+    expect(queue.active.find((u) => u.wormId === 't1-w1')?.kind).toBe('mob');
+    let answered = false;
+    for (let i = 0; i < 24 && !answered; i += 1) {
+      queue.update(0.25);
+      answered = queue.active.some((u) => u.kind === 'chat' && u.wormId === 't1-w0');
+    }
+    expect(answered).toBe(false);
+  });
+
   test('allied CPU worms gossip at turn start and the turn worm answers; humans never trigger it', () => {
     const queue = new SpeechQueue();
     const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
     let gossip = false;
     for (let i = 0; i < 40 && !gossip; i += 1) {
-      gossip = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver)
-        .some((u) => u.kind === 'ambient' && u.wormId === 't1-w1');
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver);
+      gossip = utterances.some((u) => u.kind === 'ambient' && u.wormId === 't1-w1');
+      for (const u of utterances) queue.push(u);
     }
     expect(gossip).toBe(true);
     let answered = false;
@@ -344,8 +368,9 @@ describe('speech reactions', () => {
     const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
     let revenge = false;
     for (let i = 0; i < 40 && !revenge; i += 1) {
-      revenge = queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 90), c, resolver)
-        .some((u) => u.kind === 'revenge' && u.wormId === 't1-w1');
+      const utterances = queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 90), c, resolver);
+      revenge = utterances.some((u) => u.kind === 'revenge' && u.wormId === 't1-w1');
+      for (const u of utterances) queue.push(u);
       queue.update(2);
     }
     expect(revenge).toBe(true);
@@ -371,7 +396,9 @@ describe('speech reactions', () => {
     const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
     let revenge = false;
     for (let i = 0; i < 40 && !revenge; i += 1) {
-      revenge = queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 90), c, resolver).some((u) => u.kind === 'revenge');
+      const utterances = queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 90), c, resolver);
+      revenge = utterances.some((u) => u.kind === 'revenge');
+      for (const u of utterances) queue.push(u);
       if (!revenge) queue.update(2);
     }
     expect(revenge).toBe(true);

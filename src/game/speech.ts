@@ -7,6 +7,15 @@ export type SpeechKind =
   | 'friendlyfire' | 'fall' | 'falldeath' | 'mock' | 'loot' | 'revenge' | 'chat' | 'shout'
   | 'jump' | 'rope' | 'mobfear' | 'ambient';
 
+export interface PendingReply {
+  wormId: string;
+  dueAt: number;
+  event: GameEvent;
+  ctx: SpeechContext;
+  color: string;
+  anchor?: { x: number; y: number };
+}
+
 export interface Utterance {
   wormId: string;
   kind: SpeechKind;
@@ -21,6 +30,8 @@ export interface Utterance {
   /** No-repeat bookkeeping, recorded by push() only if this utterance is admitted. */
   lineSlot?: string;
   lineIndex?: number;
+  /** Delayed conversation reply, scheduled by push() only if this opening line is admitted. */
+  pendingReply?: PendingReply;
 }
 
 export interface SpeechView {
@@ -165,14 +176,7 @@ export class SpeechQueue {
   private readonly lowHpSpoken = new Set<string>();
   private readonly ambientSeen = new Map<string, number>();
   private readonly lastLine = new Map<string, number>();
-  private readonly pendingReplies: Array<{
-    wormId: string;
-    dueAt: number;
-    event: GameEvent;
-    ctx: SpeechContext;
-    color: string;
-    anchor?: { x: number; y: number };
-  }> = [];
+  private readonly pendingReplies: PendingReply[] = [];
   private taunted = false;
   private firstKillDone = false;
   private clock = 0;
@@ -197,10 +201,15 @@ export class SpeechQueue {
       }
       this.items.splice(victim, 1);
     }
-    // History counts displayed lines only: a rejected or instantly evicted
-    // utterance must not consume the no-repeat slot.
-    if (u.lineSlot !== undefined && u.lineIndex !== undefined && this.items.includes(u)) {
-      this.lastLine.set(u.lineSlot, u.lineIndex);
+    // History and conversation scheduling count displayed lines only: a
+    // rejected or instantly evicted utterance must not consume either.
+    if (this.items.includes(u)) {
+      if (u.lineSlot !== undefined && u.lineIndex !== undefined) {
+        this.lastLine.set(u.lineSlot, u.lineIndex);
+      }
+      if (u.pendingReply && this.pendingReplies.length < 2) {
+        this.pendingReplies.push(u.pendingReply);
+      }
     }
   }
 
@@ -437,14 +446,16 @@ export class SpeechQueue {
     }
     // A spoken revenge vow (or ambient turn gossip) earns a delayed reply from
     // the event's worm: the victim for hurt, the turn worm for turn chat.
+    // Attached to the opening utterance; push() schedules it only if admitted,
+    // so a rejected opening never produces an orphan reply.
     const trigger = utterances.find((u) => u.kind === 'revenge' || u.kind === 'ambient');
-    if (trigger && (event.type === 'hurt' || event.type === 'turn') && this.pendingReplies.length < 2) {
+    if (trigger && (event.type === 'hurt' || event.type === 'turn')) {
       const { color, anchor } = resolve(event.wormId, 'chat');
       const counter = this.ambientSeen.get(trigger.kind === 'revenge' ? 'revenge' : 'turnchat') ?? 0;
       const delay = 1.4 + pickIndex(`${ctx.seed}:chat:${trigger.kind}:${event.wormId}:${counter}`, 120) / 100;
-      this.pendingReplies.push({
+      trigger.pendingReply = {
         wormId: event.wormId, dueAt: this.clock + delay, event, ctx: { ...ctx }, color, anchor,
-      });
+      };
     }
     return utterances;
   }
