@@ -78,9 +78,9 @@ describe('speech lines', () => {
 });
 
 describe('speechFor mapping', () => {
-  test('turn lines only fire for human teams', () => {
+  test('turn lines fire for every team, human or CPU', () => {
     expect(speechFor(turnEvent('t0-w0'), ctx()))?.toMatchObject({ kind: 'turn', wormId: 't0-w0' });
-    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false }))).toBeNull();
+    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false, wormTeam: 1 })))?.toMatchObject({ kind: 'turn', wormId: 't1-w0' });
   });
 
   test('mob bites map to the mob kind, other damage to hurt', () => {
@@ -89,13 +89,13 @@ describe('speechFor mapping', () => {
     expect(speechFor(hurtEvent('t0-w0', 'fall'), ctx()))?.toMatchObject({ kind: 'fall' });
   });
 
-  test('death has no cooldown gate and victory needs a human winner', () => {
+  test('death has no cooldown gate and victory needs the winning team worm', () => {
     const death: GameEvent = { type: 'death', x: 1, y: 2, color: '--team-a', wormId: 't0-w0', sourceTeam: null, cause: 'weapon' };
     expect(speechFor(death, ctx()))?.toMatchObject({ kind: 'death' });
     const gameover = (winnerTeamId: number | null): GameEvent => ({ type: 'gameover', winnerTeamId });
     expect(speechFor(gameover(0), ctx({ winnerWormId: 't0-w0' })))?.toMatchObject({ kind: 'victory' });
-    // A CPU winner never speaks, even from its own perspective.
-    expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 1, winnerWormId: 't1-w0' }))).toBeNull();
+    // Parity: a CPU winner speaks too, from its own team's context.
+    expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 1, winnerWormId: 't1-w0' })))?.toMatchObject({ kind: 'victory', wormId: 't1-w0' });
     expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 0 }))).toBeNull();
     expect(speechFor(gameover(null), ctx())).toBeNull();
     // No living winner worm resolved: silent instead of a bubble anchored at (0,0).
@@ -208,10 +208,10 @@ describe('speech reactions', () => {
     type: 'death', x: 1, y: 2, color: '--team-a', wormId, sourceTeam, cause,
   });
 
-  test('a gale turn replaces the turn line for humans only', () => {
+  test('a gale turn replaces the turn line for every team', () => {
     expect(speechFor(turnEvent('t0-w0'), ctx({ windTier: 'gale' })))?.toMatchObject({ kind: 'gale' });
     expect(speechFor(turnEvent('t0-w0'), ctx({ windTier: 'breeze' })))?.toMatchObject({ kind: 'turn' });
-    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false, windTier: 'gale' }))).toBeNull();
+    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false, wormTeam: 1, windTier: 'gale' })))?.toMatchObject({ kind: 'gale', wormId: 't1-w0' });
   });
 
   test('drowning and own-explosion deaths replace the generic death line', () => {
@@ -285,7 +285,7 @@ describe('speech reactions', () => {
     expect(nextRope.text).not.toBe(firstRope.text);
   });
 
-  test('a weapon shout replaces the turn bubble; CPU shooters shout only sometimes', () => {
+  test('a weapon shout replaces the turn bubble; CPU shooters shout too', () => {
     const queue = new SpeechQueue();
     const c = ctx();
     queue.push(queue.speak(turnEvent('t0-w0'), c, 'red')!);
@@ -298,11 +298,7 @@ describe('speech reactions', () => {
 
     const cpuQueue = new SpeechQueue();
     const cpuCtx = ctx({ wormTeam: 1, isHuman: false });
-    let shouted = false;
-    for (let i = 0; i < 40 && !shouted; i += 1) {
-      shouted = cpuQueue.speakAll({ ...fire, teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver).some((u) => u.kind === 'shout');
-    }
-    expect(shouted).toBe(true);
+    expect(cpuQueue.speakAll({ ...fire, teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver).some((u) => u.kind === 'shout')).toBe(true);
   });
 
   test('a low-hp crossing inside the hurt cooldown still speaks', () => {
@@ -441,7 +437,7 @@ describe('speech reactions', () => {
     expect(answered).toBe(false);
   });
 
-  test('allied CPU worms gossip at turn start and the turn worm answers; humans never trigger it', () => {
+  test('allied worms gossip at turn start and the turn worm answers', () => {
     const queue = new SpeechQueue();
     const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
     let gossip = false;
@@ -460,13 +456,13 @@ describe('speech reactions', () => {
 
     const humanQueue = new SpeechQueue();
     let humanGossip = false;
-    for (let i = 0; i < 15 && !humanGossip; i += 1) {
+    for (let i = 0; i < 40 && !humanGossip; i += 1) {
       humanGossip = humanQueue.speakAll(turnEvent('t0-w0'), ctx({ wormTeam: 0, isHuman: true, allyWormId: 't0-w1' }), resolver).some((u) => u.kind === 'ambient');
     }
-    expect(humanGossip).toBe(false);
+    expect(humanGossip).toBe(true);
   });
 
-  test('a CPU ally may vow revenge and the victim answers later; humans stay out', () => {
+  test('an ally may vow revenge and the victim answers later', () => {
     const queue = new SpeechQueue();
     const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
     let revenge = false;
@@ -487,11 +483,11 @@ describe('speech reactions', () => {
     const humanQueue = new SpeechQueue();
     const humanCtx = ctx({ wormTeam: 0, isHuman: true, allyWormId: 't0-w1' });
     let humanRevenge = false;
-    for (let i = 0; i < 15 && !humanRevenge; i += 1) {
+    for (let i = 0; i < 40 && !humanRevenge; i += 1) {
       humanRevenge = humanQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 90), humanCtx, resolver).some((u) => u.kind === 'revenge');
       humanQueue.update(2);
     }
-    expect(humanRevenge).toBe(false);
+    expect(humanRevenge).toBe(true);
   });
 
   test('clearing the queue drops a scheduled reply', () => {
@@ -527,7 +523,7 @@ describe('speech reactions', () => {
     expect(speechFor({ type: 'mobDeath', x: 3, y: 4, sourceTeam: null }, ctx({ attackerWormId: 't1-w0' }))).toBeNull();
   });
 
-  test('enemy hurt makes a human attacker celebrate; CPU and friendly fire stay silent', () => {
+  test('enemy hurt makes the attacker celebrate; friendly fire stays silent', () => {
     const queue = new SpeechQueue();
     const attackerCtx = ctx({ wormTeam: 0, attackerWormId: 't1-w0', attackerIsHuman: true });
     const utterances = queue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 80), attackerCtx, resolver);
@@ -540,7 +536,7 @@ describe('speech reactions', () => {
     expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 60), attackerCtx, resolver))).toContain('hit');
 
     const cpuQueue = new SpeechQueue();
-    expect(kindsOf(cpuQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 80), ctx({ wormTeam: 0, attackerWormId: 't1-w0', attackerIsHuman: false }), resolver))).not.toContain('hit');
+    expect(kindsOf(cpuQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 80), ctx({ wormTeam: 0, attackerWormId: 't1-w0', attackerIsHuman: false }), resolver))).toContain('hit');
     const friendlyQueue = new SpeechQueue();
     expect(kindsOf(friendlyQueue.speakAll(hurtEvent('t0-w0', 'weapon', 0, 80), attackerCtx, resolver))).not.toContain('hit');
   });

@@ -149,7 +149,6 @@ export function speechFor(
 ): { kind: SpeechKind; wormId: string } | null {
   switch (event.type) {
     case 'turn':
-      if (!ctx.isHuman) return null;
       return { kind: ctx.windTier === 'gale' ? 'gale' : 'turn', wormId: event.wormId };
     case 'hurt': {
       if (event.source === 'mob') return { kind: 'mob', wormId: event.wormId };
@@ -179,7 +178,7 @@ export function speechFor(
     case 'mobDeath':
       return event.sourceTeam !== null && ctx.attackerWormId ? { kind: 'mobdeath', wormId: ctx.attackerWormId } : null;
     case 'gameover':
-      if (event.winnerTeamId === null || event.winnerTeamId !== ctx.wormTeam || !ctx.isHuman || !ctx.winnerWormId) return null;
+      if (event.winnerTeamId === null || event.winnerTeamId !== ctx.wormTeam || !ctx.winnerWormId) return null;
       return { kind: 'victory', wormId: ctx.winnerWormId };
     default:
       return null;
@@ -356,14 +355,14 @@ export class SpeechQueue {
       }
       if (
         reactions && event.sourceTeam !== null && event.sourceTeam !== ctx.wormTeam
-        && ctx.attackerWormId && ctx.attackerIsHuman
+        && ctx.attackerWormId
       ) {
         mappings.push({ kind: 'hit', wormId: ctx.attackerWormId });
       }
-      // A CPU victim's ally may vow revenge; the victim answers in chat (scheduled in speakAll).
+      // An ally may vow revenge for the victim; the victim answers in chat (scheduled in speakAll).
       if (
         reactions && event.sourceTeam !== null && event.sourceTeam !== ctx.wormTeam
-        && !ctx.isHuman && ctx.allyWormId && this.ambientGate('revenge', ctx.seed)
+        && ctx.allyWormId && this.ambientGate('revenge', ctx.seed)
       ) {
         mappings.push({ kind: 'revenge', wormId: ctx.allyWormId });
       }
@@ -373,17 +372,13 @@ export class SpeechQueue {
     if (reactions && event.type === 'loot' && !this.ambientGate('loot', ctx.seed)) {
       return [];
     }
-    // Humans always shout their weapon; CPU shooters only sometimes (ambient gate).
-    if (reactions && event.type === 'fire' && !ctx.isHuman && !this.ambientGate('shout', ctx.seed)) {
-      return [];
-    }
     // Jumping is constant chatter material; only some hops earn a line.
     if (reactions && event.type === 'jump' && !this.ambientGate('jump', ctx.seed, SPEECH.jumpChance)) {
       return [];
     }
-    // Allied CPU worms gossip at turn start; the turn worm may answer (see speakAll).
+    // Allied worms gossip at turn start; the turn worm may answer (see speakAll).
     if (
-      reactions && event.type === 'turn' && !ctx.isHuman && ctx.allyWormId
+      reactions && event.type === 'turn' && ctx.allyWormId
       && this.ambientGate('turnchat', ctx.seed, SPEECH.turnChatChance)
     ) {
       mappings.push({ kind: 'ambient', wormId: ctx.allyWormId });
