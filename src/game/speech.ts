@@ -14,6 +14,9 @@ export interface PendingReply {
   ctx: SpeechContext;
   color: string;
   anchor?: { x: number; y: number };
+  /** Opening utterance that earned this reply; cancelled if it is replaced/evicted before due. */
+  openingSeq?: number;
+  openingWormId?: string;
 }
 
 export interface Utterance {
@@ -32,6 +35,8 @@ export interface Utterance {
   lineIndex?: number;
   /** Delayed conversation reply, scheduled by push() only if this opening line is admitted. */
   pendingReply?: PendingReply;
+  /** Line-pick counter value used at build; stamped into the queue on admission. */
+  hitCount?: number;
   /** Monotonic per-queue id; the bubble latches its vertical placement per utterance. */
   seq: number;
 }
@@ -112,6 +117,16 @@ const PRIORITY: Record<SpeechKind, number> = {
   turn: 1, gale: 1, mock: 1, loot: 1, revenge: 1, chat: 1, jump: 1, rope: 1, ambient: 1,
 };
 
+/** Kinds gated by the shared per-worm damage cooldown (checked at build). */
+const COOLDOWN_CHECK_KINDS: ReadonlySet<SpeechKind> = new Set([
+  'hurt', 'mob', 'hit', 'lowhp', 'friendlyfire', 'fall', 'mock', 'loot', 'revenge', 'jump', 'rope', 'mobfear',
+]);
+
+/** Kinds that stamp the shared cooldown on admission; movement/ambient kinds never do. */
+const COOLDOWN_STAMP_KINDS: ReadonlySet<SpeechKind> = new Set([
+  'hurt', 'mob', 'hit', 'lowhp', 'friendlyfire', 'fall', 'mock',
+]);
+
 /** FNV-1a over the pick key; deterministic with no RNG dependency. */
 function pickIndex(key: string, count: number): number {
   let hash = 0x811c9dc5;
@@ -191,30 +206,56 @@ export class SpeechQueue {
   }
 
   push(u: Utterance): void {
-    const existing = this.items.findIndex((item) => item.wormId === u.wormId);
-    if (existing >= 0) {
-      if (u.priority < this.items[existing].priority) return;
-      this.items.splice(existing, 1);
+    const existingIndex = this.items.findIndex((item) => item.wormId === u.wormId);
+    if (existingIndex >= 0) {
+      const current = this.items[existingIndex];
+      if (u.priority < current.priority) return;
+      // A hit celebration must not cut off the shooter's still-typing weapon shout.
+      if (current.kind === 'shout' && u.kind === 'hit' && !this.typingDone(current)) return;
+      this.items.splice(existingIndex, 1);
+      this.cancelPendingsForOpening(current.seq);
     }
     this.items.push(u);
     while (this.items.length > SPEECH.maxActive) {
-      let victim = 0;
-      for (let i = 1; i < this.items.length; i += 1) {
+      let victim = -1;
+      for (let i = 0; i < this.items.length; i += 1) {
+        if (this.items[i] === u) continue;
+        if (victim < 0) {
+          victim = i;
+          continue;
+        }
         const a = this.items[i];
         const b = this.items[victim];
         if (a.priority < b.priority || (a.priority === b.priority && a.elapsed > b.elapsed)) victim = i;
       }
-      this.items.splice(victim, 1);
+      if (victim < 0) break;
+      const [evicted] = this.items.splice(victim, 1);
+      this.cancelPendingsForOpening(evicted.seq);
     }
-    // History and conversation scheduling count displayed lines only: a
-    // rejected or instantly evicted utterance must not consume either.
-    if (this.items.includes(u)) {
-      if (u.lineSlot !== undefined && u.lineIndex !== undefined) {
-        this.lastLine.set(u.lineSlot, u.lineIndex);
-      }
-      if (u.pendingReply && this.pendingReplies.length < 2) {
-        this.pendingReplies.push(u.pendingReply);
-      }
+    if (!this.items.includes(u)) return;
+    // Admission side effects: history, counters, cooldown stamps and reply
+    // scheduling count displayed lines only, never rejected ones.
+    if (u.lineSlot !== undefined && u.lineIndex !== undefined) {
+      this.lastLine.set(u.lineSlot, u.lineIndex);
+    }
+    if (u.hitCount !== undefined) this.hits.set(u.wormId, u.hitCount);
+    if (COOLDOWN_STAMP_KINDS.has(u.kind)) this.hurtCooldown.set(u.wormId, this.clock);
+    if (u.kind === 'lowhp') this.lowHpSpoken.add(u.wormId);
+    if (u.pendingReply && this.pendingReplies.length < 2) {
+      u.pendingReply.openingSeq = u.seq;
+      u.pendingReply.openingWormId = u.wormId;
+      this.pendingReplies.push(u.pendingReply);
+    }
+  }
+
+  private typingDone(u: Utterance): boolean {
+    const typeSeconds = Math.min(SPEECH.maxTypeSeconds, u.text.length * SPEECH.charSeconds);
+    return u.elapsed >= SPEECH.enterSeconds + typeSeconds;
+  }
+
+  private cancelPendingsForOpening(seq: number): void {
+    for (let i = this.pendingReplies.length - 1; i >= 0; i -= 1) {
+      if (this.pendingReplies[i].openingSeq === seq) this.pendingReplies.splice(i, 1);
     }
   }
 
@@ -309,7 +350,8 @@ export class SpeechQueue {
       const previous = this.lastHp.get(event.wormId) ?? maxHp;
       this.lastHp.set(event.wormId, event.hp);
       const crossed = event.hp > 0 && event.hp <= threshold && previous > threshold;
-      if (crossed && (primary?.kind === 'hurt' || primary?.kind === 'friendlyfire') && !this.lowHpSpoken.has(event.wormId)) {
+      // Any hurt source crossing the line swaps to lowhp (mob bites and falls included).
+      if (crossed && primary && !this.lowHpSpoken.has(event.wormId)) {
         mappings[0] = { kind: 'lowhp', wormId: event.wormId };
       }
       if (
@@ -352,14 +394,13 @@ export class SpeechQueue {
       this.killCounts.set(event.sourceTeam, kills);
       if (ctx.attackerWormId) {
         let milestone = false;
-        if (kills === 1 && !this.firstKillDone) { mappings.push({ kind: 'firstblood', wormId: ctx.attackerWormId }); milestone = true; }
+        if (kills === 1 && !this.firstKillDone) { mappings.push({ kind: 'firstblood', wormId: ctx.attackerWormId }); this.firstKillDone = true; milestone = true; }
         else if (kills === 3) { mappings.push({ kind: 'hattrick', wormId: ctx.attackerWormId }); milestone = true; }
         if (!milestone && !this.taunted) {
           mappings.push({ kind: 'taunt', wormId: ctx.attackerWormId });
           this.taunted = true;
         }
       }
-      if (kills === 1) this.firstKillDone = true;
     }
     return mappings;
   }
@@ -373,15 +414,15 @@ export class SpeechQueue {
     anchor?: { x: number; y: number },
   ): Utterance | null {
     // Rapid damage chatter collapses to one bubble per cooldown window.
-    if (kind === 'hurt' || kind === 'mob' || kind === 'hit' || kind === 'lowhp' || kind === 'friendlyfire' || kind === 'fall' || kind === 'mock' || kind === 'loot' || kind === 'revenge' || kind === 'jump' || kind === 'rope' || kind === 'mobfear') {
+    // The stamp itself is written by push() on admission (see COOLDOWN_STAMP_KINDS).
+    if (COOLDOWN_CHECK_KINDS.has(kind)) {
       const last = this.hurtCooldown.get(wormId) ?? -Infinity;
       // The low-HP crossing is once per worm: losing it to the cooldown loses it forever.
       if (kind !== 'lowhp' && this.clock - last < SPEECH.hurtCooldownSeconds) return null;
-      this.hurtCooldown.set(wormId, this.clock);
     }
-    if (kind === 'lowhp') this.lowHpSpoken.add(wormId);
+    // Peek only: the counter is stamped by push() if this utterance is admitted,
+    // so a rejected line picks the same index again next time.
     const hits = (this.hits.get(wormId) ?? 0) + 1;
-    this.hits.set(wormId, hits);
     const weapon = event.type === 'fire' ? event.weapon : undefined;
     const key = `${ctx.seed}:${ctx.turn}:${kind}:${weapon ?? ''}:${wormId}:${hits}`;
     const lines = kind === 'shout' ? SHOUT_LINES[weapon ?? 'bazooka'] : LINES[kind];
@@ -412,6 +453,7 @@ export class SpeechQueue {
       blips: 0,
       lineSlot,
       lineIndex,
+      hitCount: hits,
       seq: (this.nextSeq += 1),
     };
     // Death stays anchored where the worm fell; the renderer re-anchors the living each frame.
@@ -439,10 +481,12 @@ export class SpeechQueue {
     ctx: SpeechContext,
     resolve: (wormId: string, kind: SpeechKind) => { color: string; anchor?: { x: number; y: number } },
   ): Utterance[] {
-    // A worm that dies stops owing anyone a delayed reply.
+    // A worm that dies stops owing anyone a delayed reply, and threads it
+    // opened (or would continue) die with it.
     if (event.type === 'death') {
       for (let i = this.pendingReplies.length - 1; i >= 0; i -= 1) {
-        if (this.pendingReplies[i].wormId === event.wormId) this.pendingReplies.splice(i, 1);
+        const pending = this.pendingReplies[i];
+        if (pending.wormId === event.wormId || pending.openingWormId === event.wormId) this.pendingReplies.splice(i, 1);
       }
     }
     const utterances: Utterance[] = [];

@@ -148,7 +148,8 @@ describe('SpeechQueue rules', () => {
   test('mob chatter cools down; death does not', () => {
     const queue = new SpeechQueue();
     const c = ctx();
-    expect(queue.speak(hurtEvent('t0-w0', 'mob'), c, 'red')).not.toBeNull();
+    const first = queue.speak(hurtEvent('t0-w0', 'mob'), c, 'red')!;
+    queue.push(first);
     queue.update(0.1);
     // Within the 1.2 s window a second bite stays silent.
     expect(queue.speak(hurtEvent('t0-w0', 'mob'), c, 'red')).toBeNull();
@@ -233,7 +234,9 @@ describe('speech reactions', () => {
   test('mockery obeys the per-worm cooldown', () => {
     const queue = new SpeechQueue();
     const nearMiss: GameEvent = { type: 'nearMiss', x: 1, y: 2, wormId: 't0-w0', sourceTeam: 1, distance: 80 };
-    expect(kindsOf(queue.speakAll(nearMiss, ctx(), resolver))).toEqual(['mock']);
+    const first = queue.speakAll(nearMiss, ctx(), resolver);
+    expect(kindsOf(first)).toEqual(['mock']);
+    for (const u of first) queue.push(u);
     expect(queue.speakAll(nearMiss, ctx(), resolver)).toEqual([]);
     queue.update(SPEECH.hurtCooldownSeconds + 0.1);
     expect(kindsOf(queue.speakAll(nearMiss, ctx(), resolver))).toEqual(['mock']);
@@ -347,6 +350,72 @@ describe('speech reactions', () => {
       found = queue.speakAll({ type: 'jump', x: 1, y: 2, wormId: `t0-w${i}` }, ctx(), resolver).some((u) => u.kind === 'jump');
     }
     expect(found).toBe(true);
+  });
+
+  test('a push-rejected rope burns no cooldown', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ seed: 1, turn: 1 });
+    const fire: GameEvent = { type: 'fire', x: 0, y: 0, angle: 0, weapon: 'shotgun', teamId: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(fire, c, 'red')!);
+    const ropeEvent: GameEvent = { type: 'rope', x: 0, y: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(ropeEvent, c, 'red')!);
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('shout');
+    // Immediately after: the rejected rope stamped nothing, so the hurt line builds.
+    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 80), c, resolver))).toContain('hurt');
+  });
+
+  test('a jump line does not stamp the shared cooldown', () => {
+    const queue = new SpeechQueue();
+    let jumpWorm: string | null = null;
+    for (let i = 0; i < 60 && !jumpWorm; i += 1) {
+      const wormId = `t0-w${i}`;
+      const utterances = queue.speakAll({ type: 'jump', x: 0, y: 0, wormId }, ctx(), resolver);
+      if (utterances.some((u) => u.kind === 'jump')) {
+        jumpWorm = wormId;
+        for (const u of utterances) queue.push(u);
+      }
+    }
+    expect(jumpWorm).not.toBeNull();
+    expect(kindsOf(queue.speakAll(hurtEvent(jumpWorm!, 'weapon', null, 80), ctx(), resolver))).toContain('hurt');
+  });
+
+  test('a hit does not replace a still-typing shout, but does after typing', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, attackerWormId: 't0-w0', attackerIsHuman: true });
+    const fire: GameEvent = { type: 'fire', x: 0, y: 0, angle: 0, weapon: 'grenade', teamId: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(fire, c, 'red')!);
+    for (const u of queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 80), c, resolver)) queue.push(u);
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('shout');
+    queue.update(2);
+    for (const u of queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 70), c, resolver)) queue.push(u);
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('hit');
+  });
+
+  test('eviction never immediately evicts the just-pushed utterance', () => {
+    const queue = new SpeechQueue();
+    const c = ctx();
+    for (const id of ['a', 'b', 'c']) queue.push(queue.speak(hurtEvent(id), c, 'red')!);
+    queue.push(queue.speak(turnEvent('d'), c, 'red')!);
+    expect(queue.active.map((u) => u.wormId)).toContain('d');
+    expect(queue.active.map((u) => u.wormId)).not.toContain('a');
+    expect(queue.active).toHaveLength(3);
+  });
+
+  test('replacing an opening line cancels its scheduled reply', () => {
+    const queue = new SpeechQueue();
+    const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    let gossip = false;
+    for (let i = 0; i < 40 && !gossip; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver);
+      gossip = utterances.some((u) => u.kind === 'ambient');
+      for (const u of utterances) queue.push(u);
+    }
+    expect(gossip).toBe(true);
+    // The ally is bitten before the reply is due: mob (prio 2) replaces ambient (1).
+    for (const u of queue.speakAll(hurtEvent('t1-w1', 'mob', null, 90), cpuCtx, resolver)) queue.push(u);
+    expect(queue.active.find((u) => u.wormId === 't1-w1')?.kind).toBe('mob');
+    queue.update(3);
+    expect(queue.active.some((u) => u.kind === 'chat')).toBe(false);
   });
 
   test('a rejected ambient opening schedules no orphan reply', () => {
@@ -464,6 +533,7 @@ describe('speech reactions', () => {
     const utterances = queue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 80), attackerCtx, resolver);
     expect(kindsOf(utterances)).toContain('hurt');
     expect(utterances.find((u) => u.kind === 'hit')?.wormId).toBe('t1-w0');
+    for (const u of utterances) queue.push(u);
     // Pellets inside the cooldown window collapse to silence.
     expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 70), attackerCtx, resolver))).not.toContain('hit');
     queue.update(SPEECH.hurtCooldownSeconds + 0.1);
@@ -478,14 +548,21 @@ describe('speech reactions', () => {
   test('crossing the low-hp line swaps the hurt line once per worm', () => {
     const queue = new SpeechQueue();
     const c = ctx({ wormTeam: 0, victimMaxHp: 100 });
-    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 30), c, resolver))).toEqual(['hurt']);
+    const pushAll = (us: ReturnType<SpeechQueue['speakAll']>) => { for (const u of us) queue.push(u); };
+    const first = queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 30), c, resolver);
+    expect(kindsOf(first)).toEqual(['hurt']);
+    pushAll(first);
     queue.update(2);
-    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 20), c, resolver))).toEqual(['lowhp']);
+    const crossing = queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 20), c, resolver);
+    expect(kindsOf(crossing)).toEqual(['lowhp']);
+    pushAll(crossing);
     queue.update(2);
     expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 10), c, resolver))).toEqual(['hurt']);
-    // A mob bite keeps the mob line even when it crosses the threshold.
+    // Any hurt source crossing the line swaps to lowhp, mob bites included.
     const mobQueue = new SpeechQueue();
-    expect(kindsOf(mobQueue.speakAll(hurtEvent('t0-w0', 'mob', null, 10), c, resolver))).toEqual(['mob']);
+    expect(kindsOf(mobQueue.speakAll(hurtEvent('t0-w0', 'mob', null, 10), c, resolver))).toEqual(['lowhp']);
+    const fallQueue = new SpeechQueue();
+    expect(kindsOf(fallQueue.speakAll(hurtEvent('t0-w0', 'fall', null, 10), c, resolver))).toEqual(['lowhp']);
   });
 
   test('first blood, one taunt and the hat-trick follow enemy kills in order', () => {
