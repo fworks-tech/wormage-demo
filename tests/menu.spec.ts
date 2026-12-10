@@ -110,3 +110,14 @@ test('the demo menu animates a generated arena behind the dialog', async ({ page
     }, { timeout: 7000 })
     .toBe(true);
 });
+
+test('the deathmatch eyebrow tracks the draft mode and map (#468)', async ({ page }) => {
+  await page.goto('/demo?seed=4242');
+  await page.getByTestId('btn-play').click();
+  const dialog = page.getByTestId('deathmatch-dialog');
+  await expect(dialog.locator('.eyebrow')).toContainText('Deathmatch · Island');
+
+  await page.getByTestId('seg-map-highlands').click();
+  await page.getByTestId('seg-mode-sudden-death').click();
+  await expect(dialog.locator('.eyebrow')).toContainText(/sudden death · highlands/i);
+});
