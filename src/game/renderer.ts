@@ -1,5 +1,5 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { AIM, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { AIM, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, panForView, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -420,6 +420,11 @@ export class ArenaRenderer {
       x: x * this.baseScale + this.root.position.x,
       y: y * this.baseScale + this.root.position.y,
     };
+  }
+
+  /** Stereo pan for a world X, relative to the visible viewport centre. */
+  panFor(worldX: number): number {
+    return panForView(this.cameraX, this.app.screen.width / this.baseScale, worldX);
   }
 
   speak(event: GameEvent, ctx: SpeechContext): void {

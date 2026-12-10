@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "sounds": {
+    "fire.bazooka": { "category": "weapon", "variants": 3, "file": "fire-bazooka-{n}.ogg", "gain": 0.8, "pitchJitter": 0.05 },
+    "fire.grenade": { "category": "weapon", "variants": 2, "file": "fire-grenade-{n}.ogg", "gain": 0.7, "pitchJitter": 0.05 },
+    "fire.shotgun": { "category": "weapon", "variants": 3, "file": "fire-shotgun-{n}.ogg", "gain": 0.8, "pitchJitter": 0.08 },
+
+    "explosion.small": { "category": "impact", "variants": 3, "file": "explosion-small-{n}.ogg", "gain": 0.8, "pitchJitter": 0.08 },
+    "explosion.big": { "category": "impact", "variants": 3, "file": "explosion-big-{n}.ogg", "gain": 0.9, "pitchJitter": 0.05 },
+    "mine.blast": { "category": "impact", "variants": 2, "file": "mine-blast-{n}.ogg", "gain": 0.9, "pitchJitter": 0.05 },
+
+    "water.splash": { "category": "environment", "variants": 3, "file": "water-splash-{n}.ogg", "gain": 0.6, "pitchJitter": 0.08 },
+    "impact.bounce": { "category": "impact", "variants": 3, "file": "bounce-{n}.ogg", "gain": 0.5, "pitchJitter": 0.1 },
+
+    "worm.hurt": { "category": "worm", "variants": 2, "file": "worm-hurt-{n}.ogg", "gain": 0.7, "pitchJitter": 0.04 },
+    "worm.death": { "category": "worm", "variants": 1, "file": "worm-death-{n}.ogg", "gain": 0.8, "pitchJitter": 0.0 },
+    "worm.jump": { "category": "worm", "variants": 2, "file": "worm-jump-{n}.ogg", "gain": 0.5, "pitchJitter": 0.05 },
+
+    "mob.bite": { "category": "mob", "variants": 3, "file": "mob-bite-{n}.ogg", "gain": 0.6, "pitchJitter": 0.08 },
+
+    "ui.turn": { "category": "ui", "variants": 1, "file": "ui-turn.ogg", "gain": 0.5, "pitchJitter": 0.0 },
+    "ui.click": { "category": "ui", "variants": 1, "file": "ui-click.ogg", "gain": 0.4, "pitchJitter": 0.0 },
+    "ui.victory": { "category": "ui", "variants": 1, "file": "ui-victory.ogg", "gain": 0.7, "pitchJitter": 0.0 }
+  }
+}

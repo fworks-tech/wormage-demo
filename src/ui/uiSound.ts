@@ -16,7 +16,7 @@ export function playUiClick(enabled: boolean): void {
     // A match started muted leaves the shared kit disabled; a click with sound
     // on re-enables it so the click (and later match effects) are heard.
     kit.setEnabled(true);
-    kit.play('click');
+    kit.playOrSynth('ui.click', 'click');
   } catch {
     // Audio is decoration: a blocked context must never block the click.
   }

@@ -12,6 +12,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const GAME_UNIT = [
   'tests/unit/ai.test.ts',
   'tests/unit/authoritativeInputs.test.ts',
+  'tests/unit/cameraPan.test.ts',
   'tests/unit/caveAwareness.test.ts',
   'tests/unit/caveSpawns.test.ts',
   'tests/unit/cavernSoak.test.ts',
@@ -108,6 +109,8 @@ const RULES = [
   { files: ['src/game/sky.ts'], unit: ['tests/unit/sky.test.ts'], e2e: ['tests/menu.spec.ts'] },
   { dirs: ['src/content/'], unit: ['tests/unit/content.test.ts', 'tests/unit/mobThreat.test.ts'], e2e: [] },
   { files: ['src/game/config.ts'], unit: GAME_UNIT, e2e: UI_E2E },
+  { files: ['src/game/audio.ts', 'src/game/samplePool.ts'], unit: ['tests/unit/samplePool.test.ts', 'tests/unit/uiSound.test.ts'], e2e: [] },
+  { dirs: ['public/sounds/'], unit: ['tests/unit/samplePool.test.ts'], e2e: [] },
   { dirs: ['src/game/'], unit: GAME_UNIT, e2e: GAME_E2E },
   {
     files: ['src/ui/GameView.tsx'],
@@ -175,6 +178,12 @@ const RULES = [
     unit: ['tests/unit/uiSound.test.ts'],
     e2e: [],
   },
+  {
+    files: ['src/ui/eventSound.ts'],
+    unit: ['tests/unit/eventSound.test.ts'],
+    e2e: [],
+  },
+  { dirs: ['tests/helpers/'], unit: ['tests/unit/samplePool.test.ts'], e2e: [] },
   {
     files: ['src/ui/onlineResult.ts'],
     unit: ['tests/unit/onlineResult.test.ts'],

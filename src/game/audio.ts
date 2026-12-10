@@ -1,4 +1,6 @@
-type SfxName =
+import { SamplePool } from './samplePool';
+
+export type SfxName =
   | 'click'
   | 'fire'
   | 'boom'
@@ -13,10 +15,14 @@ type SfxName =
   | 'victory'
   | 'blip';
 
-/** Tiny synthesized sound kit: no audio files to download, no licensing. */
+/** Synthesized sound kit with an optional sample pool on top: samples play when decoded files exist, synthesis is always the fallback. */
 export class SoundKit {
   private ctx: AudioContext | null = null;
   private noise: AudioBuffer | null = null;
+  private pool: SamplePool | null = null;
+  /** Shared output bus for synth and samples; routed to destination directly until samples decode, then through a compressor. */
+  private bus: AudioNode | null = null;
+  private compressed = false;
   /** Scheduled sources, so mute/teardown can stop them before suspending. */
   private readonly live = new Set<OscillatorNode | AudioBufferSourceNode>();
   enabled: boolean;
@@ -50,13 +56,20 @@ export class SoundKit {
     return buffer;
   }
 
-  play(name: SfxName): void {
+  play(name: SfxName, pan = 0): void {
     const ctx = this.ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
     const master = ctx.createGain();
     master.gain.value = 0.35;
-    master.connect(ctx.destination);
+    if (pan !== 0 && typeof ctx.createStereoPanner === 'function') {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = Math.max(-1, Math.min(1, pan));
+      master.connect(panner);
+      panner.connect(this.bus ?? ctx.destination);
+    } else {
+      master.connect(this.bus ?? ctx.destination);
+    }
 
     const track = (src: OscillatorNode | AudioBufferSourceNode) => {
       this.live.add(src);
@@ -160,13 +173,68 @@ export class SoundKit {
     }
   }
 
+  /**
+   * Creates the sample pool once and loads its manifest. Safe to skip or
+   * repeat: synthesis stays the fallback, and a missing manifest just
+   * leaves the pool empty (a later call retries).
+   */
+  async loadSamples(baseUrl = `${import.meta.env.BASE_URL}sounds/`): Promise<void> {
+    if (this.pool) {
+      await this.pool.load();
+      this.insertCompressor();
+      return;
+    }
+    try {
+      const ctx = this.ensure();
+      if (!ctx) return;
+      const gain = typeof ctx.createGain === 'function' ? ctx.createGain() : null;
+      this.bus = gain ?? ctx.destination;
+      this.bus.connect(ctx.destination);
+      this.pool = new SamplePool(ctx, this.bus, baseUrl);
+    } catch {
+      return; // blocked context: synthesis fallback, exactly as before
+    }
+    await this.pool.load();
+    this.insertCompressor();
+  }
+
+  /** Routes the shared bus through a compressor, but only once samples exist — synth-only playback stays exactly as it was. */
+  private insertCompressor(): void {
+    const ctx = this.ctx;
+    if (this.compressed || !ctx || !this.bus || !this.pool?.hasAnySample()) return;
+    if (typeof ctx.createDynamicsCompressor !== 'function') return;
+    try {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.ratio.value = 4;
+      comp.connect(ctx.destination);
+      this.bus.disconnect();
+      this.bus.connect(comp);
+      this.compressed = true;
+    } catch {
+      // Limiter is decoration: the bus still reaches the destination.
+    }
+  }
+
+  /** Plays a sample when one exists for this id, otherwise the synth voice with the same name (pan applies to both paths). */
+  playOrSynth(sampleId: string, synthName: SfxName, options: { pan?: number } = {}): void {
+    if (!this.enabled) return;
+    if (this.pool && this.ensure() && this.pool.play(sampleId, options)) return;
+    this.play(synthName, options.pan ?? 0);
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabled = enabled;
-    if (enabled) this.ensure();
+    if (enabled) {
+      this.ensure();
+    } else {
+      this.pool?.stopAll();
+    }
   }
 
   /** Stop scheduled nodes, then freeze rendering so nothing leaks into later screens. */
   suspend(): void {
+    this.pool?.stopAll();
     for (const src of this.live) {
       try {
         src.stop();

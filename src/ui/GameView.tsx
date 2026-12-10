@@ -21,6 +21,7 @@ import { captureGameTab } from './screenCapture';
 import { enterDemoFullscreen, useFullscreen } from './fullscreen';
 import { useDialogFocus } from './useDialogFocus';
 import { playUiClick, sharedSoundKit } from './uiSound';
+import { soundForEvent } from './eventSound';
 import { useOnlineMatch, useSubmitOnlineAction, useForfeitOnlineMatch } from '../api/queries';
 import { replayActions } from '../api/mockServer';
 import type { OnlineMatch } from '../api/types';
@@ -376,6 +377,8 @@ export function GameView({
     }
     const sound = sharedSoundKit();
     sound.setEnabled(settings.sound);
+    // Fire-and-forget: the synth fallback covers sounds until samples decode.
+    void sound.loadSamples();
     soundRef.current = sound;
 
     const onResult = () => {
@@ -592,6 +595,14 @@ export function GameView({
           if (event.type === 'fire' && WEAPONS[event.weapon].kind === 'utility' && sctx && !suppressSpeech) {
             batchUtilityFire = { event, sctx };
           }
+          const eventSound = soundForEvent(event);
+          if (eventSound) {
+            sound.playOrSynth(
+              eventSound.sampleId,
+              eventSound.synthName,
+              eventSound.x !== undefined ? { pan: renderer.panFor(eventSound.x) } : {},
+            );
+          }
           switch (event.type) {
             case 'fire':
               if (isMyTurnRef.current && WEAPONS[event.weapon].kind !== 'utility') {
@@ -600,32 +611,8 @@ export function GameView({
                 submittedTurnRef.current = engine.turn;
                 syncRetryAtRef.current = 0;
               }
-              // Drop weapons are placed at the worm's feet — no launch sound.
-              if (WEAPONS[event.weapon].kind !== 'drop') sound.play('fire');
-              break;
-            case 'explosion':
-              sound.play('boom');
-              break;
-            case 'mineExplosion':
-              sound.play('mine');
-              break;
-            case 'hurt':
-              sound.play(event.source === 'mob' ? 'bite' : 'hurt');
-              break;
-            case 'death':
-              sound.play('death');
-              break;
-            case 'splash':
-              sound.play('splash');
-              break;
-            case 'bounce':
-              sound.play('bounce');
-              break;
-            case 'jump':
-              sound.play('jump');
               break;
             case 'turn':
-              sound.play('turn');
               // Handoff follows the resolved teams, not the menu flag, so a stale
               // hotseat value cannot pause CPU turns or skip a human's dialog.
               // Offline only: online teams are all human-resolved and turns
@@ -639,9 +626,6 @@ export function GameView({
                 }
                 lastActiveTeamRef.current = event.teamId;
               }
-              break;
-            case 'gameover':
-              sound.play(engine.winnerTeam === 0 ? 'victory' : 'death');
               break;
             default:
               break;

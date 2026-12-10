@@ -84,7 +84,7 @@ When adding a team or supported gameplay signal, add its CSS value in `:root`, a
 
 ## Original art and audio
 
-Wormage has no imported sprite, sound or map asset pipeline. Arena sky is drawn in `src/game/sky.ts`, destructible ground in `src/game/terrain-painter.ts`, worms/effects in `src/game/renderer.ts`, weapon icons as inline SVG in `src/ui/WeaponIcon.tsx`, and sound cues are synthesized by `src/game/audio.ts` from engine events. Keep additions original and lightweight; update the relevant renderer/audio source and tests. Do not present mockups, placeholders, or extracted Worms assets as finished game art. The small authored colors inside the SVG and Pixi entity drawings are illustration materials; interface surfaces, team identity and gameplay signals must use the shared tokens.
+Wormage has no imported sprite or map asset pipeline. Arena sky is drawn in `src/game/sky.ts`, destructible ground in `src/game/terrain-painter.ts`, worms/effects in `src/game/renderer.ts`, weapon icons as inline SVG in `src/ui/WeaponIcon.tsx`, and sound cues play `.ogg` samples from `public/sounds/` (variants named in `sounds.json`, decoded by `src/game/samplePool.ts`) through `src/game/audio.ts`, with the WebAudio synth in the same file as the fallback when a sample is missing. Keep additions original and lightweight; update the relevant renderer/audio source and tests. Do not present mockups, placeholders, or extracted Worms assets as finished game art. The small authored colors inside the SVG and Pixi entity drawings are illustration materials; interface surfaces, team identity and gameplay signals must use the shared tokens.
 
 ## Captured states
 
