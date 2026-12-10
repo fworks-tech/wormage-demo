@@ -1405,7 +1405,10 @@ export class GameEngine {
     mob.fleeing = false;
     mob.jumpAttempts = 0;
     this.mobStall.delete(mob.id);
-    this.mobJumpTargets.delete(mob.id);
+    // A turn change can order an airborne mob mid-scripted-flight (#482
+    // review): keep the jump target so the arc still seats on its planned
+    // landing. Knockback still cancels unconditionally in knockMob.
+    if (mob.onGround) this.mobJumpTargets.delete(mob.id);
     const dx = target.w.x - mob.x;
     const attacked = target.canAttack;
     // Route from the floor graph (#480), followed waypoint by waypoint in
@@ -1413,6 +1416,7 @@ export class GameEngine {
     // target mid-air) — zombies press on.
     if (attacked) {
       this.mobPaths.delete(mob.id);
+      this.mobJumpTargets.delete(mob.id);
       mob.moveDir = 0;
     } else {
       const path = mobPath(this.terrain, mob, target.w, mobFloorCache);

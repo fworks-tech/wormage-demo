@@ -130,6 +130,30 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.moveLeft).toBeLessThanOrEqual(MOB.speed * MOB.orderSeconds - (mob.x - 600) + 1);
   });
 
+  test('a hostile order mid-flight keeps the scripted jump target (#482 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+    const jumpTargets = (
+      engine as unknown as { mobJumpTargets: Map<number, { cx: number; floor: number }> }
+    ).mobJumpTargets;
+
+    engine.endTurn();
+    for (let i = 0; i < 120 && (mob.jumpAttempts === 0 || mob.onGround); i += 1) engine.update(DT);
+    expect(mob.onGround).toBe(false);
+    expect(jumpTargets.has(mob.id)).toBe(true);
+
+    // Turn change orders the mob again while the arc is still airborne.
+    engine.endTurn();
+    expect(jumpTargets.has(mob.id)).toBe(true);
+
+    for (let i = 0; i < 120 && !mob.onGround; i += 1) engine.update(DT);
+    expect(mob.y + mob.radius).toBe(352);
+    expect(mob.x).toBeGreaterThan(700);
+  });
+
   test('a pathed mob does not snap into a wall face it cannot stand beside (#482 review)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 600 : 400));
