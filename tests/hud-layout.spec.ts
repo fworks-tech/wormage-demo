@@ -253,8 +253,10 @@ test('the desktop HUD hides the touch controls and centers the weapon slot', asy
 
   await page.getByTestId('btn-weapons').click();
   await expect(page.getByTestId('weapon-bazooka')).toBeVisible();
-  await page.getByTestId('btn-close-weapons').click();
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Escape closes the inventory without falling through to the pause toggle.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('weapon-dialog')).toHaveCount(0);
+  await expect(page.getByTestId('btn-resume')).toHaveCount(0);
 
   await page.keyboard.down('Space');
   await page.waitForTimeout(120);

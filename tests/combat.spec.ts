@@ -26,8 +26,6 @@ const pause = async (page: Page) => {
 const selectWeapon = async (page: Page, id: string) => {
   await page.getByTestId('btn-weapons').click();
   await page.getByTestId(`weapon-${id}`).click();
-  // The dialog returns focus to its opener; drop it so Space fires instead of reopening.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 };
 
 type Snapshot = {

@@ -550,7 +550,10 @@ export function Hud({
             if (event.target === event.currentTarget) setInventoryOpen(false);
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') setInventoryOpen(false);
+            if (event.key !== 'Escape') return;
+            // GameView's window handler toggles pause on Escape; the inventory owns it first.
+            event.stopPropagation();
+            setInventoryOpen(false);
           }}
         >
           <div className="overlay-card weapon-dialog">
