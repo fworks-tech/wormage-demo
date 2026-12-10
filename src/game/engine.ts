@@ -5,6 +5,7 @@ import {
   CAVE_MOB_GAP,
   CAVE_TEAM_GAP,
   CHARGE_SECONDS,
+  CRUST_MIN,
   DIFFICULTY,
   GRAVITY,
   JUMP_REACH,
@@ -1082,7 +1083,11 @@ export class GameEngine {
     const teamSize = this.config.wormsPerTeam ?? 3;
     const count = teamSize * 4;
     const center = WORLD_W / 2;
-    for (let i = 0; i < count; i += 1) {
+    // Mobs are subsoil creatures (#480): on cave maps they all spawn below
+    // the crust and climb out over turns; the surface band below is only the
+    // fallback (island has no caverns, or the subsoil runs out of room).
+    let placed = this.terrain.chambers.length > 0 ? this.spawnSubsoilMobs(count) : 0;
+    for (let i = placed; i < count; i += 1) {
       let x = center;
       const isClear = (candidate: number) => {
         const clearOfWorms = this.teams.every((t) => t.worms.every((w) => Math.abs(w.x - candidate) >= 60));
@@ -1108,28 +1113,67 @@ export class GameEngine {
       this.mobs.push(this.newMob(x, ground(x) - MOB.radius));
     }
 
-    // Cavern mobs are underground creatures that climb toward the surface
-    // over turns (#477); two per match where chambers exist (island: none).
-    // They stay away from teams that spawned underground (#425): a mob at the
-    // team's feet would attack on turn 1.
-    let caveMobs = 2;
-    const caveChambers = new Set(this.caveTeams.values());
-    for (const chamber of this.terrain.chambers) {
-      if (caveMobs <= 0) break;
-      if (caveChambers.has(chamber)) continue;
-      for (let tries = 0; tries < 4; tries += 1) {
-        const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
-        const floor = this.caveFloor(chamber, x);
-        if (floor === null) continue;
-        const y = floor - MOB.radius;
-        if (this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < CAVE_MOB_GAP))) continue;
-        if (this.loot.some((item) => Math.hypot(item.x - x, item.y - y) < 48)) continue;
-        if (this.mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 48)) continue;
-        this.mobs.push(this.newMob(x, y));
-        caveMobs -= 1;
-        break;
+  }
+
+  /**
+   * First standable tunnel floor under the crust at a column (#480): the
+   * air-to-solid transition below CRUST_MIN, with mob-height air above it.
+   * The surface top is excluded by the crust offset; deeper levels follow
+   * when a shallower interior is too low at this x.
+   */
+  private tunnelFloorAt(x: number): number | null {
+    const surface = this.terrain.groundY(x, 120, this.terrain.waterY - 120);
+    if (surface === null) return null;
+    let inAir = false;
+    for (let y = surface + CRUST_MIN; y < this.terrain.waterY - MOB.radius * 2; y += 4) {
+      if (!this.terrain.isSolid(x, y)) {
+        inAir = true;
+      } else if (inAir) {
+        if (this.mobFits(x, y)) return y;
+        inAir = false;
       }
     }
+    return null;
+  }
+
+  /**
+   * Place up to `count` mobs underground (#480): chamber floors first
+   * (widest first), then tunnel floors anywhere. Spots keep 48 px from other
+   * mobs/loot, CAVE_MOB_GAP from worms, and clear of shaft mouths and
+   * cave-team chambers so nobody wakes at a worm's feet (#425).
+   */
+  private spawnSubsoilMobs(count: number): number {
+    const rng = this.rng;
+    let placed = 0;
+    const clearSpot = (x: number, y: number) =>
+      this.clearOfShafts(x) &&
+      !this.teams.some((t) => t.worms.some((w) => Math.hypot(w.x - x, w.y - y) < CAVE_MOB_GAP)) &&
+      !this.loot.some((item) => Math.hypot(item.x - x, item.y - y) < 48) &&
+      !this.mobs.some((mob) => Math.hypot(mob.x - x, mob.y - y) < 48);
+    const caveChambers = new Set(this.caveTeams.values());
+    for (const chamber of this.terrain.chambers) {
+      if (placed >= count) break;
+      if (caveChambers.has(chamber)) continue;
+      for (let tries = 0; tries < 40 && placed < count; tries += 1) {
+        const x = chamber.x + (rng() - 0.5) * Math.max(20, chamber.width - 60);
+        const floor = this.caveFloor(chamber, x);
+        if (floor === null || !this.mobFits(x, floor)) continue;
+        const y = floor - MOB.radius;
+        if (!clearSpot(x, y)) continue;
+        this.mobs.push(this.newMob(x, y));
+        placed += 1;
+      }
+    }
+    for (let tries = 0; tries < 300 && placed < count; tries += 1) {
+      const x = 60 + rng() * (WORLD_W - 120);
+      const floor = this.tunnelFloorAt(x);
+      if (floor === null) continue;
+      const y = floor - MOB.radius;
+      if (!clearSpot(x, y)) continue;
+      this.mobs.push(this.newMob(x, y));
+      placed += 1;
+    }
+    return placed;
   }
 
   private hostilePhase(): void {
