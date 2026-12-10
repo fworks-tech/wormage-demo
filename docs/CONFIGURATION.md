@@ -43,8 +43,9 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `WORM.jumpVelocity` | 300 | px/s | jump start only from the ground; one jump per landing |
 | `WORM.jumpPush` | 180 | px/s | horizontal carry of a jump, and the air-steer speed while holding a direction |
 | `JUMP_REACH` | ≈58 | px | peak jump height, derived from `jumpVelocity` and `GRAVITY`; one jump is the walkable climb limit |
-| `AI.jumpWindowSeconds` | 6 | s | a blocked AI walk may keep jumping before it shoots from where it stands |
+| `AI.jumpWindowSeconds` | 2 | s | a blocked AI walk may keep jumping before it shoots from where it stands |
 | `AI.ropeWindowSeconds` | 4 | s | how long the AI may try to rope over a ledge before it gives up |
+| `AI.maxPlanAttemptsPerTurn` | 3 | plans | planner adoptions that may die without firing in one CPU turn before passing instead of re-planning (#451) |
 | `AI.aimRadiansPerSecond` | 8.5 | rad/s | CPU reticle slew rate; the CPU fires only once the reticle matches the plan |
 | `WORM.maxHp` | 100 | HP | per worm |
 | `WORM.fallSafePx` | 150 | px | free fall before damage |

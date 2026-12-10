@@ -19,6 +19,7 @@ const GAME_UNIT = [
   'tests/unit/cpuNoPlan.test.ts',
   'tests/unit/cpuSalvage.test.ts',
   'tests/unit/cpuSalvageBound.test.ts',
+  'tests/unit/cpuStuckHole.test.ts',
   'tests/unit/debugLog.test.ts',
   'tests/unit/debugOverlay.test.ts',
   'tests/unit/design-system.test.ts',

@@ -142,6 +142,12 @@ export const AI = {
   jumpWindowSeconds: 2,
   /** How long the AI may try to climb a ledge with the rope before it gives up. */
   ropeWindowSeconds: 4,
+  /**
+   * Per-turn budget of planner adoptions that die without firing (#451).
+   * Movement resets the per-position salvage shot bound, so without this cap
+   * a trapped worm cycles walk → aim → salvage → replan until the clock ends.
+   */
+  maxPlanAttemptsPerTurn: 3,
   /** Maximum CPU reticle rotation speed, in radians per second. */
   aimRadiansPerSecond: 8.5,
   /** Whether to veto candidate shots that would hurt allies/self beyond tolerance. */
