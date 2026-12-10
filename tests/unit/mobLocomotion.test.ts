@@ -110,18 +110,125 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.y + mob.radius).toBe(352);
   });
 
-  test('an 80 px face is beyond jump reach and cancels the order (#479 review)', () => {
+  test('scripted jump flight spends the order budget (#482 review)', () => {
     const engine = new GameEngine(config());
-    buildTerrain(engine, (x) => (x < 700 ? 400 : 320));
-    const mob = isolate(engine, 1000, 320);
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    // Step only until the jump lands: afterwards the mob walks on and
+    // spends the remaining budget for unrelated reasons.
+    for (let i = 0; i < 120 && mob.jumpAttempts === 0; i += 1) engine.update(DT);
+    for (let i = 0; i < 120 && !mob.onGround; i += 1) engine.update(DT);
+
+    expect(mob.y + mob.radius).toBe(352);
+    expect(mob.x).toBeGreaterThan(700);
+    // Every px travelled since the order (walking + flight) is charged:
+    // the remaining budget is the 240 px order cap minus total displacement.
+    expect(mob.moveLeft).toBeLessThanOrEqual(MOB.speed * MOB.orderSeconds - (mob.x - 600) + 1);
+  });
+
+  test('a hostile order mid-flight keeps the scripted jump target (#482 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+    const jumpTargets = (
+      engine as unknown as { mobJumpTargets: Map<number, { cx: number; floor: number }> }
+    ).mobJumpTargets;
+
+    engine.endTurn();
+    for (let i = 0; i < 120 && (mob.jumpAttempts === 0 || mob.onGround); i += 1) engine.update(DT);
+    expect(mob.onGround).toBe(false);
+    expect(jumpTargets.has(mob.id)).toBe(true);
+
+    // Turn change orders the mob again while the arc is still airborne.
+    engine.endTurn();
+    expect(jumpTargets.has(mob.id)).toBe(true);
+
+    for (let i = 0; i < 120 && !mob.onGround; i += 1) engine.update(DT);
+    expect(mob.y + mob.radius).toBe(352);
+    expect(mob.x).toBeGreaterThan(700);
+  });
+
+  test('a bite order mid-flight also keeps the scripted jump target (#482 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+    const jumpTargets = (
+      engine as unknown as { mobJumpTargets: Map<number, { cx: number; floor: number }> }
+    ).mobJumpTargets;
+
+    engine.endTurn();
+    for (let i = 0; i < 120 && (mob.jumpAttempts === 0 || mob.onGround); i += 1) engine.update(DT);
+    expect(mob.onGround).toBe(false);
+
+    // Put the target worm in bite range of the airborne mob, then let the
+    // turn change issue the order: the bite lands, but the in-flight
+    // landing target must survive (only knockback cancels it).
+    const target = engine.teams[0].worms[0];
+    target.x = mob.x + 20;
+    target.y = mob.y;
+    const hpBefore = target.hp;
+    engine.endTurn();
+
+    expect(target.hp).toBe(hpBefore - MOB.damage);
+    expect(jumpTargets.has(mob.id)).toBe(true);
+  });
+
+  test('a pathed mob does not snap into a wall face it cannot stand beside (#482 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 600 : 400));
+    const mob = isolate(engine, 1000, 400);
+    mob.x = 690;
+    mob.y = 600 - mob.radius;
+
+    engine.endTurn();
+    // Stored route along the plateau, as if planned before a fall dropped
+    // the mob to the floor below: feet far under the route floor.
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 175, floor: 400 },
+        { cx: 200, floor: 400 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 400,
+    });
+    mob.moveLeft = MOB.speed * MOB.orderSeconds;
+    mob.onGround = true;
+
+    step(engine, 0.5);
+
+    // The wall column at x=700 has rock where the body would stand on the
+    // snapped floor: the order stops instead of embedding the mob in it.
+    expect(mob.x).toBeLessThan(700);
+    expect(mob.y + mob.radius).toBe(600);
+    expect(mob.moveLeft).toBe(0);
+  });
+
+  test('a 130 px face is beyond mob jump reach and cancels the order (#479 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 270));
+    const mob = isolate(engine, 1000, 270);
     mob.x = 600;
     mob.y = 400 - mob.radius;
 
     engine.endTurn();
     step(engine, 4);
 
-    // Jump apex is ~58 px: an 80 px rise can never be mounted, so the mob
-    // gives up below the face instead of spending jump attempts.
+    // The mob jump apex is ~83 px: a 130 px rise can never be mounted, so the
+    // mob gives up below the face instead of spending jump attempts.
     expect(mob.x).toBeLessThan(700);
     expect(mob.y + mob.radius).toBe(400);
     expect(mob.moveLeft).toBe(0);
@@ -134,8 +241,8 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mobReachable(low.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 352 - MOB.radius })).toBe(true);
 
     const tall = new GameEngine(config());
-    buildTerrain(tall, (x) => (x < 700 ? 400 : 320));
-    expect(mobReachable(tall.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 320 - MOB.radius })).toBe(false);
+    buildTerrain(tall, (x) => (x < 700 ? 400 : 270));
+    expect(mobReachable(tall.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 270 - MOB.radius })).toBe(false);
   });
 
   test('mobReachable rejects a ledge jump under a low ceiling (#479 review)', () => {
@@ -217,10 +324,81 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.x).toBeGreaterThan(630);
   });
 
+  test('all mobs spawn in the subsoil on a cave map (#480)', () => {
+    const engine = new GameEngine(config({ map: 'desert', wormsPerTeam: 3, hotseat: false }));
+    expect(engine.mobs).toHaveLength(12);
+    for (const mob of engine.mobs) {
+      const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+      expect(surface).not.toBeNull();
+      // Below the crust line: no surface spawns on cave maps.
+      expect(mob.y + mob.radius).toBeGreaterThan(surface! + 48);
+    }
+  });
+
+  test('subsoil mobs reach a surface target on every cave map (#480)', () => {
+    for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
+      for (const seed of [4242, 777]) {
+        const engine = new GameEngine(config({ map, seed, wormsPerTeam: 2, hotseat: true }));
+        const skyGround = (x: number) => engine.terrain.groundY(x, 120, engine.terrain.waterY - 120);
+        for (const team of engine.teams) {
+          for (const worm of team.worms) worm.alive = false;
+        }
+        const target = engine.teams[0].worms[0];
+        target.alive = true;
+        target.hp = 9999;
+        target.x = 1920;
+        target.y = skyGround(1920) ?? 400;
+        const distant = engine.teams[1].worms[0];
+        distant.alive = true;
+        distant.hp = 9999;
+        distant.x = 3600;
+        distant.y = skyGround(3600) ?? 400;
+        const starts = new Map(engine.mobs.map((m) => [m.id, { x: Math.round(m.x), y: Math.round(m.y) }]));
+        const arrived = new Set<number>();
+        for (let turn = 0; turn < 60 && arrived.size < engine.mobs.length; turn += 1) {
+          engine.endTurn();
+          step(engine, 2.5);
+          for (const mob of engine.mobs) {
+            const surface = skyGround(mob.x);
+            if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1) arrived.add(mob.id);
+          }
+        }
+        const stuck = engine.mobs
+          .filter((m) => !arrived.has(m.id))
+          .map((m) => `#${m.id} start=${JSON.stringify(starts.get(m.id))} end=(${Math.round(m.x)},${Math.round(m.y)}) alive=${m.alive}`);
+        expect(stuck, `${map} seed ${seed} mobs that never surfaced: ${stuck.join('; ')}`).toEqual([]);
+      }
+    }
+  }, 180000);
+
+  test('every cave map fits the full mob count underground (#480)', () => {
+    for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
+      for (const seed of [4242, 777, 31337]) {
+        const engine = new GameEngine(config({ map, seed, wormsPerTeam: 4, hotseat: false }));
+        expect(engine.mobs, `${map} seed ${seed}`).toHaveLength(16);
+        for (const mob of engine.mobs) {
+          const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+          expect(surface, `${map} seed ${seed}`).not.toBeNull();
+          expect(mob.y + mob.radius, `${map} seed ${seed}`).toBeGreaterThan(surface! + 48);
+        }
+      }
+    }
+  });
+
+  test('island matches still spawn mobs on the surface (#480)', () => {
+    const engine = new GameEngine(config({ map: 'island', wormsPerTeam: 3, hotseat: false }));
+    expect(engine.mobs).toHaveLength(12);
+    for (const mob of engine.mobs) {
+      const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+      expect(surface).not.toBeNull();
+      expect(Math.abs(mob.y + mob.radius - surface!)).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('cavern mobs spawn underground in a two-team cave match', () => {
     const engine = new GameEngine(config({ map: 'desert', wormsPerTeam: 3 }));
-    const surfaceMobs = 3 * 4;
-    expect(engine.mobs.length).toBeGreaterThan(surfaceMobs);
+    // #480: the full count spawns subsoil now, no surface extras on top.
+    expect(engine.mobs.length).toBe(12);
     const underground = engine.mobs.some((mob) => {
       const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
       return surface !== null && mob.y + mob.radius > surface + 48;

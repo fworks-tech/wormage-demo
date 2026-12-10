@@ -4,6 +4,7 @@ import {
   BOUNCE,
   GRAVITY,
   JUMP_REACH,
+  MOB_JUMP_REACH,
   MOB,
   PREVIEW_SECONDS,
   PROJECTILE_GRAVITY,
@@ -1083,8 +1084,8 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
     }
     if (next === null || next > terrain.waterY - 30) return false;
     // Drops of any height are fallable; a single-step rise must be walkable
-    // or within jump reach (a >JUMP_REACH face cannot be mounted, #479 review).
-    if (ground - next > JUMP_REACH) return false;
+    // or within mount reach (a taller face cannot be mounted, #479/#480).
+    if (ground - next > MOB_JUMP_REACH) return false;
     if (ground - next > MOB.maxGroundStep) {
       // Jump step: the takeoff column must stay clear up to the height the
       // body reaches while rising along the face (its lowest side sample
@@ -1095,13 +1096,116 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
         if (terrain.isSolid(prevX, yy)) return false;
       }
     }
-    for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
+    for (let dy = 4; dy <= MOB.radius + 2; dy += 4) {
       if (terrain.isSolid(x, next - dy)) return false;
     }
     y = next - MOB.radius;
     ground = next;
   }
   return Math.abs(ground - to.y) <= MOB.maxGroundStep;
+}
+
+/**
+ * Floor-graph BFS route for a mob (#480): nodes are standable floors per 4px
+ * column (mob-height air above), edges mirror walkMob transitions (walk
+ * steps, jump rises within mount reach with takeoff clearance, drops of any
+ * height), so a subsoil mob finds the ramps a greedy horizontal order
+ * misses. Returns the nodes after the start, goal last; empty when no path
+ * exists and the caller keeps its greedy direction. Deterministic.
+ * `floorCache` is shared across the mobs of one hostile phase; terrain
+ * changes between turns rebuild it.
+ */
+export function mobPath(
+  terrain: AiTerrain,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  floorCache: Map<number, number[]> = new Map(),
+): Array<{ cx: number; floor: number }> {
+  const maxCx = Math.ceil(WORLD_W / 4) - 1;
+  const columnOf = (x: number) => Math.max(0, Math.min(maxCx, Math.floor(x / 4)));
+  const centerOf = (cx: number) => cx * 4 + 2;
+  const floorsAt = (cx: number): number[] => {
+    const cached = floorCache.get(cx);
+    if (cached) return cached;
+    const x = centerOf(cx);
+    const floors: number[] = [];
+    let prevAir = false;
+    for (let y = 0; y < terrain.waterY; y += 4) {
+      const solid = terrain.isSolid(x, y);
+      if (solid && prevAir) {
+        // Every air-to-solid transition is a standable top (#480): trench
+        // slopes pinch vertically below any full-body check, yet walkMob
+        // traverses them along the diagonal in its normal branch.
+        floors.push(y);
+      }
+      prevAir = !solid;
+    }
+    floorCache.set(cx, floors);
+    return floors;
+  };
+  const nearestFloor = (cx: number, feetY: number): number | null => {
+    let best: number | null = null;
+    for (const f of floorsAt(cx)) {
+      if (best === null || Math.abs(f - feetY) < Math.abs(best - feetY)) best = f;
+    }
+    return best;
+  };
+  const startCx = columnOf(from.x);
+  const goalCx = columnOf(to.x);
+  const startFloor = nearestFloor(startCx, from.y + MOB.radius);
+  const goalFloor = nearestFloor(goalCx, to.y);
+  if (startFloor === null || goalFloor === null) return [];
+  const isGoal = (cx: number, floor: number) =>
+    floor === goalFloor && Math.abs(centerOf(cx) - to.x) <= MOB.attackRange;
+  if (isGoal(startCx, startFloor)) return [];
+
+  const keyOf = (cx: number, floor: number) => cx * 4096 + floor / 4;
+  const startKey = keyOf(startCx, startFloor);
+  const parent = new Map<number, number>([[startKey, -1]]);
+  const queue: Array<{ cx: number; floor: number }> = [{ cx: startCx, floor: startFloor }];
+  let goalKey: number | null = null;
+  for (let head = 0; head < queue.length && goalKey === null; head += 1) {
+    const cur = queue[head];
+    for (const ncx of [cur.cx - 1, cur.cx + 1]) {
+      if (ncx < 0 || ncx > maxCx) continue;
+      for (const nf of floorsAt(ncx)) {
+        const rise = cur.floor - nf;
+        if (rise > MOB_JUMP_REACH || nf > terrain.waterY - 30) continue;
+        // No intermediate floor in the neighbor column between takeoff and
+        // landing (#480): a drop beside a continuing slab is a wall, and a
+        // jump past an intermediate floor would land on it instead.
+        if (floorsAt(ncx).some((f) => f > Math.min(cur.floor, nf) && f < Math.max(cur.floor, nf))) continue;
+        // Drop edges need open air at takeoff-feet level in the neighbor
+        // column (#480): a floor far below beside continuous rock is not a
+        // ledge to walk off, it is a wall.
+        if (nf > cur.floor && terrain.isSolid(centerOf(ncx), cur.floor)) continue;
+        // No takeoff-clearance check on graph jump edges (#480): planned
+        // jumps fly scripted arcs that ignore bonk, so a slab overhead at
+        // the takeoff column does not make the edge unexecutable.
+        const nk = keyOf(ncx, nf);
+        if (parent.has(nk)) continue;
+        parent.set(nk, keyOf(cur.cx, cur.floor));
+        if (isGoal(ncx, nf)) {
+          goalKey = nk;
+          break;
+        }
+        queue.push({ cx: ncx, floor: nf });
+      }
+      if (goalKey !== null) break;
+    }
+  }
+  if (goalKey === null) return [];
+  const keys: number[] = [];
+  let k = goalKey;
+  while (k !== startKey) {
+    keys.push(k);
+    const p = parent.get(k);
+    if (p === undefined || p < 0) return [];
+    k = p;
+  }
+  keys.push(startKey);
+  keys.reverse();
+  return keys.map((key) => ({ cx: Math.floor(key / 4096), floor: (key % 4096) * 4 }));
 }
 
 /**
