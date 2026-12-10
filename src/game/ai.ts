@@ -1069,6 +1069,7 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
   let x = from.x;
   let y = from.y;
   while (dir !== 0 && (dir > 0 ? x < to.x : x > to.x)) {
+    const prevX = x;
     x = dir > 0 ? Math.min(x + 4, to.x) : Math.max(x - 4, to.x);
     // Like walkMob: a scan starting inside ceiling rock rescans from the
     // mob's own open level instead of mistaking the roof for the floor.
@@ -1084,6 +1085,16 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
     // Drops of any height are fallable; a single-step rise must be walkable
     // or within jump reach (a >JUMP_REACH face cannot be mounted, #479 review).
     if (ground - next > JUMP_REACH) return false;
+    if (ground - next > MOB.maxGroundStep) {
+      // Jump step: the takeoff column must stay clear up to the height the
+      // body reaches while rising along the face (its lowest side sample
+      // just clearing the ledge top), or a ceiling bonk makes it impossible
+      // (#479 review). Destination headroom below is checked separately.
+      const clearanceTop = next - MOB.radius * 1.6;
+      for (let yy = ground - 4; yy >= clearanceTop; yy -= 4) {
+        if (terrain.isSolid(prevX, yy)) return false;
+      }
+    }
     for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
       if (terrain.isSolid(x, next - dy)) return false;
     }

@@ -138,6 +138,22 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mobReachable(tall.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 320 - MOB.radius })).toBe(false);
   });
 
+  test('mobReachable rejects a ledge jump under a low ceiling (#479 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    // Ceiling band at y328-344 over the approach, open sky over the ledge:
+    // the destination fits, but the jump bonks before it can mount.
+    const cell = WORLD_W / COLS;
+    for (let cx = 0; cx < COLS && cx * cell < 700; cx += 1) {
+      for (let cy = Math.floor(328 / cell); cy <= Math.floor(344 / cell); cy += 1) {
+        engine.terrain.mask[cy * COLS + cx] = 1;
+      }
+    }
+    expect(
+      mobReachable(engine.terrain, { x: 600, y: 400 - MOB.radius }, { x: 720, y: 352 - MOB.radius }),
+    ).toBe(false);
+  });
+
   test('gives up after its jump attempts against a tall wall', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 400 : 200));
