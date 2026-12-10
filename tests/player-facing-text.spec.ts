@@ -94,8 +94,9 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
 
   await page.getByTestId('btn-settings').click();
   await expect(page.getByTestId('settings-dialog')).toContainText(
-    'Tune the rules. Your next match will use them.',
+    'These apply to every match.',
   );
+  await expect(page.getByTestId('settings-dialog').locator('.eyebrow')).toHaveText('Options');
   await expectSingleColumn(page.getByTestId('settings-dialog').locator('.overlay-actions'));
   await expectWidthAtMost(page.getByTestId('settings-dialog'), 420);
   await page.getByTestId('btn-close-settings').click();
@@ -117,6 +118,7 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
   await page.getByTestId('btn-close-online').click();
 
   await page.getByTestId('btn-play').click();
+  await expect(page.getByTestId('deathmatch-dialog')).toContainText('Set up your match');
   await page.getByTestId('btn-start-match').click();
   await expect(page.getByTestId('arena').locator('canvas')).toBeVisible();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));

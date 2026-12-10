@@ -54,38 +54,43 @@ const exitFullscreen = async (page: Page) => {
   await expect.poll(() => page.evaluate(() => Boolean(document.fullscreenElement))).toBe(false);
 };
 
-test('Settings from the New Game menu persist into the next match', async ({ page }) => {
+test('match setup persists into the next match', async ({ page }) => {
   await page.goto('/demo?seed=4242');
-  await page.getByTestId('btn-settings').click();
-  await expect(page.getByTestId('settings-dialog')).toBeVisible();
-
-  await page.getByTestId('input-turn-seconds').fill('30');
-  await page.getByTestId('select-wind').selectOption('strong');
-  await page.getByTestId('btn-save-settings').click();
-  await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
-
   await page.getByTestId('btn-play').click();
+  await expect(page.getByTestId('deathmatch-dialog')).toBeVisible();
+
+  await page.getByText('Advanced options').click();
+  await page.getByTestId('input-turn-seconds').fill('30');
+  await page.getByTestId('seg-wind-strong').click();
   await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
   expect((await snapshot(page)).turnSeconds).toBe(30);
 
   await page.goto('/demo?seed=4242');
-  await page.getByTestId('btn-settings').click();
+  await page.getByTestId('btn-play').click();
+  await page.getByText('Advanced options').click();
   await expect(page.getByTestId('input-turn-seconds')).toHaveValue('30');
-  await expect(page.getByTestId('select-wind')).toHaveValue('strong');
+  await expect(page.getByTestId('seg-wind-strong')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('difficulty and sound persist across a reload', async ({ page }) => {
   await page.goto('/demo?seed=4242');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('seg-difficulty-elite').click();
+  await page.getByTestId('btn-start-match').click();
+  await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
+
+  await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-settings').click();
-  await page.getByTestId('select-difficulty').selectOption('elite');
-  await page.getByTestId('toggle-sound').uncheck();
+  await page.getByTestId('seg-sound-off').click();
   await page.getByTestId('btn-save-settings').click();
 
   await page.reload();
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByTestId('seg-difficulty-elite')).toHaveAttribute('aria-checked', 'true');
+  await page.getByTestId('btn-close-deathmatch').click();
   await page.getByTestId('btn-settings').click();
-  await expect(page.getByTestId('select-difficulty')).toHaveValue('elite');
-  await expect(page.getByTestId('toggle-sound')).not.toBeChecked();
+  await expect(page.getByTestId('seg-sound-off')).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a rebound fire key persists and fires the next match', async ({ page }) => {
@@ -216,23 +221,20 @@ test('arrow keys keep moving and aiming after the movement keys are rebound', as
   await page.keyboard.up('ArrowUp');
 });
 
-test('settings saved while paused apply to the next match only', async ({ page }) => {
+test('settings saved while paused apply live without changing the match', async ({ page }) => {
   await startMatch(page);
   expect((await snapshot(page)).turnSeconds).toBe(45);
 
   await page.keyboard.press('p');
   await page.getByTestId('btn-settings').click();
-  await page.getByTestId('input-turn-seconds').fill('30');
+  await page.getByTestId('seg-hud-density-full').click();
   await page.getByTestId('btn-save-settings').click();
-  await expect(page.getByTestId('btn-restart')).toBeVisible();
+  await expect(page.getByTestId('btn-resume')).toBeVisible();
   expect((await snapshot(page)).turnSeconds).toBe(45);
 
-  await page.getByTestId('btn-restart').click();
-  await page.waitForFunction(() => {
-    const state = (window as never as { __WORMAGE__?: { snapshot: () => Snapshot } }).__WORMAGE__;
-    return state ? state.snapshot().turn === 1 && state.snapshot().turnSeconds === 30 : false;
-  });
-  expect((await snapshot(page)).turnSeconds).toBe(30);
+  await page.getByTestId('btn-resume').click();
+  // Full density shows the enemy panel that compact replaces with a badge.
+  await expect(page.getByTestId('team-panel-1')).toBeVisible();
 });
 
 test('Restart Match starts a fresh match from the pause card', async ({ page }) => {
@@ -399,5 +401,5 @@ test('Escape closes a panel on the New Game card', async ({ page }) => {
   await expect(page.getByTestId('settings-dialog')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('settings-dialog')).toHaveCount(0);
-  await expect.poll(() => focusedText(page)).toBe('Settings');
+  await expect.poll(() => focusedText(page)).toBe('Options');
 });

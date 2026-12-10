@@ -39,17 +39,20 @@ test('project landing summarizes status and roadmap', async ({ page }) => {
 
 test('@smoke match settings persist after reload', async ({ page }) => {
   await page.goto('/demo');
-  await page.getByTestId('btn-settings').click();
+  await page.getByTestId('btn-play').click();
 
-  await page.getByTestId('select-wind').selectOption('strong');
-  await page.getByTestId('select-difficulty').selectOption('rookie');
+  await page.getByTestId('seg-difficulty-rookie').click();
+  await page.getByText('Advanced options').click();
+  await page.getByTestId('seg-wind-strong').click();
   await page.getByTestId('input-turn-seconds').fill('60');
-  await page.getByTestId('btn-save-settings').click();
+  await page.getByTestId('btn-start-match').click();
+  await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 
   await page.reload();
-  await page.getByTestId('btn-settings').click();
-  await expect(page.getByTestId('select-wind')).toHaveValue('strong');
-  await expect(page.getByTestId('select-difficulty')).toHaveValue('rookie');
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByTestId('seg-difficulty-rookie')).toHaveAttribute('aria-checked', 'true');
+  await page.getByText('Advanced options').click();
+  await expect(page.getByTestId('seg-wind-strong')).toHaveAttribute('aria-checked', 'true');
   await expect(page.getByTestId('input-turn-seconds')).toHaveValue('60');
 });
 
