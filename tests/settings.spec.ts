@@ -331,6 +331,9 @@ test('a retained per-team CPU style is visible and resettable', async ({ page })
   // The engine runs team 2 as Devil; the setup must show it, not just the default.
   const reset = page.getByTestId('btn-reset-team-profile-1');
   await expect(reset).toContainText('Devil');
+  // Re-picking the already-shown global style is a no-op, not a hidden reset.
+  await page.getByTestId('seg-cpu-style-textbook').click();
+  await expect(reset).toContainText('Devil');
   await reset.click();
   await expect(reset).toHaveCount(0);
 });

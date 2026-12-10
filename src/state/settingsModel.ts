@@ -97,7 +97,11 @@ export function loadStoredSettings(store: Pick<Storage, 'getItem'>): StoredSetti
   for (const key of [SETTINGS_V2_KEY, SETTINGS_V1_KEY]) {
     try {
       const raw = store.getItem(key);
-      if (raw) return migrateSettings(JSON.parse(raw));
+      if (!raw) continue;
+      const parsed: unknown = JSON.parse(raw);
+      // A parseable non-record (null, [], 42) is as unusable as bad JSON.
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) continue;
+      return migrateSettings(parsed);
     } catch {
       // unreadable record or unavailable storage: try the next saved format
     }

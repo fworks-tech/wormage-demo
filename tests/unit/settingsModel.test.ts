@@ -109,6 +109,14 @@ describe('loadStoredSettings and saveStoredSettings', () => {
     expect(stored.preferences.sound).toBe(false);
   });
 
+  test('a parseable non-record v2 also recovers v1', () => {
+    const store = fakeStore({
+      [SETTINGS_V2_KEY]: 'null',
+      [SETTINGS_V1_KEY]: JSON.stringify({ wind: 'off' }),
+    });
+    expect(loadStoredSettings(store).match.wind).toBe('off');
+  });
+
   test('save writes v2 and a failing store does not throw', () => {
     const store = fakeStore();
     saveStoredSettings(store, splitSettings(DEFAULT_SETTINGS));

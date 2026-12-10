@@ -55,7 +55,11 @@ function CpuFields({ settings, onChange }: SectionProps) {
             label: CPU_PROFILES[key].label,
             hint: CPU_PROFILES[key].blurb,
           }))}
-          onChange={(value) => onChange({ ...settings, cpuProfile: value, cpuProfiles: undefined })}
+          onChange={(value) => {
+            // Re-picking the shown style is not a reset; per-team overrides have their own button.
+            if (value === (settings.cpuProfile ?? 'textbook')) return;
+            onChange({ ...settings, cpuProfile: value, cpuProfiles: undefined });
+          }}
         />
         <p className="muted small">{CPU_PROFILES[settings.cpuProfile ?? 'textbook'].blurb}</p>
       </section>
