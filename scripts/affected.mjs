@@ -24,6 +24,7 @@ const GAME_UNIT = [
   'tests/unit/design-system.test.ts',
   'tests/unit/engine.test.ts',
   'tests/unit/humanCount.test.ts',
+  'tests/unit/menuCamera.test.ts',
   'tests/unit/mines.test.ts',
   'tests/unit/mobThreat.test.ts',
   'tests/unit/onlineResult.test.ts',
@@ -127,7 +128,7 @@ const RULES = [
     e2e: ['tests/fullscreen.spec.ts', 'tests/pwa.spec.ts'],
   },
   { files: ['src/ui/MainMenu.tsx'], unit: [], e2e: ['tests/data.spec.ts', 'tests/fullscreen.spec.ts', 'tests/player-facing-text.spec.ts', 'tests/menu.spec.ts'] },
-  { files: ['src/ui/MenuBackdrop.tsx', 'src/ui/menuCamera.ts'], unit: ['tests/unit/menuCamera.test.ts'], e2e: ['tests/menu.spec.ts'] },
+  { files: ['src/ui/MenuBackdrop.tsx', 'src/ui/menuCamera.ts'], unit: ['tests/unit/menuCamera.test.ts'], e2e: ['tests/menu.spec.ts', 'tests/player-facing-text.spec.ts'] },
   // Every gameplay spec starts by clicking Start Game on this screen.
   { files: ['src/ui/NewGameMenu.tsx'], unit: [], e2e: UI_E2E },
   { files: ['src/ui/MatchSetupFields.tsx', 'src/ui/GeneralSettingsFields.tsx'], unit: [], e2e: ['tests/player-facing-text.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
