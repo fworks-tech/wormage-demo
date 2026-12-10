@@ -50,6 +50,15 @@ export const MAP_SCENE_TOKENS = {
     subsoil: ['--arctic-subsoil-top', '--arctic-subsoil-mid', '--arctic-subsoil-deep'],
     mote: '--arctic-cave-mote',
   },
+  highlands: {
+    sky: ['--highlands-sky-top', '--highlands-sky-mid', '--highlands-sky-horizon', '--highlands-sky-sunset'],
+    soil: ['--highlands-soil-top', '--highlands-soil-mid', '--highlands-soil-deep', '--highlands-soil-bottom'],
+    grass: ['--highlands-grass-shadow', '--highlands-grass-deep', '--highlands-grass'],
+    shelfSoil: ['--highlands-soil-top', '--highlands-soil-mid', '--highlands-soil-deep'],
+    shelfGrass: ['--highlands-grass-shadow', '--highlands-grass-deep', '--highlands-grass-shadow'],
+    subsoil: ['--highlands-subsoil-top', '--highlands-subsoil-mid', '--highlands-subsoil-deep'],
+    mote: '--highlands-cave-mote',
+  },
 } as const;
 
 export type MapSceneTokens = (typeof MAP_SCENE_TOKENS)[keyof typeof MAP_SCENE_TOKENS];

@@ -11,7 +11,7 @@ All gameplay content lives under `src/content/` and is validated by Zod schemas 
 
 ## Adding a map theme
 
-Edit `Terrain` constructor in `src/game/terrain.ts` (theme tweaks surface amplitude/base height). Themes: island, mesa, canyon, desert, arctic.
+Edit `Terrain` constructor in `src/game/terrain.ts` (theme tweaks surface amplitude/base height). Themes: island, mesa, canyon, desert, arctic, highlands.
 
 ## Adding a mode
 

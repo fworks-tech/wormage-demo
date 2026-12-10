@@ -127,6 +127,21 @@
   --arctic-subsoil-mid: #17262c;
   --arctic-subsoil-deep: #081014;
   --arctic-cave-mote: #bfe8ff;
+  --highlands-sky-top: #142c40;
+  --highlands-sky-mid: #2c5366;
+  --highlands-sky-horizon: #6f97a1;
+  --highlands-sky-sunset: #c9a878;
+  --highlands-soil-top: #8a6b4f;
+  --highlands-soil-mid: #6c5039;
+  --highlands-soil-deep: #4a3628;
+  --highlands-soil-bottom: #2c211a;
+  --highlands-grass-shadow: #39512f;
+  --highlands-grass-deep: #4c6b3a;
+  --highlands-grass: #7ba14f;
+  --highlands-subsoil-top: #35302b;
+  --highlands-subsoil-mid: #201c18;
+  --highlands-subsoil-deep: #100e0c;
+  --highlands-cave-mote: #cfe8b0;
 
   /* Surface tints, scrims, and shadows are tokens too; don't repeat raw rgba() values below. */
   /* Prototype control states: rest fills, glow rings, and status kit from the design-system sheet. */

@@ -58,6 +58,7 @@ const GAMEVIEW_E2E = [
   'tests/data.spec.ts',
   'tests/fullscreen.spec.ts',
   'tests/landscape-gate.spec.ts',
+  'tests/map-themes.spec.ts',
   'tests/settings.spec.ts',
   'tests/speech.spec.ts',
   ...ONLINE_E2E,

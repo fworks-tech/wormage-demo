@@ -27,6 +27,7 @@ export const WATER_BY_MAP: Record<MapId, number> = {
   desert: 880,
   arctic: 720,
   canyon: 1150,
+  highlands: 820,
 };
 
 /** Sea level for a map, defaulting to the classic island line. */
@@ -83,6 +84,8 @@ export const CAVE_BY_MAP: Record<MapId, CaveLayout> = {
   desert: { levels: [130, 235], radius: [24, 32], depthSway: 26 },
   canyon: { levels: [130, 235], radius: [24, 32], depthSway: 24 },
   arctic: { levels: [140], radius: [26, 34], depthSway: 16 },
+  // Tall, steep peaks above two winding narrow levels.
+  highlands: { levels: [160, 280], radius: [22, 28], depthSway: 32 },
 };
 
 /** Cavern layout for a map, defaulting to island (no caverns) for unknown themes. */
@@ -387,7 +390,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
         ? merged.difficulty
         : 'veteran',
     sound: Boolean(merged.sound),
-    map: (['island','mesa','canyon','desert','arctic'] as const).includes(merged.map as any) ? merged.map : 'island',
+    map: (['island','mesa','canyon','desert','arctic','highlands'] as const).includes(merged.map as any) ? merged.map : 'island',
     mode: (['deathmatch','assassinate','sudden-death','fort'] as const).includes(merged.mode as any) ? merged.mode : 'deathmatch',
     loadout: (['default','heavy','scout'] as const).includes(merged.loadout as any) ? merged.loadout : 'default',
     wormsPerTeam: typeof merged.wormsPerTeam === 'number' ? Math.min(8, Math.max(1, Math.round(merged.wormsPerTeam))) : 3,

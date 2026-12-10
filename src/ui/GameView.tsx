@@ -3,7 +3,7 @@ import { GameEngine } from '../game/engine';
 import { ArenaRenderer } from '../game/renderer';
 import { flushDebugLog } from '../api/debugLog';
 import { SoundKit } from '../game/audio';
-import { AIM, FIXED_DT, HUD_DENSITIES, WEAPONS } from '../game/config';
+import { AIM, FIXED_DT, HUD_DENSITIES, WEAPONS, sanitizeSettings } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import type { GameEvent } from '../game/types';
@@ -237,6 +237,25 @@ export function GameView({
       return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : Math.floor(Math.random() * 1_000_000_000);
     })(),
   );
+  // `?map=canyon` mirrors `?seed` for local E2E runs; server settings stay authoritative
+  // online and a campaign stage owns its map, so the URL only overrides a free match.
+  const urlMapRef = useRef(
+    (() => {
+      // Storage can throw in private modes; then no stage pointer could have been saved either.
+      let campaign = false;
+      try {
+        campaign = Boolean(localStorage.getItem('wormage.currentStage'));
+      } catch {
+        // unreadable storage: treat as a free match
+      }
+      if (campaign) return undefined;
+      const raw = new URLSearchParams(window.location.search).get('map');
+      if (!raw) return undefined;
+      const map = sanitizeSettings({ map: raw as GameSettings['map'] }).map;
+      // An invalid value must not beat the saved setting with the sanitizer's island default.
+      return map === raw ? map : undefined;
+    })(),
+  );
 
   const setPause = useCallback((value: boolean) => {
     if (finishedRef.current) return;
@@ -321,7 +340,7 @@ export function GameView({
       difficulty: serverSettings?.difficulty ?? settings.difficulty,
       seed: resolvedSeed,
       wormsPerTeam: serverSettings?.wormsPerTeam ?? settings.wormsPerTeam ?? 3,
-      map: (serverSettings?.map as GameSettings['map']) ?? settings.map ?? 'island',
+      map: (serverSettings?.map as GameSettings['map']) ?? (online ? undefined : urlMapRef.current) ?? settings.map ?? 'island',
       mode: (serverSettings?.mode as GameSettings['mode']) ?? settings.mode ?? 'deathmatch',
       loadout: (serverSettings?.loadout as GameSettings['loadout']) ?? settings.loadout ?? 'default',
       hotseat: online ? true : settings.hotseat ?? false,

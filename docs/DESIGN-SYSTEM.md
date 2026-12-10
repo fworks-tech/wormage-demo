@@ -17,7 +17,7 @@ Wormage uses one interface palette across menus, dialogs, HUD, result screens an
 | Layout | `--space-*`, `--radius-*`, `--shadow-*`, `--z-*` | Consistent spacing rhythm, control/card shapes, depth and overlay order |
 | Interaction | `--focus-outline`, `--focus-offset`, `--motion-*` | Keyboard focus and short UI transitions |
 
-The five existing map presets keep their seeded terrain generation and gameplay geometry. Their sky/soil/grass palettes now distinguish Island, Mesa, Canyon, Desert and Arctic. `/project` and `/demo` reuse the same reduced-motion-aware, rotating arena backdrop. This is visual variety, not a new random-map setting or a change to match rules.
+The six existing map presets keep their seeded terrain generation and gameplay geometry. Their sky/soil/grass palettes now distinguish Island, Mesa, Canyon, Desert, Arctic and Highlands. `/project` and `/demo` reuse the same reduced-motion-aware, rotating arena backdrop. This is visual variety, not a new random-map setting or a change to match rules.
 
 The `/project` landing page and `/demo` entry share this design system. Keep their typography, colors, focus states and arena art aligned; do not create a separate marketing palette.
 

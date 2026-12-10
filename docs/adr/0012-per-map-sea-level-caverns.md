@@ -97,3 +97,7 @@ arena keeps visible water instead of drowning the map off-screen.
   walk to, muzzle and blast noise in line of sight, retaliation when hit, and
   fear at low HP that makes them flee. Alarm decays and draws no RNG, so seeded
   streams keep their draws, but mob movement changes: older replays return 409.
+- v10 adds the Highlands map: a tall, steep surface over two narrow winding
+  levels. Existing seeds generate identically, but a Lambda that does not know
+  the map would replay it as island, so the version is bumped and the usual
+  deploy order applies (Lambda first, then the frontend).

@@ -23,7 +23,7 @@ export const WeaponSchema = z.object({
   shield: z.number().min(0).optional(),
 });
 
-export const MapThemeSchema = z.enum(['island', 'mesa', 'canyon', 'desert', 'arctic']);
+export const MapThemeSchema = z.enum(['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands']);
 
 export const MapParamsSchema = z.object({
   roughness: z.number().min(0).max(2).default(1),

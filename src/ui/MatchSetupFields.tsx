@@ -14,6 +14,7 @@ const MAPS: { value: MapId; label: string }[] = [
   { value: 'canyon', label: 'Canyon' },
   { value: 'desert', label: 'Desert' },
   { value: 'arctic', label: 'Arctic' },
+  { value: 'highlands', label: 'Highlands' },
 ];
 
 const MODES: { value: ModeId; label: string; rule: string }[] = [

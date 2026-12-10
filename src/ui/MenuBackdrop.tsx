@@ -7,7 +7,7 @@ import { TerrainPainter } from '../game/terrain-painter';
 import { menuCamera } from './menuCamera';
 
 const SCENE_MS = 2000;
-const MAP_THEMES: MapId[] = ['island', 'mesa', 'canyon', 'desert', 'arctic'];
+const MAP_THEMES: MapId[] = ['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands'];
 
 interface Scene {
   seed: number;
