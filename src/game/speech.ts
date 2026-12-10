@@ -32,6 +32,8 @@ export interface Utterance {
   lineIndex?: number;
   /** Delayed conversation reply, scheduled by push() only if this opening line is admitted. */
   pendingReply?: PendingReply;
+  /** Monotonic per-queue id; the bubble latches its vertical placement per utterance. */
+  seq: number;
 }
 
 export interface SpeechView {
@@ -42,6 +44,8 @@ export interface SpeechView {
   x: number;
   y: number;
   color: string;
+  /** Utterance sequence id (see Utterance.seq). */
+  seq: number;
   phase: 'enter' | 'type' | 'hold' | 'exit';
   /** 0..1 progress within enter/exit; hold bobs in the view. */
   t: number;
@@ -160,8 +164,8 @@ export function speechFor(
     case 'mobDeath':
       return event.sourceTeam !== null && ctx.attackerWormId ? { kind: 'mobdeath', wormId: ctx.attackerWormId } : null;
     case 'gameover':
-      if (event.winnerTeamId === null || event.winnerTeamId !== ctx.wormTeam || !ctx.isHuman) return null;
-      return { kind: 'victory', wormId: ctx.winnerWormId ?? 'winner' };
+      if (event.winnerTeamId === null || event.winnerTeamId !== ctx.wormTeam || !ctx.isHuman || !ctx.winnerWormId) return null;
+      return { kind: 'victory', wormId: ctx.winnerWormId };
     default:
       return null;
   }
@@ -179,6 +183,7 @@ export class SpeechQueue {
   private readonly pendingReplies: PendingReply[] = [];
   private taunted = false;
   private firstKillDone = false;
+  private nextSeq = 0;
   private clock = 0;
 
   get active(): readonly Utterance[] {
@@ -274,6 +279,7 @@ export class SpeechQueue {
         x: u.x,
         y: u.y,
         color: u.color,
+        seq: u.seq,
         phase,
         t: Math.min(1, Math.max(0, t)),
       };
@@ -406,6 +412,7 @@ export class SpeechQueue {
       blips: 0,
       lineSlot,
       lineIndex,
+      seq: (this.nextSeq += 1),
     };
     // Death stays anchored where the worm fell; the renderer re-anchors the living each frame.
     if (event.type === 'death' && wormId === event.wormId) {

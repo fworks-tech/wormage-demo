@@ -542,7 +542,7 @@ export function GameView({
         const wid =
           engine.activeWormId !== null && alive.some((w) => w.id === engine.activeWormId)
             ? engine.activeWormId
-            : (alive[0]?.id ?? engine.activeWormId);
+            : (alive[0]?.id ?? null);
         return { seed: seedRef.current, turn: engine.turn, isHuman: winner ? !winner.isAi : false, wormTeam: event.winnerTeamId ?? -1, winnerWormId: wid };
       }
       return null;

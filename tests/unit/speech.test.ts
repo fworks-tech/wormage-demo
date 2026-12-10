@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { SPEECH } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { SHOUT_LINES, SpeechQueue, pickLine, speechFor, type SpeechContext } from '../../src/game/speech';
+import { bubblePlacement } from '../../src/game/speech-bubble';
 import type { GameEvent, MatchConfig } from '../../src/game/types';
 
 const ctx = (overrides: Partial<SpeechContext> = {}): SpeechContext => ({
@@ -17,6 +18,37 @@ const ctx = (overrides: Partial<SpeechContext> = {}): SpeechContext => ({
 const turnEvent = (wormId: string): GameEvent => ({ type: 'turn', teamId: 0, wormId });
 const hurtEvent = (wormId: string, source: 'mob' | 'weapon' | 'fall' | 'sudden' = 'weapon', sourceTeam: number | null = null, hp = 80): GameEvent => ({
   type: 'hurt', x: 10, y: 20, amount: 5, wormId, source, sourceTeam, hp,
+});
+
+describe('bubble placement', () => {
+  const bounds = { left: 0, right: 1000, top: 0 };
+
+  test('centres on the speaker mid-screen with the tail on the worm', () => {
+    const p = bubblePlacement({ x: 500, y: 400, w: 120, h: 30, baseScale: 1, popScale: 1, bounds });
+    expect(p.cx).toBe(500);
+    expect(p.tailX).toBe(0);
+    expect(p.below).toBe(false);
+  });
+
+  test('at the edge the body clamps inside but the tail still points at the worm', () => {
+    const p = bubblePlacement({ x: 990, y: 400, w: 200, h: 30, baseScale: 1, popScale: 1, bounds });
+    expect(p.cx).toBe(892);
+    expect(p.tailX).toBe(90);
+  });
+
+  test('world-space clamping scales with baseScale', () => {
+    const p = bubblePlacement({ x: 990, y: 400, w: 200, h: 30, baseScale: 0.5, popScale: 1, bounds });
+    expect(p.cx).toBe(784);
+    expect(p.tailX).toBe(90);
+  });
+
+  test('flips below near the top unless the placement is latched', () => {
+    const nearTop = { x: 500, y: 60, w: 120, h: 30, baseScale: 1, popScale: 1, bounds: { left: 0, right: 1000, top: 50 } };
+    expect(bubblePlacement(nearTop).below).toBe(true);
+    expect(bubblePlacement(nearTop).by).toBe(72);
+    const latched = bubblePlacement({ ...nearTop, latchedBelow: false });
+    expect(latched.below).toBe(false);
+  });
 });
 
 describe('speech lines', () => {
@@ -66,6 +98,8 @@ describe('speechFor mapping', () => {
     expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 1, winnerWormId: 't1-w0' }))).toBeNull();
     expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 0 }))).toBeNull();
     expect(speechFor(gameover(null), ctx())).toBeNull();
+    // No living winner worm resolved: silent instead of a bubble anchored at (0,0).
+    expect(speechFor(gameover(0), ctx({ winnerWormId: null }))).toBeNull();
     expect(speechFor({ type: 'fire', x: 0, y: 0, angle: 0, weapon: 'bazooka', teamId: 0, wormId: 't0-w0' }, ctx())).toMatchObject({ kind: 'shout', wormId: 't0-w0' });
   });
 });

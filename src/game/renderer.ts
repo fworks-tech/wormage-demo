@@ -733,7 +733,7 @@ export class ArenaRenderer {
       if (u.kind === 'death' || u.kind === 'victory' || u.kind === 'drown' || u.kind === 'selfkill' || u.kind === 'falldeath') continue;
       for (const team of this.engine.teams) {
         const worm = team.worms.find((w) => w.id === u.wormId);
-        if (worm) {
+        if (worm && worm.alive) {
           u.x = worm.x;
           u.y = worm.y - 26;
         }
