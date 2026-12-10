@@ -25,7 +25,8 @@ export function lightCenter(seed: number, waterY: number, surfaceAt: (x: number)
  */
 function paintCloudBands(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = readCssColor('--cloud-band');
-  for (let i = 0; i < 6; i += 1) {
+  // Cover the whole world: the camera follows worms far from x=0.
+  for (let i = 0; i < Math.ceil(WORLD_W / 213); i += 1) {
     const x = 90 + i * 213;
     const y = 170 + (i % 3) * 43;
     ctx.beginPath();
