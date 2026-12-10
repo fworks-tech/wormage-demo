@@ -101,11 +101,13 @@
   text-transform: uppercase;
 }
 
-/* Card-sized hero wordmark: same stacked WORM/AGE logo as /project, shrunk
-   to card scale and centered (issue 463). */
+/* Card-sized wordmark: the /project WORM/AGE logo on one horizontal line
+   (issue 466), shrunk to card scale and centered. */
 .overlay-card .menu-wordmark {
   font-size: 58px;
-  align-items: center;
+  flex-direction: row;
+  justify-content: center;
+  white-space: nowrap;
 }
 
 /* Themed scrollbars: muted thumb (3:1+ contrast), amber on hover. */
