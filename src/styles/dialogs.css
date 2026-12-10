@@ -101,6 +101,13 @@
   text-transform: uppercase;
 }
 
+/* Card-sized hero wordmark: same stacked WORM/AGE logo as /project, shrunk
+   to card scale and centered (issue 463). */
+.overlay-card .menu-wordmark {
+  font-size: 58px;
+  align-items: center;
+}
+
 /* Themed scrollbars: muted thumb (3:1+ contrast), amber on hover. */
 .overlay-card::-webkit-scrollbar,
 .report-note::-webkit-scrollbar {
