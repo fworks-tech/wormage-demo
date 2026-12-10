@@ -80,9 +80,10 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
   expect(overflows).toBe(false);
 
   await page.goto('/demo?seed=4242');
-  await expect(page.locator('.overlay-card')).toContainText(
-    'One island. Rival teams. Plenty of ways to miss spectacularly.',
-  );
+  // The subtitle narrates the random backdrop biome (#457); every line
+  // shares this closing clause, and the island line is pinned verbatim
+  // in tests/unit/backdropLines.test.ts.
+  await expect(page.locator('.overlay-card')).toContainText('Plenty of ways to miss spectacularly.');
 
   await page.getByTestId('btn-controls').click();
   await expect(page.getByTestId('controls-dialog')).toContainText(

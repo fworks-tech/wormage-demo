@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import type { MapId } from '../src/game/types';
+import { BACKDROP_LINES } from '../src/ui/backdropLines';
 
 /**
  * Menu, options and persistence.
@@ -69,4 +71,20 @@ test('the demo menu animates a generated arena behind the dialog', async ({ page
   await expect.poll(() => backdrop.getAttribute('data-scene')).toMatch(/^\d+$/);
   const first = await backdrop.getAttribute('data-scene');
   await expect.poll(() => backdrop.getAttribute('data-scene'), { timeout: 5000 }).not.toBe(first);
+
+  // The card subtitle narrates the biome currently behind it (#457):
+  // read map and subtitle in one evaluation so the pair cannot straddle
+  // a backdrop tick, then poll until React renders the new line.
+  const subtitleMatchesBackdrop = () =>
+    page.evaluate(() => {
+      const map = document.querySelector('[data-testid="menu-backdrop"]')?.getAttribute('data-map');
+      const subtitle = document.querySelector('.overlay-card .muted')?.textContent;
+      return { map, subtitle };
+    });
+  await expect
+    .poll(async () => {
+      const { map, subtitle } = await subtitleMatchesBackdrop();
+      return map !== null && BACKDROP_LINES[map as MapId] === subtitle;
+    }, { timeout: 5000 })
+    .toBe(true);
 });
