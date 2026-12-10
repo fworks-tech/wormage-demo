@@ -1,16 +1,18 @@
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../game/config';
 import type { GameSettings } from '../game/types';
 import { DEFAULT_BINDINGS, sanitizeBindings, type Bindings } from './bindings';
+import { flattenSettings, loadStoredSettings, saveStoredSettings, splitSettings } from './settingsModel';
 
-const SETTINGS_KEY = 'wormage.settings.v1';
 const BINDINGS_KEY = 'wormage.bindings.v1';
 const PLAYER_KEY = 'wormage.player.v1';
 
+/**
+ * App keeps the flat GameSettings shape. Storage splits it into groups on write
+ * and recombines them on read.
+ */
 export function loadSettings(): GameSettings {
   try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    return sanitizeSettings(JSON.parse(raw) as Partial<GameSettings>);
+    return flattenSettings(loadStoredSettings(localStorage));
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -18,7 +20,7 @@ export function loadSettings(): GameSettings {
 
 export function saveSettings(settings: GameSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(sanitizeSettings(settings)));
+    saveStoredSettings(localStorage, splitSettings(sanitizeSettings(settings)));
   } catch {
     // storage can be unavailable in private modes; the session still works
   }
