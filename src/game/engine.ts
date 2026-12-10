@@ -2157,6 +2157,10 @@ export class GameEngine {
 
   /** Retarget once from the worm's actual pose when movement is blocked. */
   private tryAiFallbackShot(worm: Worm, retreatX = worm.x): boolean {
+    // Budget first (#451 review): movement resets aiSalvageShots, so gating
+    // only after adoption let a fourth plan in. An already-adopted plan at
+    // the budget still gets its firing check; this only refuses new adoptions.
+    if (this.aiPlanAttempts >= AI.maxPlanAttemptsPerTurn) return false;
     const target = this.nearestEnemy(worm);
     if (!target) return false;
     this.logDebug('ai.fallback', 'AI falling back to shot from current position', { wormId: worm.id, targetId: target.id, targetTeam: target.teamId, fromX: worm.x }, 'cpu', worm.id, 'warn');

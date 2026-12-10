@@ -61,11 +61,13 @@ test(
     // The turn must end by decision, not by the 20 s clock.
     expect(engine.turn).toBeGreaterThan(turnAtStart);
     expect(engine.tick - startTick).toBeLessThan(12 * 60);
-    // Bounded aim attempts: planner plans plus fallback-shot plans.
+    // Bounded aim attempts: at most maxPlanAttemptsPerTurn adoptions total
+    // (planner plans and fallback shots share the budget), so a fourth
+    // adoption after a salvage walk must not sneak in.
     const invalidAims = engine.debugLog.filter(
       (entry) => entry.category === 'ai.planInvalid' && entry.turn === turnAtStart,
     ).length;
-    expect(invalidAims).toBeLessThanOrEqual(6);
+    expect(invalidAims).toBeLessThanOrEqual(3);
   },
   30000,
 );
