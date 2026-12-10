@@ -30,7 +30,7 @@ Two static routes and no router dependency. `/demo` plays: New Game dialog → m
 
 `/demo` also owns fullscreen: the Start Game and Play Again clicks request it, since browsers only grant fullscreen from a user gesture. `/project` never asks, and the pause dialog restores it after a deliberate Esc. See [DECISIONS.md](DECISIONS.md) §16. `public/manifest.webmanifest` installs the origin as a home-screen app that launches `/demo`; the manifest is app-wide (`scope: "/"`), while the Fullscreen API request stays `/demo`-only.
 
-The New Game dialog mounts `MenuBackdrop`, a decorative scene built from the shared `paintSky` plus a generated `Terrain`/`TerrainPainter`. Two canvases crossfade a new island every 2 s (one static scene under reduced motion), and the dialog's existing `backdrop-filter` blurs it. It runs no engine, worms or HUD.
+The New Game dialog mounts `MenuBackdrop`, a decorative scene built from the shared `paintSky` plus a generated `Terrain`/`TerrainPainter`. Two canvases crossfade a new island every 2 s (one static scene under reduced motion), and the dialog's existing `backdrop-filter` blurs it. It runs no engine, worms or HUD. The dialog receives each scene's theme through the optional `onThemeChange` callback so the New Game subtitle narrates the biome on screen (`BACKDROP_LINES` in `src/ui/backdropLines.ts`, #457); `/project` passes no callback.
 
 ## 2. Frame loop and time
 

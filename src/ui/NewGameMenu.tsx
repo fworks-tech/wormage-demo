@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
 import { humanCountFor, teamMixLabel } from '../game/config';
-import type { GameSettings } from '../game/types';
+import type { GameSettings, MapId } from '../game/types';
 import type { Bindings } from '../state/bindings';
+import { BACKDROP_LINES } from './backdropLines';
 import { ControlsDialog } from './ControlsDialog';
 import { DeathmatchDialog } from './DeathmatchDialog';
 import { MenuBackdrop } from './MenuBackdrop';
@@ -40,10 +41,13 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
   const lastPanel = useRef<MenuPanel>(null);
   if (panel) lastPanel.current = panel;
   const dialogRef = useDialogFocus<HTMLDivElement>(true, panel ?? 'root');
+  // The subtitle narrates the biome behind the card (#457); the backdrop
+  // effect reports each new scene, island until the first report lands.
+  const [backdropMap, setBackdropMap] = useState<MapId>('island');
 
   return (
     <div className="menu-shell">
-      <MenuBackdrop />
+      <MenuBackdrop onThemeChange={setBackdropMap} />
       <div
         ref={dialogRef}
         className="overlay"
@@ -81,7 +85,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
               Turn-based artillery · {teamMixLabel(humanCountFor({ ...settings, teamCount: settings.teamCount ?? 2 }), settings.teamCount ?? 2)}
             </p>
             <h2>New game</h2>
-            <p className="muted">One island. Rival teams. Plenty of ways to miss spectacularly.</p>
+            <p className="muted">{BACKDROP_LINES[backdropMap]}</p>
             <div className="overlay-actions">
               <button type="button" className="primary-btn" onClick={() => { playUiClick(settings.sound); setPanel('deathmatch'); }} data-testid="btn-play">
                 Deathmatch

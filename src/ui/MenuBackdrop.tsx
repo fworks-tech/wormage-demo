@@ -18,11 +18,16 @@ interface Scene {
  * Decorative arena behind /project and the /demo dialog, with no worms or HUD.
  * Two canvases crossfade so the backdrop changes every 2 s, framed by the same
  * camera fit as a match instead of stretching the whole world.
- * `data-scene` carries the current terrain seed for tests.
+ * `data-scene` carries the current terrain seed for tests, and the optional
+ * `onThemeChange` reports each scene's theme so callers can narrate it.
  */
-export function MenuBackdrop() {
+export function MenuBackdrop({ onThemeChange }: { onThemeChange?: (theme: MapId) => void }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const layersRef = useRef<Array<HTMLCanvasElement | null>>([null, null]);
+  // The mount-once effect reads the latest callback through a ref, so callers
+  // may pass setState directly or a fresh closure without resetting timers.
+  const themeCallbackRef = useRef(onThemeChange);
+  themeCallbackRef.current = onThemeChange;
 
   useEffect(() => {
     const host = hostRef.current;
@@ -68,6 +73,7 @@ export function MenuBackdrop() {
     scenes[0] = { seed: nextSeed(), theme: nextTheme() };
     let front = 0;
     draw(front);
+    themeCallbackRef.current?.(scenes[front].theme);
 
     // A moving backdrop is decoration; hold one composition when motion is unwelcome.
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -79,6 +85,7 @@ export function MenuBackdrop() {
       const back = 1 - front;
       scenes[back] = { seed: nextSeed(), theme: nextTheme() };
       draw(back);
+      themeCallbackRef.current?.(scenes[back].theme);
       layers[front].style.opacity = '0';
       front = back;
     }, SCENE_MS);
