@@ -80,6 +80,11 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
   expect(overflows).toBe(false);
 
   await page.goto('/demo?seed=4242');
+  // The root card leads with the Wormage wordmark, not a NEW GAME heading
+  // or an eyebrow label (#463).
+  await expect(page.locator('.overlay-card .wordmark')).toBeVisible();
+  await expect(page.locator('.overlay-card .wordmark')).toHaveText('WORMAGE');
+  await expect(page.locator('.overlay-card .eyebrow')).toHaveCount(0);
   // The subtitle narrates the random backdrop biome (#457); every line
   // shares this closing clause, and the island line is pinned verbatim
   // in tests/unit/backdropLines.test.ts.
