@@ -61,7 +61,7 @@ describe('speech lines', () => {
 
   test('every line respects its word limit', () => {
     const words = (line: string) => line.trim().split(/\s+/).length;
-    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4, friendlyfire: 4, fall: 4, falldeath: 4, mock: 4, loot: 4, revenge: 4, chat: 4, jump: 4, rope: 4, mobfear: 4, ambient: 4 } as const;
+    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4, friendlyfire: 4, fall: 4, falldeath: 4, mock: 4, loot: 4, revenge: 4, chat: 4, jump: 4, rope: 4, mobfear: 4, ambient: 4, strategy: 4, protect: 4 } as const;
     const queue = new SpeechQueue();
     const seen = new Set<string>();
     for (const [kind, limit] of Object.entries(limits)) {
@@ -410,6 +410,92 @@ describe('speech reactions', () => {
     // The ally is bitten before the reply is due: mob (prio 2) replaces ambient (1).
     for (const u of queue.speakAll(hurtEvent('t1-w1', 'mob', null, 90), cpuCtx, resolver)) queue.push(u);
     expect(queue.active.find((u) => u.wormId === 't1-w1')?.kind).toBe('mob');
+    queue.update(3);
+    expect(queue.active.some((u) => u.kind === 'chat')).toBe(false);
+  });
+
+  test('a revenge window opens a strategy thread the turn worm answers', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1', revengeActive: true });
+    let strategy = false;
+    for (let i = 0; i < 40 && !strategy; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+      strategy = utterances.some((u) => u.kind === 'strategy' && u.wormId === 't1-w1');
+      for (const u of utterances) queue.push(u);
+      if (!strategy) queue.update(SPEECH.strategyCooldownSeconds + 1);
+    }
+    expect(strategy).toBe(true);
+    // Cooldown: an immediate repeat turn cannot open another strategy thread.
+    const repeat = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+    expect(repeat.some((u) => u.kind === 'strategy')).toBe(false);
+    let answered = false;
+    for (let i = 0; i < 24 && !answered; i += 1) {
+      queue.update(0.25);
+      answered = queue.active.some((u) => u.kind === 'chat' && u.wormId === 't1-w0');
+    }
+    expect(answered).toBe(true);
+  });
+
+  test('no strategy thread without an active revenge window', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1', revengeActive: false });
+    for (let i = 0; i < 10; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+      expect(utterances.some((u) => u.kind === 'strategy')).toBe(false);
+      queue.update(SPEECH.strategyCooldownSeconds + 1);
+    }
+  });
+
+  test('a wounded ally asks for cover at turn start', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1', lowAllyWormId: 't1-w2' });
+    let protect = false;
+    for (let i = 0; i < 40 && !protect; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+      protect = utterances.some((u) => u.kind === 'protect' && u.wormId === 't1-w2');
+      for (const u of utterances) queue.push(u);
+      if (!protect) queue.update(SPEECH.strategyCooldownSeconds + 1);
+    }
+    expect(protect).toBe(true);
+  });
+
+  test('some strategy threads chain back to the opener (A to B to A)', () => {
+    let chained = false;
+    for (let seed = 1; seed <= 80 && !chained; seed += 1) {
+      const queue = new SpeechQueue();
+      const c = ctx({ seed, wormTeam: 1, isHuman: false, allyWormId: 't1-w1', revengeActive: true });
+      let opened = false;
+      for (let i = 0; i < 40 && !opened; i += 1) {
+        const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+        opened = utterances.some((u) => u.kind === 'strategy');
+        for (const u of utterances) queue.push(u);
+        if (!opened) queue.update(SPEECH.strategyCooldownSeconds + 1);
+      }
+      if (!opened) continue;
+      let seenChat = false;
+      for (let i = 0; i < 48; i += 1) {
+        queue.update(0.25);
+        if (queue.active.some((u) => u.kind === 'chat' && u.wormId === 't1-w0')) seenChat = true;
+        if (seenChat && queue.active.some((u) => u.kind === 'strategy' && u.wormId === 't1-w1')) {
+          chained = true;
+          break;
+        }
+      }
+    }
+    expect(chained).toBe(true);
+  });
+
+  test('a thread whose opener dies is cancelled', () => {
+    const queue = new SpeechQueue();
+    const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    let gossip = false;
+    for (let i = 0; i < 40 && !gossip; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver);
+      gossip = utterances.some((u) => u.kind === 'ambient');
+      for (const u of utterances) queue.push(u);
+    }
+    expect(gossip).toBe(true);
+    queue.speakAll(deathEvent('t1-w1', 0), cpuCtx, resolver);
     queue.update(3);
     expect(queue.active.some((u) => u.kind === 'chat')).toBe(false);
   });

@@ -3,7 +3,7 @@ import { GameEngine } from '../game/engine';
 import { ArenaRenderer } from '../game/renderer';
 import { flushDebugLog } from '../api/debugLog';
 import { SoundKit } from '../game/audio';
-import { AIM, FIXED_DT, HUD_DENSITIES, WEAPONS, sanitizeSettings, windTier } from '../game/config';
+import { AIM, FIXED_DT, HUD_DENSITIES, SPEECH, WEAPONS, sanitizeSettings, windTier } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import type { GameEvent } from '../game/types';
@@ -481,9 +481,14 @@ export function GameView({
       if (event.type === 'turn') {
         const team = engine.teams[event.teamId];
         const allyWormId = team?.worms.find((w) => w.alive && w.id !== event.wormId)?.id ?? null;
+        const lowAlly = team?.worms
+          .filter((w) => w.alive && w.id !== event.wormId && w.hp <= w.maxHp * SPEECH.lowHpFraction)
+          .sort((a, b) => a.hp - b.hp)[0];
         return {
           seed: seedRef.current, turn: engine.turn, isHuman: !team?.isAi, wormTeam: event.teamId,
           winnerWormId: null, windTier: windTier(engine.wind), allyWormId,
+          revengeActive: engine.snapshot().revengeByTeam[event.teamId] != null,
+          lowAllyWormId: lowAlly?.id ?? null,
         };
       }
       if (event.type === 'hurt' || event.type === 'death') {

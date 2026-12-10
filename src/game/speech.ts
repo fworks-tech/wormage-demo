@@ -5,10 +5,11 @@ export type SpeechKind =
   | 'turn' | 'hurt' | 'mob' | 'death' | 'victory'
   | 'hit' | 'lowhp' | 'drown' | 'selfkill' | 'mobdeath' | 'firstblood' | 'hattrick' | 'taunt' | 'gale'
   | 'friendlyfire' | 'fall' | 'falldeath' | 'mock' | 'loot' | 'revenge' | 'chat' | 'shout'
-  | 'jump' | 'rope' | 'mobfear' | 'ambient';
+  | 'jump' | 'rope' | 'mobfear' | 'ambient' | 'strategy' | 'protect';
 
 export interface PendingReply {
   wormId: string;
+  kind: SpeechKind;
   dueAt: number;
   event: GameEvent;
   ctx: SpeechContext;
@@ -17,6 +18,14 @@ export interface PendingReply {
   /** Opening utterance that earned this reply; cancelled if it is replaced/evicted before due. */
   openingSeq?: number;
   openingWormId?: string;
+  /** Optional chained follow-up leg, attached to this leg's utterance when it is built. */
+  next?: {
+    wormId: string;
+    kind: SpeechKind;
+    delay: number;
+    color: string;
+    anchor?: { x: number; y: number };
+  };
 }
 
 export interface Utterance {
@@ -69,6 +78,10 @@ export interface SpeechContext {
   allyWormId?: string | null;
   /** Resolved speaker for events that carry no wormId (mobFear). */
   speakerWormId?: string | null;
+  /** True when a revenge window is active for the turn team (strategy chatter). */
+  revengeActive?: boolean;
+  /** Lowest-HP living ally of the event worm at/under the low-HP fraction. */
+  lowAllyWormId?: string | null;
   windTier?: WindTier;
   victimMaxHp?: number;
 }
@@ -99,6 +112,8 @@ const LINES: Record<Exclude<SpeechKind, 'shout'>, string[]> = {
   rope: ['Geronimo!', 'Swinging in!', 'Tarzan time.'],
   mobfear: ['Running scared!', 'Boo, zombie!', 'It fears us!'],
   ambient: ['Their aim stinks.', 'I call the crater.', 'Watch and learn.'],
+  strategy: ['Pay them back!', 'Focus fire, now!', 'Focus their lead worm!', 'Hit them hard.'],
+  protect: ['Cover me, please!', "I'm hanging on!", 'Guard the wounded!', 'Stay close, team!'],
 };
 
 /** Per-weapon shouts; the wormId hits counter rotates the variations on every use. */
@@ -114,7 +129,7 @@ export const SHOUT_LINES: Record<WeaponId, string[]> = {
 const PRIORITY: Record<SpeechKind, number> = {
   victory: 4, death: 3, drown: 3, selfkill: 3, firstblood: 3, hattrick: 3, falldeath: 3,
   mob: 2, hurt: 2, hit: 2, lowhp: 2, mobdeath: 2, taunt: 2, friendlyfire: 2, fall: 2, shout: 2, mobfear: 2,
-  turn: 1, gale: 1, mock: 1, loot: 1, revenge: 1, chat: 1, jump: 1, rope: 1, ambient: 1,
+  turn: 1, gale: 1, mock: 1, loot: 1, revenge: 1, chat: 1, jump: 1, rope: 1, ambient: 1, strategy: 1, protect: 1,
 };
 
 /** Kinds gated by the shared per-worm damage cooldown (checked at build). */
@@ -193,6 +208,7 @@ export class SpeechQueue {
   private readonly killCounts = new Map<number, number>();
   private readonly lowHpSpoken = new Set<string>();
   private readonly ambientSeen = new Map<string, number>();
+  private readonly strategyAt = new Map<number, number>();
   private readonly lastLine = new Map<string, number>();
   private readonly pendingReplies: PendingReply[] = [];
   private taunted = false;
@@ -283,8 +299,21 @@ export class SpeechQueue {
       const pending = this.pendingReplies[i];
       if (pending.dueAt > this.clock) continue;
       this.pendingReplies.splice(i, 1);
-      const u = this.buildUtterance(pending.event, pending.ctx, 'chat', pending.wormId, pending.color, pending.anchor);
-      if (u) this.push(u);
+      const u = this.buildUtterance(pending.event, pending.ctx, pending.kind, pending.wormId, pending.color, pending.anchor);
+      if (u) {
+        if (pending.next) {
+          u.pendingReply = {
+            wormId: pending.next.wormId,
+            kind: pending.next.kind,
+            dueAt: this.clock + pending.next.delay,
+            event: pending.event,
+            ctx: pending.ctx,
+            color: pending.next.color,
+            anchor: pending.next.anchor,
+          };
+        }
+        this.push(u);
+      }
     }
     return blips;
   }
@@ -331,6 +360,14 @@ export class SpeechQueue {
     const seen = (this.ambientSeen.get(trigger) ?? 0) + 1;
     this.ambientSeen.set(trigger, seen);
     return pickIndex(`${seed}:ambient:${trigger}:${seen}`, 100) < chance * 100;
+  }
+
+  /** Per-team strategy chatter: hash gate plus a queue-clock cooldown between threads. */
+  private strategyReady(team: number, trigger: string, seed: number): boolean {
+    if (this.clock - (this.strategyAt.get(team) ?? -Infinity) < SPEECH.strategyCooldownSeconds) return false;
+    if (!this.ambientGate(trigger, seed, SPEECH.strategyChance)) return false;
+    this.strategyAt.set(team, this.clock);
+    return true;
   }
 
   /** Primary victim/speaker mapping plus attacker reactions; the queue owns per-match counters. */
@@ -382,6 +419,15 @@ export class SpeechQueue {
       && this.ambientGate('turnchat', ctx.seed, SPEECH.turnChatChance)
     ) {
       mappings.push({ kind: 'ambient', wormId: ctx.allyWormId });
+    }
+    // Strategy threads at turn start: a revenge window proposes payback, a
+    // wounded ally asks for cover. One conversation opener per turn event.
+    if (reactions && event.type === 'turn' && !mappings.some((m) => m.kind === 'ambient')) {
+      if (ctx.allyWormId && ctx.revengeActive && this.strategyReady(ctx.wormTeam, 'strategy', ctx.seed)) {
+        mappings.push({ kind: 'strategy', wormId: ctx.allyWormId });
+      } else if (ctx.lowAllyWormId && this.strategyReady(ctx.wormTeam, 'protect', ctx.seed)) {
+        mappings.push({ kind: 'protect', wormId: ctx.lowAllyWormId });
+      }
     }
 
     if (reactions && event.type === 'death' && event.cause === 'weapon' && event.sourceTeam !== null && event.sourceTeam !== ctx.wormTeam) {
@@ -481,7 +527,9 @@ export class SpeechQueue {
     if (event.type === 'death') {
       for (let i = this.pendingReplies.length - 1; i >= 0; i -= 1) {
         const pending = this.pendingReplies[i];
-        if (pending.wormId === event.wormId || pending.openingWormId === event.wormId) this.pendingReplies.splice(i, 1);
+        if (pending.wormId === event.wormId || pending.openingWormId === event.wormId || pending.next?.wormId === event.wormId) {
+          this.pendingReplies.splice(i, 1);
+        }
       }
     }
     const utterances: Utterance[] = [];
@@ -494,14 +542,30 @@ export class SpeechQueue {
     // the event's worm: the victim for hurt, the turn worm for turn chat.
     // Attached to the opening utterance; push() schedules it only if admitted,
     // so a rejected opening never produces an orphan reply.
-    const trigger = utterances.find((u) => u.kind === 'revenge' || u.kind === 'ambient');
+    const trigger = utterances.find(
+      (u) => u.kind === 'revenge' || u.kind === 'ambient' || u.kind === 'strategy' || u.kind === 'protect',
+    );
     if (trigger && (event.type === 'hurt' || event.type === 'turn')) {
       const { color, anchor } = resolve(event.wormId, 'chat');
-      const counter = this.ambientSeen.get(trigger.kind === 'revenge' ? 'revenge' : 'turnchat') ?? 0;
+      const counterName = trigger.kind === 'revenge' ? 'revenge' : trigger.kind === 'ambient' ? 'turnchat' : trigger.kind;
+      const counter = this.ambientSeen.get(counterName) ?? 0;
       const delay = 1.4 + pickIndex(`${ctx.seed}:chat:${trigger.kind}:${event.wormId}:${counter}`, 120) / 100;
-      trigger.pendingReply = {
-        wormId: event.wormId, dueAt: this.clock + delay, event, ctx: { ...ctx }, color, anchor,
+      const pending: PendingReply = {
+        wormId: event.wormId, kind: 'chat', dueAt: this.clock + delay, event, ctx: { ...ctx }, color, anchor,
       };
+      // Occasionally the opener gets the last word (A→B→A chain).
+      if (this.ambientGate('chain', ctx.seed, SPEECH.chainChance)) {
+        const nextKind: SpeechKind = trigger.kind === 'strategy' ? 'strategy' : 'chat';
+        const nextResolved = resolve(trigger.wormId, nextKind);
+        pending.next = {
+          wormId: trigger.wormId,
+          kind: nextKind,
+          delay: 1.2 + pickIndex(`${ctx.seed}:chain:${trigger.kind}:${trigger.wormId}:${counter}`, 120) / 100,
+          color: nextResolved.color,
+          anchor: nextResolved.anchor,
+        };
+      }
+      trigger.pendingReply = pending;
     }
     return utterances;
   }
