@@ -488,10 +488,27 @@ export function GameView({
       if (event.type === 'hurt' || event.type === 'death') {
         const team = engine.teams.find((t) => t.worms.some((w) => w.id === event.wormId));
         const victim = team?.worms.find((w) => w.id === event.wormId);
+        const allyWormId = team?.worms.find((w) => w.alive && w.id !== event.wormId)?.id ?? null;
         return {
           seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
-          wormTeam: team?.id ?? -1, winnerWormId: null, victimMaxHp: victim?.maxHp,
+          wormTeam: team?.id ?? -1, winnerWormId: null, victimMaxHp: victim?.maxHp, allyWormId,
           ...attackerFor(event.sourceTeam),
+        };
+      }
+      if (event.type === 'fire') {
+        // Stamped at fire time: utility weapons end the turn before this drain runs.
+        const team = engine.teams[event.teamId];
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
+          wormTeam: event.teamId, winnerWormId: null,
+        };
+      }
+      if (event.type === 'nearMiss' || event.type === 'loot') {
+        const team = engine.teams.find((t) => t.worms.some((w) => w.id === event.wormId));
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
+          wormTeam: team?.id ?? -1, winnerWormId: null,
+          ...(event.type === 'nearMiss' ? attackerFor(event.sourceTeam) : {}),
         };
       }
       if (event.type === 'mobDeath') {

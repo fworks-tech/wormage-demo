@@ -425,7 +425,8 @@ export class ArenaRenderer {
   speak(event: GameEvent, ctx: SpeechContext): void {
     if (
       event.type !== 'turn' && event.type !== 'hurt' && event.type !== 'death'
-      && event.type !== 'gameover' && event.type !== 'mobDeath'
+      && event.type !== 'gameover' && event.type !== 'mobDeath' && event.type !== 'fire'
+      && event.type !== 'nearMiss' && event.type !== 'loot'
     ) {
       return;
     }
@@ -728,7 +729,7 @@ export class ArenaRenderer {
     const blips = this.speechQueue.update(paused ? 0 : dt);
     // Live worms carry their bubble; the dead stay where they fell.
     for (const u of this.speechQueue.active) {
-      if (u.kind === 'death' || u.kind === 'victory' || u.kind === 'drown' || u.kind === 'selfkill') continue;
+      if (u.kind === 'death' || u.kind === 'victory' || u.kind === 'drown' || u.kind === 'selfkill' || u.kind === 'falldeath') continue;
       for (const team of this.engine.teams) {
         const worm = team.worms.find((w) => w.id === u.wormId);
         if (worm) {

@@ -170,12 +170,14 @@ export interface Projectile {
 export type Phase = 'aim' | 'projectile' | 'settle' | 'gameover';
 
 export type GameEvent =
-  | { type: 'fire'; x: number; y: number; angle: number; weapon: WeaponId }
+  | { type: 'fire'; x: number; y: number; angle: number; weapon: WeaponId; teamId: number; wormId: string }
   | { type: 'explosion'; x: number; y: number; radius: number }
   | { type: 'mineExplosion'; x: number; y: number; radius: number }
   | { type: 'hurt'; x: number; y: number; amount: number; wormId: string; source: 'mob' | 'weapon' | 'fall' | 'sudden'; sourceTeam: number | null; hp: number }
   | { type: 'death'; x: number; y: number; color: TeamColorToken; wormId: string; sourceTeam: number | null; cause: 'weapon' | 'mob' | 'fall' | 'drown' | 'sudden' }
   | { type: 'mobDeath'; x: number; y: number; sourceTeam: number | null }
+  | { type: 'nearMiss'; x: number; y: number; wormId: string; sourceTeam: number; distance: number }
+  | { type: 'loot'; x: number; y: number; wormId: string }
   | { type: 'splash'; x: number; y: number }
   | { type: 'bounce'; x: number; y: number }
   | { type: 'jump'; x: number; y: number }

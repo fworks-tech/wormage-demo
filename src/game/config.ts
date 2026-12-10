@@ -117,6 +117,8 @@ export const SPEECH = {
   maxActive: 3,
   hurtCooldownSeconds: 1.2,
   lowHpFraction: 0.25,
+  nearMissBandPx: 36,
+  ambientChance: 0.35,
   blipEveryChars: 3,
   fontPx: 15,
   wrapPx: 168,

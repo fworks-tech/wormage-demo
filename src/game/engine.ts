@@ -14,6 +14,7 @@ import {
   RETREAT_SECONDS,
   ROPE,
   SHOTGUN,
+  SPEECH,
   TEAM_PALETTE,
   WEAPONS,
   WIND_ACCEL,
@@ -728,7 +729,7 @@ export class GameEngine {
       this.charging = false;
       if (weapon.heal) worm.hp = Math.min(worm.maxHp, worm.hp + weapon.heal);
       if (weapon.shield) worm.hp = Math.min(worm.maxHp + (weapon.shield ?? 0), worm.hp + (weapon.shield ?? 0));
-      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 14, angle: worm.aimAngle, weapon: this.weapon });
+      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 14, angle: worm.aimAngle, weapon: this.weapon, teamId: team.id, wormId: worm.id });
       this.finishTurn();
       return;
     }
@@ -756,7 +757,7 @@ export class GameEngine {
         fuse: weapon.fuse,
         trailTimer: 0,
       });
-      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 8, angle, weapon: this.weapon });
+      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 8, angle, weapon: this.weapon, teamId: team.id, wormId: worm.id });
     } else {
       const muzzleX = worm.x + Math.cos(angle) * 18;
       const muzzleY = worm.y - 14 + Math.sin(angle) * 18;
@@ -772,7 +773,7 @@ export class GameEngine {
         fuse: weapon.fuse,
         trailTimer: 0,
       });
-      this.events.push({ type: 'fire', x: muzzleX, y: muzzleY, angle, weapon: this.weapon });
+      this.events.push({ type: 'fire', x: muzzleX, y: muzzleY, angle, weapon: this.weapon, teamId: team.id, wormId: worm.id });
       if (this.weapon === 'shotgun') {
         this.events.push({ type: 'shotgun', x: muzzleX, y: muzzleY, angle });
         // Second shell with a slight spread (two-shot, like Worms).
@@ -962,6 +963,7 @@ export class GameEngine {
           } else if (item.kind === 'secret') {
             w.hp = Math.min(w.maxHp, w.hp + 20);
           }
+          this.events.push({ type: 'loot', x: item.x, y: item.y, wormId: w.id });
           item.x = -10000; // consumed
         }
       }
@@ -1502,6 +1504,26 @@ export class GameEngine {
         const distance = Math.hypot(dx, dy);
         if (distance > radius + WORM.radius) continue;
         this.hurt(worm, damage * blastFalloff(distance, radius + WORM.radius), x, y, sourceTeam);
+      }
+    }
+    // Near miss: the closest unhurt enemy just outside reach gets to mock the shot.
+    if (sourceTeam !== null) {
+      const reach = radius + WORM.radius;
+      let nearest: { worm: Worm; distance: number } | null = null;
+      for (const team of this.teams) {
+        for (const worm of team.worms) {
+          if (!worm.alive || worm.teamId === sourceTeam) continue;
+          const distance = Math.hypot(worm.x - x, worm.y - 13 - y);
+          if (distance > reach && distance <= reach + SPEECH.nearMissBandPx && (!nearest || distance < nearest.distance)) {
+            nearest = { worm, distance };
+          }
+        }
+      }
+      if (nearest) {
+        this.events.push({
+          type: 'nearMiss', x: nearest.worm.x, y: nearest.worm.y - 26,
+          wormId: nearest.worm.id, sourceTeam, distance: Math.round(nearest.distance),
+        });
       }
     }
   }

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { SPEECH } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
-import { SpeechQueue, pickLine, speechFor, type SpeechContext } from '../../src/game/speech';
+import { SHOUT_LINES, SpeechQueue, pickLine, speechFor, type SpeechContext } from '../../src/game/speech';
 import type { GameEvent, MatchConfig } from '../../src/game/types';
 
 const ctx = (overrides: Partial<SpeechContext> = {}): SpeechContext => ({
@@ -29,7 +29,7 @@ describe('speech lines', () => {
 
   test('every line respects its word limit', () => {
     const words = (line: string) => line.trim().split(/\s+/).length;
-    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4 } as const;
+    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4, friendlyfire: 4, fall: 4, falldeath: 4, mock: 4, loot: 4, revenge: 4, chat: 4 } as const;
     const queue = new SpeechQueue();
     const seen = new Set<string>();
     for (const [kind, limit] of Object.entries(limits)) {
@@ -54,7 +54,7 @@ describe('speechFor mapping', () => {
   test('mob bites map to the mob kind, other damage to hurt', () => {
     expect(speechFor(hurtEvent('t0-w0', 'mob'), ctx()))?.toMatchObject({ kind: 'mob' });
     expect(speechFor(hurtEvent('t0-w0', 'weapon'), ctx()))?.toMatchObject({ kind: 'hurt' });
-    expect(speechFor(hurtEvent('t0-w0', 'fall'), ctx()))?.toMatchObject({ kind: 'hurt' });
+    expect(speechFor(hurtEvent('t0-w0', 'fall'), ctx()))?.toMatchObject({ kind: 'fall' });
   });
 
   test('death has no cooldown gate and victory needs a human winner', () => {
@@ -66,7 +66,7 @@ describe('speechFor mapping', () => {
     expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 1, winnerWormId: 't1-w0' }))).toBeNull();
     expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 0 }))).toBeNull();
     expect(speechFor(gameover(null), ctx())).toBeNull();
-    expect(speechFor({ type: 'fire', x: 0, y: 0, angle: 0, weapon: 'bazooka' }, ctx())).toBeNull();
+    expect(speechFor({ type: 'fire', x: 0, y: 0, angle: 0, weapon: 'bazooka', teamId: 0, wormId: 't0-w0' }, ctx())).toMatchObject({ kind: 'shout', wormId: 't0-w0' });
   });
 });
 
@@ -183,7 +183,107 @@ describe('speech reactions', () => {
     expect(speechFor(deathEvent('t0-w0', null, 'drown'), ctx()))?.toMatchObject({ kind: 'drown' });
     expect(speechFor(deathEvent('t0-w0', 0), ctx({ wormTeam: 0 })))?.toMatchObject({ kind: 'selfkill' });
     expect(speechFor(deathEvent('t0-w0', 1), ctx({ wormTeam: 0 })))?.toMatchObject({ kind: 'death' });
-    expect(speechFor(deathEvent('t0-w0', 0, 'fall'), ctx({ wormTeam: 0 })))?.toMatchObject({ kind: 'death' });
+    expect(speechFor(deathEvent('t0-w0', 0, 'fall'), ctx({ wormTeam: 0 })))?.toMatchObject({ kind: 'falldeath' });
+  });
+
+  test('own-team weapon hurt is friendly fire; falls and near misses have their own lines', () => {
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 0), ctx({ wormTeam: 0 })))?.toMatchObject({ kind: 'friendlyfire' });
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 1), ctx({ wormTeam: 0 })))?.toMatchObject({ kind: 'hurt' });
+    expect(speechFor(hurtEvent('t0-w0', 'fall', 0), ctx({ wormTeam: 0 })))?.toMatchObject({ kind: 'fall' });
+    const nearMiss: GameEvent = { type: 'nearMiss', x: 1, y: 2, wormId: 't0-w0', sourceTeam: 1, distance: 80 };
+    expect(speechFor(nearMiss, ctx()))?.toMatchObject({ kind: 'mock', wormId: 't0-w0' });
+    const loot: GameEvent = { type: 'loot', x: 1, y: 2, wormId: 't0-w1' };
+    expect(speechFor(loot, ctx()))?.toMatchObject({ kind: 'loot', wormId: 't0-w1' });
+  });
+
+  test('mockery obeys the per-worm cooldown', () => {
+    const queue = new SpeechQueue();
+    const nearMiss: GameEvent = { type: 'nearMiss', x: 1, y: 2, wormId: 't0-w0', sourceTeam: 1, distance: 80 };
+    expect(kindsOf(queue.speakAll(nearMiss, ctx(), resolver))).toEqual(['mock']);
+    expect(queue.speakAll(nearMiss, ctx(), resolver)).toEqual([]);
+    queue.update(SPEECH.hurtCooldownSeconds + 0.1);
+    expect(kindsOf(queue.speakAll(nearMiss, ctx(), resolver))).toEqual(['mock']);
+  });
+
+  test('every weapon shout has at least three variations within four words', () => {
+    const words = (line: string) => line.trim().split(/\s+/).length;
+    for (const [weapon, lines] of Object.entries(SHOUT_LINES)) {
+      expect(lines.length, weapon).toBeGreaterThanOrEqual(3);
+      for (const line of lines) expect(words(line), `${weapon}: "${line}"`).toBeLessThanOrEqual(4);
+      expect(pickLine('shout', `seed:${weapon}`, weapon as never)).toBe(pickLine('shout', `seed:${weapon}`, weapon as never));
+    }
+    expect(SHOUT_LINES.grenade).toContain('Fire in the hole!');
+  });
+
+  test('a weapon shout replaces the turn bubble; CPU shooters shout only sometimes', () => {
+    const queue = new SpeechQueue();
+    const c = ctx();
+    queue.push(queue.speak(turnEvent('t0-w0'), c, 'red')!);
+    const fire: GameEvent = { type: 'fire', x: 0, y: 0, angle: 0, weapon: 'grenade', teamId: 0, wormId: 't0-w0' };
+    const utterances = queue.speakAll(fire, c, resolver);
+    expect(kindsOf(utterances)).toEqual(['shout']);
+    queue.push(utterances[0]);
+    expect(queue.active.filter((u) => u.wormId === 't0-w0')).toHaveLength(1);
+    expect(queue.active[0].kind).toBe('shout');
+
+    const cpuQueue = new SpeechQueue();
+    const cpuCtx = ctx({ wormTeam: 1, isHuman: false });
+    let shouted = false;
+    for (let i = 0; i < 40 && !shouted; i += 1) {
+      shouted = cpuQueue.speakAll({ ...fire, teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver).some((u) => u.kind === 'shout');
+    }
+    expect(shouted).toBe(true);
+  });
+
+  test('a CPU ally may vow revenge and the victim answers later; humans stay out', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    let revenge = false;
+    for (let i = 0; i < 40 && !revenge; i += 1) {
+      revenge = queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 90), c, resolver)
+        .some((u) => u.kind === 'revenge' && u.wormId === 't1-w1');
+      queue.update(2);
+    }
+    expect(revenge).toBe(true);
+    let answered = false;
+    for (let i = 0; i < 24 && !answered; i += 1) {
+      queue.update(0.25);
+      answered = queue.active.some((u) => u.kind === 'chat' && u.wormId === 't1-w0');
+    }
+    expect(answered).toBe(true);
+
+    const humanQueue = new SpeechQueue();
+    const humanCtx = ctx({ wormTeam: 0, isHuman: true, allyWormId: 't0-w1' });
+    let humanRevenge = false;
+    for (let i = 0; i < 15 && !humanRevenge; i += 1) {
+      humanRevenge = humanQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 90), humanCtx, resolver).some((u) => u.kind === 'revenge');
+      humanQueue.update(2);
+    }
+    expect(humanRevenge).toBe(false);
+  });
+
+  test('clearing the queue drops a scheduled reply', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    let revenge = false;
+    for (let i = 0; i < 40 && !revenge; i += 1) {
+      revenge = queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 90), c, resolver).some((u) => u.kind === 'revenge');
+      if (!revenge) queue.update(2);
+    }
+    expect(revenge).toBe(true);
+    queue.clear();
+    queue.update(5);
+    expect(queue.active.some((u) => u.kind === 'chat')).toBe(false);
+  });
+
+  test('loot lines are hash-gated but eventually fire', () => {
+    const queue = new SpeechQueue();
+    let found = false;
+    for (let i = 0; i < 60 && !found; i += 1) {
+      const loot: GameEvent = { type: 'loot', x: 1, y: 2, wormId: `t0-w${i}` };
+      found = queue.speakAll(loot, ctx(), resolver).some((u) => u.kind === 'loot');
+    }
+    expect(found).toBe(true);
   });
 
   test('a mob death maps to the attacker worm only when a team is credited', () => {
@@ -304,5 +404,40 @@ describe('engine speech events', () => {
     (engine as unknown as { blast: (x: number, y: number, d: number, r: number, t: number, s: number | null, e: 'explosion') => void })
       .blast(anchor.x + 400, anchor.y, 999, 60, 10, 0, 'explosion');
     expect(engine.events.find((e) => e.type === 'mobDeath')).toMatchObject({ sourceTeam: 0 });
+  });
+
+  test('a blast that stops just short of an enemy emits nearMiss for the nearest worm', () => {
+    const engine = new GameEngine(config());
+    const target = engine.teams[1].worms[0];
+    const blastX = target.x;
+    target.x += 82;
+    (engine as unknown as { blast: (x: number, y: number, d: number, r: number, t: number, s: number | null, e: 'explosion') => void })
+      .blast(blastX, target.y - 13, 30, 60, 40, 0, 'explosion');
+    expect(engine.events.find((e) => e.type === 'nearMiss')).toMatchObject({ wormId: target.id, sourceTeam: 0 });
+    expect(engine.events.some((e) => e.type === 'hurt' && e.wormId === target.id)).toBe(false);
+  });
+
+  test('picking up loot emits a loot event naming the worm', () => {
+    const engine = new GameEngine(config());
+    const picker = engine.teams[0].worms[0];
+    engine.loot.push({ id: 77, x: picker.x, y: picker.y, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
+    (engine as unknown as { updateLoot: (dt: number) => void }).updateLoot(1 / 60);
+    expect(engine.events.find((e) => e.type === 'loot')).toMatchObject({ wormId: picker.id });
+  });
+
+  test('fire events are stamped with the shooter, even when the weapon ends the turn', () => {
+    const engine = new GameEngine(config());
+    const shooter = engine.activeWormId;
+    engine.fire();
+    expect(engine.events.find((e) => e.type === 'fire')).toMatchObject({ wormId: shooter, teamId: 0, weapon: 'bazooka' });
+
+    const medic = new GameEngine(config());
+    const healer = medic.activeWormId;
+    medic.selectWeapon('medkit');
+    medic.fire();
+    const utilityFire = medic.events.find((e) => e.type === 'fire');
+    expect(utilityFire).toMatchObject({ wormId: healer, teamId: 0, weapon: 'medkit' });
+    // finishTurn already advanced: only the stamped wormId names the healer.
+    expect(medic.activeWormId).not.toBe(healer);
   });
 });

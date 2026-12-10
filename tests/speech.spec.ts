@@ -85,6 +85,13 @@ test('bubbles still render under reduced motion', async ({ page }) => {
   expect(lines.length).toBeGreaterThan(0);
 });
 
+test('firing the weapon makes the shooter shout it', async ({ page }) => {
+  await startMatch(page);
+  await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { fire: () => void } } }).__WORMAGE__.engine.fire());
+  await page.waitForFunction(() => (window as never as { __WORMAGE__: { speech: () => Array<{ kind: string; wormId: string }> } }).__WORMAGE__.speech()
+    .some((b) => b.kind === 'shout' && b.wormId.startsWith('t0-')));
+});
+
 test('an active bubble survives a viewport resize', async ({ page }) => {
   await startMatch(page);
   await page.waitForFunction(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech().length > 0);
