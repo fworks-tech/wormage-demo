@@ -1162,11 +1162,11 @@ export function mobPath(
   const keyOf = (cx: number, floor: number) => cx * 4096 + floor / 4;
   // Jump-edge validation (#483): simulate the ballistic arcs the executor
   // can launch (steerMobByPath fires 20–64px before the landing column
-  // with carry timed to apex there, from the approach floor at the launch
-  // column) and require the CENTER point to stay out of solid terrain
-  // until descending onto the landing floor for at least one launch in
-  // the window. Edges no launch can fly clear never enter the graph, so
-  // BFS routes around through ramps and merges instead of through rock.
+  // with carry timed to apex there, from the edge's takeoff floor) and
+  // require the CENTER point to stay out of solid terrain until descending
+  // onto the landing floor for at least one launch in the window. Edges
+  // no launch can fly clear never enter the graph, so BFS routes around
+  // through ramps and merges instead of through rock.
   const jumpArcClear = (fromCx: number, fromFloor: number, landCx: number, landFloor: number): boolean => {
     const dir = Math.sign(landCx - fromCx);
     if (dir === 0) return true;
@@ -1175,8 +1175,11 @@ export function mobPath(
     // approach floor there; validate every launch in that window.
     for (const dist of [64, 52, 40, 28, 20]) {
       const launchX = landX - dir * dist;
-      const launchFloor = nearestFloor(columnOf(launchX), fromFloor);
-      if (launchFloor === null) continue;
+      // Launches are simulated from the edge's own takeoff floor (#483
+      // review): picking the nearest floor at the launch column can
+      // validate an arc from an upper floor the approaching mob (still on
+      // the takeoff floor's walk-connected approach) cannot reach yet.
+      const launchFloor = fromFloor;
       const timeToApex = MOB.jumpVelocity / GRAVITY;
       const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, dist / timeToApex));
       let clear = true;

@@ -1323,13 +1323,7 @@ export class GameEngine {
     const feet = mob.y + mob.radius;
     while (state.idx < nodes.length) {
       const node = nodes[state.idx];
-      // Reached means feet AT the node floor, not merely within a walk
-      // step below it (#483): counting a node 40px overhead as reached
-      // skips the snap up onto it and strands the mob under the ramp.
-      // Seated landings above the node floor (ramp tops beside it) still
-      // count, bounded by the walk step.
-      const atNode =
-        node.cx === cx && feet <= node.floor + MOB.groundTolerance && feet >= node.floor - MOB.maxGroundStep;
+      const atNode = node.cx === cx && Math.abs(feet - node.floor) <= MOB.maxGroundStep;
       // Passed: beyond the node's column in its travel direction while at
       // its floor level (e.g. landed on the slab past the jump node). The
       // level check matters: crossing a drop node's column on the slab
@@ -1341,8 +1335,7 @@ export class GameEngine {
             ? Math.sign(nodes[1].cx - node.cx)
             : 0;
       const passed =
-        feet <= node.floor + MOB.groundTolerance &&
-        feet >= node.floor - MOB.maxGroundStep &&
+        Math.abs(feet - node.floor) <= MOB.maxGroundStep &&
         ((travelDir > 0 && cx > node.cx) || (travelDir < 0 && cx < node.cx));
       if (atNode || passed) state.idx += 1;
       else break;
@@ -2152,7 +2145,9 @@ export class GameEngine {
         // give less than a full body of headroom (trench pinches), and the
         // center staying out of rock is the traversal invariant.
         const fitFloor = high !== null && ground - high <= 8 ? high : ground;
-        let centerClear = true;
+        // dy steps of 4 never land on MOB.radius=18, so check the actual
+        // post-snap center (ground - radius) explicitly (#483 review).
+        let centerClear = !this.terrain.isSolid(nx, ground - MOB.radius);
         for (let dy = 4; dy <= MOB.radius; dy += 4) {
           if (this.terrain.isSolid(nx, fitFloor - dy)) {
             centerClear = false;
