@@ -429,7 +429,7 @@
 
 }
 
-/* Minimal density on small screens (#459): the top row gives the arena room.
+/* Minimal density on small screens (issue 459): the top row gives the arena room.
    The sr-only live region still announces turn and worm name. */
 @media (max-width: 760px), (max-height: 480px) and (pointer: coarse) {
   .hud[data-density='minimal'] .team-panel-thin {
