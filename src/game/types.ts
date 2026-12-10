@@ -57,7 +57,7 @@ export interface GameSettings {
   teamNames?: string[];
   /** Per-team color tokens; invalid entries fall back to the palette default. */
   teamColors?: string[];
-  /** HUD density; presentation-only, applies live. Defaults to compact. */
+  /** HUD density; presentation-only, applies live. Defaults to minimal (#459). */
   hudDensity?: HudDensity;
 }
 

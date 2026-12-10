@@ -27,12 +27,12 @@ const snapshot = (kills: number[]): GameSnapshot =>
   }) as unknown as GameSnapshot;
 
 describe('hud density settings', () => {
-  test('defaults to compact and sanitizes invalid values', () => {
-    expect(sanitizeSettings({}).hudDensity).toBe('compact');
+  test('defaults to minimal and sanitizes invalid values', () => {
+    expect(sanitizeSettings({}).hudDensity).toBe('minimal');
     expect(sanitizeSettings({ hudDensity: 'full' }).hudDensity).toBe('full');
-    expect(sanitizeSettings({ hudDensity: 'minimal' }).hudDensity).toBe('minimal');
-    expect(sanitizeSettings({ hudDensity: 'ultra' } as unknown as Partial<GameSettings>).hudDensity).toBe('compact');
-    expect(sanitizeSettings({ hudDensity: 42 } as unknown as Partial<GameSettings>).hudDensity).toBe('compact');
+    expect(sanitizeSettings({ hudDensity: 'compact' }).hudDensity).toBe('compact');
+    expect(sanitizeSettings({ hudDensity: 'ultra' } as unknown as Partial<GameSettings>).hudDensity).toBe('minimal');
+    expect(sanitizeSettings({ hudDensity: 42 } as unknown as Partial<GameSettings>).hudDensity).toBe('minimal');
   });
 
   test('density levels cycle in a fixed order', () => {

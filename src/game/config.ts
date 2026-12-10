@@ -439,7 +439,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     teamColors: Array.isArray(merged.teamColors)
       ? merged.teamColors.slice(0, 4).map((c) => ((TEAM_COLOR_TOKENS as readonly string[]).includes(c) ? c : ''))
       : undefined,
-    hudDensity: HUD_DENSITIES.includes(merged.hudDensity as HudDensity) ? merged.hudDensity : 'compact',
+    hudDensity: HUD_DENSITIES.includes(merged.hudDensity as HudDensity) ? merged.hudDensity : 'minimal',
   };
 }
 

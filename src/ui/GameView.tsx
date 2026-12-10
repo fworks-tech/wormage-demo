@@ -789,7 +789,7 @@ export function GameView({
       // saving here would desync the draft and be overwritten on Save.
       if (e.code === keys.cycleDensity && !e.repeat && !pausePanelRef.current) {
         e.preventDefault();
-        const current = settingsRef.current.hudDensity ?? 'compact';
+        const current = settingsRef.current.hudDensity ?? 'minimal';
         const next = HUD_DENSITIES[(HUD_DENSITIES.indexOf(current) + 1) % HUD_DENSITIES.length];
         onSaveSettingsRef.current({ ...settingsRef.current, hudDensity: next });
         return;
@@ -1093,7 +1093,7 @@ export function GameView({
         <Hud
           snapshot={snapshot}
           paused={paused}
-          density={settings.hudDensity ?? 'compact'}
+          density={settings.hudDensity ?? 'minimal'}
           onMove={(dir) => {
             hudMoveRef.current = dir;
           }}

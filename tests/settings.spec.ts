@@ -296,17 +296,17 @@ test('H while Options is open edits its draft instead of saving behind it', asyn
 
   // Cancel keeps the match's density: H only touched the draft.
   // A modified H (Ctrl) is not the shortcut and must change nothing.
+  // The draft opens on the match density (minimal by default, #459).
   await page.keyboard.press('Control+h');
-  await expect(page.getByTestId('seg-hud-density-minimal')).toHaveAttribute('aria-checked', 'false');
-  await page.keyboard.press('h');
   await expect(page.getByTestId('seg-hud-density-minimal')).toHaveAttribute('aria-checked', 'true');
+  await page.keyboard.press('h');
+  await expect(page.getByTestId('seg-hud-density-full')).toHaveAttribute('aria-checked', 'true');
   await page.getByTestId('btn-close-settings').click();
   await expect(page.getByTestId('btn-resume')).toBeVisible();
   await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
 
-  // Save applies the draft: compact -> minimal -> full.
+  // Save applies the draft: minimal -> full.
   await page.getByTestId('btn-settings').click();
-  await page.keyboard.press('h');
   await page.keyboard.press('h');
   await page.getByTestId('btn-save-settings').click();
   await page.getByTestId('btn-resume').click();

@@ -52,7 +52,7 @@ describe('migrateSettings', () => {
     });
     expect(stored.match.difficulty).toBe(DEFAULT_SETTINGS.difficulty);
     expect(stored.match.turnSeconds).toBe(45);
-    expect(stored.preferences.hudDensity).toBe('compact');
+    expect(stored.preferences.hudDensity).toBe('minimal');
     expect(stored.preferences.sound).toBe(true);
   });
 
@@ -69,7 +69,7 @@ describe('flattenSettings', () => {
     expect(flat.turnSeconds).toBe(90);
     expect(flat.sound).toBe(false);
     // hudDensity has no DEFAULT_SETTINGS entry; sanitizeSettings fills the HUD default.
-    expect(flat.hudDensity).toBe('compact');
+    expect(flat.hudDensity).toBe('minimal');
   });
 });
 

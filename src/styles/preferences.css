@@ -48,9 +48,6 @@
     min-width: 0;
   }
 
-  .minimap-wrap {
-    bottom: calc(max(clamp(8px, 1.6vw, 18px), env(safe-area-inset-bottom)) + 70px);
-  }
 }
 
 /* Keyboard and mouse cover every action; a touch HUD here is only noise. */

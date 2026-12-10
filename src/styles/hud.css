@@ -71,6 +71,25 @@ html:fullscreen {
   margin-left: auto;
 }
 
+/* Minimal density (issue 459): the player's panel collapses to a thin bar. */
+.team-panel-thin {
+  width: 220px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+}
+
+.team-panel-thin .team-bar {
+  height: 6px;
+  margin: 5px 0 0;
+}
+
+/* A long custom team name must shrink/wrap inside the thin bar instead of
+   pushing the HP readout past the panel edge (issue 459 review). */
+.team-panel-thin .team-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .team-head {
   display: flex;
   align-items: center;

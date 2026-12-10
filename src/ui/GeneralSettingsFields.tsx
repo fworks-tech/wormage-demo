@@ -21,7 +21,7 @@ export function GeneralSettingsFields({ settings, onChange }: GeneralSettingsFie
         if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (event.key.toLowerCase() !== 'h' || event.repeat) return;
         event.preventDefault();
-        const current = settings.hudDensity ?? 'compact';
+        const current = settings.hudDensity ?? 'minimal';
         update('hudDensity', HUD_DENSITIES[(HUD_DENSITIES.indexOf(current) + 1) % HUD_DENSITIES.length]);
       }}
     >
@@ -44,11 +44,11 @@ export function GeneralSettingsFields({ settings, onChange }: GeneralSettingsFie
         <p className="muted small">Applies immediately, including during a match. Press H to cycle it.</p>
         <Segmented<HudDensity>
           name="hud-density"
-          value={settings.hudDensity ?? 'compact'}
+          value={settings.hudDensity ?? 'minimal'}
           options={[
             { value: 'full', label: 'Full' },
             { value: 'compact', label: 'Compact', hint: 'Your card, a thin enemy row and a kills badge.' },
-            { value: 'minimal', label: 'Minimal', hint: 'Hides enemy details until you ask for them.' },
+            { value: 'minimal', label: 'Minimal', hint: 'A thin bar for your team and a kills badge. Enemies on tap.' },
           ]}
           onChange={(v) => update('hudDensity', v)}
         />

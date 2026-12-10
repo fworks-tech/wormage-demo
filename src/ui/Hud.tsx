@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { RETREAT_SECONDS, WEAPONS, WEAPON_ORDER, windLabel, windTier } from '../game/config';
 import type { GameSnapshot, HudDensity, WeaponId } from '../game/types';
-import { readCssColor } from '../game/canvasPalette';
-import { GAMEPLAY_COLOR_TOKENS } from '../game/palette';
 import { aliveCounts, killCount, otherHudTeams, pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
 import { WeaponIcon } from './WeaponIcon';
 
@@ -56,9 +54,6 @@ export function Hud({
   const holdAimUp = useRef(false);
   const holdAimDown = useRef(false);
   const firePointer = useRef<number | null>(null);
-  const [showMinimap, setShowMinimap] = useState(false);
-  const minimapRef = useRef<HTMLCanvasElement | null>(null);
-
   const activeTeamSnap = snapshot.teams[snapshot.activeTeam];
   const activeIsHuman = !activeTeamSnap?.isAi;
   const playerTurn = activeIsHuman && snapshot.phase === 'aim' && !paused;
@@ -149,37 +144,11 @@ export function Hud({
     onReel(0);
   };
 
-  useEffect(() => {
-    if (!showMinimap) return;
-    const c = minimapRef.current;
-    if (!c) return;
-    const ctx = c.getContext('2d');
-    if (!ctx) return;
-    const w = c.width, h = c.height;
-    ctx.clearRect(0,0,w,h);
-    ctx.fillStyle = readCssColor('--void-2');
-    ctx.fillRect(0,0,w,h);
-    const sx = w / 3840, sy = h / 2160;
-    for (const t of snapshot.teams) for (const worm of t.worms) {
-      if (!worm.alive) continue;
-      ctx.fillStyle = readCssColor(t.accent);
-      ctx.fillRect(worm.x*sx-2, worm.y*sy-2, 4, 4);
-    }
-    for (const l of snapshot.loot) {
-      ctx.fillStyle = readCssColor(l.kind === 'mine' ? GAMEPLAY_COLOR_TOKENS.danger : GAMEPLAY_COLOR_TOKENS.impact);
-      ctx.fillRect(l.x*sx-1.5, l.y*sy-1.5, 3, 3);
-    }
-    for (const m of snapshot.mobs) {
-      ctx.fillStyle = readCssColor(GAMEPLAY_COLOR_TOKENS.mob);
-      ctx.fillRect(m.x*sx-2.5, m.y*sy-2.5, 5, 5);
-    }
-  }, [snapshot, showMinimap]);
-
   return (
-    <div className="hud">
+    <div className="hud" data-density={density}>
       <div className="hud-top">
         <div
-          className="team-panel"
+          className={`team-panel${density === 'minimal' ? ' team-panel-thin' : ''}`}
           data-testid="team-panel-0"
           style={{ '--team-accent': myTeam?.accent } as CSSProperties}
         >
@@ -195,17 +164,19 @@ export function Hud({
               style={{ width: `${Math.min(100, ((myTeam?.hp ?? 0) / (myTeam?.maxHp || 1)) * 100)}%` }}
             />
           </div>
-          <div className="worm-pips">
-            {myTeam?.worms.map((w) => (
-              <span
-                key={w.id}
-                className={`pip ${w.alive ? '' : 'pip-dead'} ${w.active ? 'pip-active' : ''}`}
-                title={`${w.name}: ${w.hp} HP`}
-              >
-                {w.alive ? w.name.slice(0, 1) : '×'}
-              </span>
-            ))}
-          </div>
+          {density !== 'minimal' && (
+            <div className="worm-pips">
+              {myTeam?.worms.map((w) => (
+                <span
+                  key={w.id}
+                  className={`pip ${w.alive ? '' : 'pip-dead'} ${w.active ? 'pip-active' : ''}`}
+                  title={`${w.name}: ${w.hp} HP`}
+                >
+                  {w.alive ? w.name.slice(0, 1) : '×'}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="turn-block">
@@ -553,12 +524,6 @@ export function Hud({
         </div>
       </div>
 
-      <div className="minimap-wrap">
-        <button type="button" className="ghost-btn" onClick={() => setShowMinimap((v) => !v)} data-testid="btn-minimap">
-          {showMinimap ? 'Hide map' : 'Map'}
-        </button>
-        {showMinimap && <canvas ref={minimapRef} className="minimap-canvas" width={160} height={90} data-testid="minimap" />}
-      </div>
       <div className="sr-only" aria-live="polite">
         {snapshot.phase === 'aim'
           ? `${snapshot.teams[snapshot.activeTeam]?.name} turn, ${snapshot.activeWormName}, ${Math.ceil(
