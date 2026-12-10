@@ -96,6 +96,8 @@ interface Mob {
   alertAge: number;
   /** 0..1 fear from lost HP, read by the renderer. */
   fear: number;
+  /** True while a flee order from fleeIfScared is playing out (mobFear event edge). */
+  fleeing?: boolean;
 }
 
 /** One worm as a mob senses it during a hostile phase. */
@@ -549,7 +551,7 @@ export class GameEngine {
     worm.onGround = false;
     worm.fallDistance = 0;
     this.reelDir = 0;
-    this.events.push({ type: 'rope', x: anchor.x, y: anchor.y });
+    this.events.push({ type: 'rope', x: anchor.x, y: anchor.y, wormId: worm.id });
   }
 
   /** First solid point on the aim ray, within rope range. */
@@ -712,7 +714,7 @@ export class GameEngine {
     }
     worm.onGround = false;
     worm.fallDistance = 0;
-    this.events.push({ type: 'jump', x: worm.x, y: worm.y });
+    this.events.push({ type: 'jump', x: worm.x, y: worm.y, wormId: worm.id });
   }
 
   fire(): void {
@@ -1177,8 +1179,13 @@ export class GameEngine {
     mob.fear = hpRatio < MOB.fearHp ? 1 - hpRatio / MOB.fearHp : 0;
     // Fear only tips the balance: a calm full-HP mob still hunts.
     if (mob.threat * (0.5 + mob.fear) < MOB.fleeThreshold) return false;
+    const wasFleeing = mob.fleeing ?? false;
+    mob.fleeing = true;
     mob.moveDir = mob.x >= mob.alertX ? 1 : -1;
     mob.moveLeft = mob.speed * MOB.orderSeconds;
+    if (!wasFleeing && mob.alertTeam !== null) {
+      this.events.push({ type: 'mobFear', x: mob.x, y: mob.y, alertTeam: mob.alertTeam });
+    }
     this.logDebug('mob.flee', 'Mob flees', {
       mobId: mob.id,
       threat: Math.round(mob.threat * 100) / 100,
@@ -1695,7 +1702,7 @@ export class GameEngine {
       moved += Math.abs(nx - previousX);
     }
     mob.moveLeft = Math.max(0, mob.moveLeft - moved);
-    if (mob.moveLeft === 0) mob.moveDir = 0;
+    if (mob.moveLeft === 0) { mob.moveDir = 0; mob.fleeing = false; }
   }
 
   private stepWorm(worm: Worm, dt: number): void {

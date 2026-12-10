@@ -4,7 +4,8 @@ import type { GameEvent, WeaponId } from './types';
 export type SpeechKind =
   | 'turn' | 'hurt' | 'mob' | 'death' | 'victory'
   | 'hit' | 'lowhp' | 'drown' | 'selfkill' | 'mobdeath' | 'firstblood' | 'hattrick' | 'taunt' | 'gale'
-  | 'friendlyfire' | 'fall' | 'falldeath' | 'mock' | 'loot' | 'revenge' | 'chat' | 'shout';
+  | 'friendlyfire' | 'fall' | 'falldeath' | 'mock' | 'loot' | 'revenge' | 'chat' | 'shout'
+  | 'jump' | 'rope' | 'mobfear' | 'ambient';
 
 export interface Utterance {
   wormId: string;
@@ -43,6 +44,8 @@ export interface SpeechContext {
   attackerIsHuman?: boolean;
   /** First living teammate of the victim (other than the victim), for ally reactions. */
   allyWormId?: string | null;
+  /** Resolved speaker for events that carry no wormId (mobFear). */
+  speakerWormId?: string | null;
   windTier?: WindTier;
   victimMaxHp?: number;
 }
@@ -69,6 +72,10 @@ const LINES: Record<Exclude<SpeechKind, 'shout'>, string[]> = {
   loot: ['Ammo, nice.', 'Score!', 'Mine now.'],
   revenge: ['You hurt ours?!', 'Payback time.', 'Nobody touches them.'],
   chat: ["I've got this.", 'Thanks, buddy.'],
+  jump: ['Boing!', 'Parkour!', 'Wheee!'],
+  rope: ['Geronimo!', 'Swinging in!', 'Tarzan time.'],
+  mobfear: ['Running scared!', 'Boo, zombie!', 'It fears us!'],
+  ambient: ['Their aim stinks.', 'I call the crater.', 'Watch and learn.'],
 };
 
 /** Per-weapon shouts; the wormId hits counter rotates the variations on every use. */
@@ -83,8 +90,8 @@ export const SHOUT_LINES: Record<WeaponId, string[]> = {
 
 const PRIORITY: Record<SpeechKind, number> = {
   victory: 4, death: 3, drown: 3, selfkill: 3, firstblood: 3, hattrick: 3, falldeath: 3,
-  mob: 2, hurt: 2, hit: 2, lowhp: 2, mobdeath: 2, taunt: 2, friendlyfire: 2, fall: 2, shout: 2,
-  turn: 1, gale: 1, mock: 1, loot: 1, revenge: 1, chat: 1,
+  mob: 2, hurt: 2, hit: 2, lowhp: 2, mobdeath: 2, taunt: 2, friendlyfire: 2, fall: 2, shout: 2, mobfear: 2,
+  turn: 1, gale: 1, mock: 1, loot: 1, revenge: 1, chat: 1, jump: 1, rope: 1, ambient: 1,
 };
 
 /** FNV-1a over the pick key; deterministic with no RNG dependency. */
@@ -130,6 +137,12 @@ export function speechFor(
       return { kind: 'loot', wormId: event.wormId };
     case 'fire':
       return { kind: 'shout', wormId: event.wormId };
+    case 'jump':
+      return { kind: 'jump', wormId: event.wormId };
+    case 'rope':
+      return { kind: 'rope', wormId: event.wormId };
+    case 'mobFear':
+      return ctx.speakerWormId ? { kind: 'mobfear', wormId: ctx.speakerWormId } : null;
     case 'mobDeath':
       return event.sourceTeam !== null && ctx.attackerWormId ? { kind: 'mobdeath', wormId: ctx.attackerWormId } : null;
     case 'gameover':
@@ -251,10 +264,10 @@ export class SpeechQueue {
   }
 
   /** Deterministic ambient gate: hash of seed + per-trigger opportunity counter, never RNG. */
-  private ambientGate(trigger: string, seed: number): boolean {
+  private ambientGate(trigger: string, seed: number, chance: number = SPEECH.ambientChance): boolean {
     const seen = (this.ambientSeen.get(trigger) ?? 0) + 1;
     this.ambientSeen.set(trigger, seen);
-    return pickIndex(`${seed}:ambient:${trigger}:${seen}`, 100) < SPEECH.ambientChance * 100;
+    return pickIndex(`${seed}:ambient:${trigger}:${seen}`, 100) < chance * 100;
   }
 
   /** Primary victim/speaker mapping plus attacker reactions; the queue owns per-match counters. */
@@ -299,6 +312,17 @@ export class SpeechQueue {
     if (reactions && event.type === 'fire' && !ctx.isHuman && !this.ambientGate('shout', ctx.seed)) {
       return [];
     }
+    // Jumping is constant chatter material; only some hops earn a line.
+    if (reactions && event.type === 'jump' && !this.ambientGate('jump', ctx.seed, SPEECH.jumpChance)) {
+      return [];
+    }
+    // Allied CPU worms gossip at turn start; the turn worm may answer (see speakAll).
+    if (
+      reactions && event.type === 'turn' && !ctx.isHuman && ctx.allyWormId
+      && this.ambientGate('turnchat', ctx.seed, SPEECH.turnChatChance)
+    ) {
+      mappings.push({ kind: 'ambient', wormId: ctx.allyWormId });
+    }
 
     if (reactions && event.type === 'death' && event.cause === 'weapon' && event.sourceTeam !== null && event.sourceTeam !== ctx.wormTeam) {
       const kills = (this.killCounts.get(event.sourceTeam) ?? 0) + 1;
@@ -326,7 +350,7 @@ export class SpeechQueue {
     anchor?: { x: number; y: number },
   ): Utterance | null {
     // Rapid damage chatter collapses to one bubble per cooldown window.
-    if (kind === 'hurt' || kind === 'mob' || kind === 'hit' || kind === 'lowhp' || kind === 'friendlyfire' || kind === 'fall' || kind === 'mock' || kind === 'loot' || kind === 'revenge') {
+    if (kind === 'hurt' || kind === 'mob' || kind === 'hit' || kind === 'lowhp' || kind === 'friendlyfire' || kind === 'fall' || kind === 'mock' || kind === 'loot' || kind === 'revenge' || kind === 'jump' || kind === 'rope' || kind === 'mobfear') {
       const last = this.hurtCooldown.get(wormId) ?? -Infinity;
       // The low-HP crossing is once per worm: losing it to the cooldown loses it forever.
       if (kind !== 'lowhp' && this.clock - last < SPEECH.hurtCooldownSeconds) return null;
@@ -398,10 +422,13 @@ export class SpeechQueue {
       const u = this.buildUtterance(event, ctx, mapping.kind, mapping.wormId, color, anchor);
       if (u) utterances.push(u);
     }
-    // A spoken revenge vow earns a delayed thank-you from the victim worm.
-    if (event.type === 'hurt' && utterances.some((u) => u.kind === 'revenge') && this.pendingReplies.length < 2) {
+    // A spoken revenge vow (or ambient turn gossip) earns a delayed reply from
+    // the event's worm: the victim for hurt, the turn worm for turn chat.
+    const trigger = utterances.find((u) => u.kind === 'revenge' || u.kind === 'ambient');
+    if (trigger && (event.type === 'hurt' || event.type === 'turn') && this.pendingReplies.length < 2) {
       const { color, anchor } = resolve(event.wormId, 'chat');
-      const delay = 1.4 + pickIndex(`${ctx.seed}:chat:${event.wormId}:${this.ambientSeen.get('revenge') ?? 0}`, 120) / 100;
+      const counter = this.ambientSeen.get(trigger.kind === 'revenge' ? 'revenge' : 'turnchat') ?? 0;
+      const delay = 1.4 + pickIndex(`${ctx.seed}:chat:${trigger.kind}:${event.wormId}:${counter}`, 120) / 100;
       this.pendingReplies.push({
         wormId: event.wormId, dueAt: this.clock + delay, event, ctx: { ...ctx }, color, anchor,
       });
