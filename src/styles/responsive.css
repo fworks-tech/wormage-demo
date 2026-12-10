@@ -430,7 +430,8 @@
 }
 
 /* Minimal density on small screens (issue 459): the top row gives the arena room.
-   The sr-only live region still announces turn and worm name. */
+   Turn metadata stays in the accessibility tree (visually hidden, not removed):
+   the live region only speaks during the aim phase. */
 @media (max-width: 760px), (max-height: 480px) and (pointer: coarse) {
   .hud[data-density='minimal'] .team-panel-thin {
     /* Fill the grid cell but cap it: a fixed 190px overflows the ~166px
@@ -449,7 +450,15 @@
   }
 
   .hud[data-density='minimal'] .turn-meta {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
   }
 }
 

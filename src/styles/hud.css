@@ -83,6 +83,13 @@ html:fullscreen {
   margin: 5px 0 0;
 }
 
+/* A long custom team name must shrink/wrap inside the thin bar instead of
+   pushing the HP readout past the panel edge (issue 459 review). */
+.team-panel-thin .team-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .team-head {
   display: flex;
   align-items: center;

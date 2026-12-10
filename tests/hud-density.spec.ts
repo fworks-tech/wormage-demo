@@ -24,6 +24,10 @@ test('minimal is the default: thin player bar and badge, no enemy row, pips or s
   await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
   await expect(page.getByTestId('team-strip')).toHaveCount(0);
   await expect(page.getByTestId('team-panel-0').locator('.worm-pips')).toHaveCount(0);
+  // Turn metadata is visually compacted on small screens but must stay in
+  // the accessibility tree (never display:none).
+  const metaDisplay = await page.locator('.turn-meta').evaluate((el) => getComputedStyle(el).display);
+  expect(metaDisplay).not.toBe('none');
   await expect(page.getByTestId('hud-kills')).toContainText('Kills 0');
   await expect(page.getByTestId('hud-alive')).toContainText(/^Alive \d+\/\d+$/);
 });
