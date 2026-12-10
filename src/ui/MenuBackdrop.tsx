@@ -26,7 +26,7 @@ export function MenuBackdrop() {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       const ground = new Terrain(seed, theme);
-      paintSky(ctx, theme, ground.waterY);
+      paintSky(ctx, ground);
       // Clouds first, then the underground mass: a mountain occludes a cloud.
       paintCloudBands(ctx);
       paintSubsoilBackdrop(ctx, ground);

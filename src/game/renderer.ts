@@ -472,7 +472,7 @@ export class ArenaRenderer {
     canvas.height = WORLD_H;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      paintSky(ctx, this.engine.terrain.theme, this.engine.terrain.waterY);
+      paintSky(ctx, this.engine.terrain);
       paintSubsoilBackdrop(ctx, this.engine.terrain);
     }
     const texture = Texture.from(canvas);

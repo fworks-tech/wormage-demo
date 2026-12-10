@@ -1,21 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { SKYLINE_BLOCKS, SKYLINE_OFFSET } from '../../src/game/sky';
-import { Terrain } from '../../src/game/terrain';
+import { sunCenter } from '../../src/game/sky';
+import { WATER_BY_MAP, WORLD_W } from '../../src/game/config';
+import type { MapId } from '../../src/game/types';
 
-const tallestStack = (side: 'left' | 'right') =>
-  SKYLINE_BLOCKS.filter(([x]) => (side === 'left' ? x < 640 : x >= 640)).reduce((a, b) => (b[1] < a[1] ? b : a));
+const THEMES = Object.keys(WATER_BY_MAP) as MapId[];
 
-describe('skyline composition', () => {
-  it('keeps both tallest stacks clear of the island surface', () => {
-    const hidden: string[] = [];
-    for (let seed = 1; seed <= 200; seed += 1) {
-      const terrain = new Terrain(seed);
-      for (const side of ['left', 'right'] as const) {
-        const [x, y] = tallestStack(side);
-        const visible = terrain.surfaceY(x) - (y + SKYLINE_OFFSET);
-        if (visible < 24) hidden.push(`${side} stack, seed ${seed}: ${visible.toFixed(0)}px`);
+describe('sun placement', () => {
+  it('is deterministic per seed and drifts between seeds', () => {
+    expect(sunCenter(42, 668)).toEqual(sunCenter(42, 668));
+    const xs = new Set([7, 42, 4242, 999999].map((seed) => sunCenter(seed, 668).x));
+    expect(xs.size).toBeGreaterThan(1);
+  });
+
+  it('stays inside the sky on every map', () => {
+    for (const theme of THEMES) {
+      const waterY = WATER_BY_MAP[theme];
+      for (let seed = 1; seed <= 20; seed += 1) {
+        const { x, y } = sunCenter(seed, waterY);
+        expect(x, `${theme} seed ${seed}`).toBeGreaterThanOrEqual(WORLD_W * 0.16);
+        expect(x, `${theme} seed ${seed}`).toBeLessThanOrEqual(WORLD_W * 0.84);
+        // The disc (radius 46) stays below the top edge and above the hills.
+        expect(y - 46, `${theme} seed ${seed}`).toBeGreaterThan(0);
+        expect(y + 46, `${theme} seed ${seed}`).toBeLessThan(waterY - 102);
       }
     }
-    expect(hidden).toEqual([]);
   });
 });
