@@ -71,8 +71,9 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
   gradient, so the filter adds a render target per sprite for no visible gain.
   Revisit only if a glow becomes hard-edged geometry.
 - **`ColorMatrixFilter` depth tint**: rejected. It is a full-screen filter pass
-  at DPR 2; the painted depth gradient already does the job. A damage flash on a
-  single worm view stays open as a cheaper variant.
+  at DPR 2; the painted depth gradient already does the job. The cheaper
+  variant shipped: a damage flash on the single worm view (tint decaying over
+  0.18 s on HP drop, small bounds, briefly active).
 - **`DisplacementFilter` for ice shimmer / water refraction**: rejected. Same
   full-world pass cost, and the painted gradients already read as water and ice.
 - **Advanced blend modes (`SoftLight`, `Overlay`)**: rejected. They need
@@ -82,10 +83,16 @@ Rendered bottom to top in `ArenaRenderer` (`src/game/renderer.ts`):
   needs above.
 - **Persistent `RenderTexture` trails**: deferred. The projectile trail is a
   short particle burst; a baked trail only pays off for long-lived trails.
-- **Partial terrain texture updates on carve**: deferred, measured. A 40 px
-  carve costs 0.2 ms median / 1.9 ms p95 on desktop and 0.1 / 1.5 ms on the
-  mobile project (headless Chrome on the Playwright machine, not real mid-range
-  hardware). No hitch to remove, so tiled sources stay on the shelf.
+- **Partial terrain texture updates on carve**: deferred, measured. Re-measured
+  2026-12-10 on current `main` (seeded canyon match, headless Chrome, 50 carves
+  at r=40 timing `terrain.carve` through the painter + full texture update,
+  plus 4 s of idle rAF sampling): 0.1 ms median / 0.4 ms p95 on desktop and
+  0.1 / 0.3 ms on the mobile project; idle frames hold 16.7 ms median / 17.0 ms
+  p95 desktop and 16.7 / 16.9 on the mobile project with isolated spikes. The
+  mobile project is Pixel-7 emulation on the Playwright host, not real
+  mid-range hardware. No hitch to remove, so tiled sources stay on the shelf;
+  revisit only if a real-device profile shows a carve hitch (Pixi 8 canvas
+  sources have no ranged update, so this means tiled painter sources).
 - **`prepare` GPU upload**: deferred, measured. During a match frames hold
   16.7 ms median and 16.8 ms p95 with a single 33 ms first frame on desktop
   (17.3 ms max on mobile): no first-frame hitch is visible yet.
