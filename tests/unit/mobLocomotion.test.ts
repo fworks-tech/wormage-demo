@@ -120,7 +120,7 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     engine.endTurn();
     step(engine, 4);
 
-    // The mob jump apex is ~103 px: a 130 px rise can never be mounted, so the
+    // The mob jump apex is ~83 px: a 130 px rise can never be mounted, so the
     // mob gives up below the face instead of spending jump attempts.
     expect(mob.x).toBeLessThan(700);
     expect(mob.y + mob.radius).toBe(400);

@@ -184,7 +184,9 @@ export class GameEngine {
   loot: LootItem[] = [];
   mobs: Mob[] = [];
   /** Per-mob floor-graph routes from the last hostile phase (#480). */
-  private readonly mobPaths = new Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number }>();
+  private readonly mobPaths = new Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>();
+  /** Stall tracker for mid-turn replans (#480): position sampled while pathed. */
+  private readonly mobStall = new Map<number, { x: number; y: number; ticks: number }>();
   /** Scripted jump-arc targets: planned jumps ignore bonk/block until they seat on the target floor (#480). */
   private readonly mobJumpTargets = new Map<number, { cx: number; floor: number }>();
   /** Teams that start in the caverns, mapped to their chamber (#425). */
@@ -1126,19 +1128,20 @@ export class GameEngine {
    * The surface top is excluded by the crust offset; deeper levels follow
    * when a shallower interior is too low at this x.
    */
-  private tunnelFloorAt(x: number): number | null {
+  private tunnelFloorsAt(x: number): number[] {
     const surface = this.terrain.groundY(x, 120, this.terrain.waterY - 120);
-    if (surface === null) return null;
+    if (surface === null) return [];
+    const floors: number[] = [];
     let inAir = false;
     for (let y = surface + CRUST_MIN; y < this.terrain.waterY - MOB.radius * 2; y += 4) {
       if (!this.terrain.isSolid(x, y)) {
         inAir = true;
       } else if (inAir) {
-        if (this.mobFits(x, y)) return y;
+        if (this.mobFits(x, y)) floors.push(y);
         inAir = false;
       }
     }
-    return null;
+    return floors;
   }
 
   /**
@@ -1169,14 +1172,24 @@ export class GameEngine {
         placed += 1;
       }
     }
-    for (let tries = 0; tries < 300 && placed < count; tries += 1) {
-      const x = 60 + rng() * (WORLD_W - 120);
-      const floor = this.tunnelFloorAt(x);
-      if (floor === null) continue;
-      const y = floor - MOB.radius;
-      if (!clearSpot(x, y)) continue;
-      this.mobs.push(this.newMob(x, y));
-      placed += 1;
+    // Tunnel pass in two phases (#480 review): shallowest fitting floor
+    // first (the original distribution), then deeper floors at the same x
+    // when the shallow spot is taken. Cave-team chambers are excluded in
+    // both phases.
+    for (const deeper of [false, true]) {
+      for (let tries = 0; tries < 300 && placed < count; tries += 1) {
+        const x = 60 + rng() * (WORLD_W - 120);
+        if (Array.from(caveChambers).some((c) => Math.abs(x - c.x) <= c.width / 2)) continue;
+        const floors = this.tunnelFloorsAt(x);
+        const candidates = deeper ? floors : floors.slice(0, 1);
+        for (const floor of candidates) {
+          if (placed >= count) break;
+          const y = floor - MOB.radius;
+          if (!clearSpot(x, y)) continue;
+          this.mobs.push(this.newMob(x, y));
+          placed += 1;
+        }
+      }
     }
     return placed;
   }
@@ -1373,7 +1386,7 @@ export class GameEngine {
         const atTakeoff = Math.abs(cx - prev.cx) <= 3 && Math.abs(distX) <= 64;
         if (!inWindow && !atTakeoff) continue;
         const timeToApex = MOB.jumpVelocity / GRAVITY;
-        const carry = Math.min(WORM.jumpPush, Math.max(120, Math.abs(distX) / timeToApex));
+        const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, Math.abs(distX) / timeToApex));
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
         mob.vx = mob.moveDir * carry;
@@ -1391,6 +1404,7 @@ export class GameEngine {
     // Only reached when fleeIfScared declined, so any order replaces a flee in progress.
     mob.fleeing = false;
     mob.jumpAttempts = 0;
+    this.mobStall.delete(mob.id);
     this.mobJumpTargets.delete(mob.id);
     const dx = target.w.x - mob.x;
     const attacked = target.canAttack;
@@ -1402,7 +1416,7 @@ export class GameEngine {
       mob.moveDir = 0;
     } else {
       const path = mobPath(this.terrain, mob, target.w, mobFloorCache);
-      if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0 });
+      if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0, tx: target.w.x, ty: target.w.y });
       else this.mobPaths.delete(mob.id);
       mob.moveDir = dx >= 0 ? 1 : -1;
       this.steerMobByPath(mob);
@@ -1861,19 +1875,45 @@ export class GameEngine {
       const steps = Math.max(1, Math.ceil(travel / MOB.collisionStep));
       const h = dt / steps;
       for (let i = 0; i < steps && mob.alive; i += 1) {
-        mob.x = worldClamp(mob.x + mob.vx * h, 0, WORLD_W);
+        const prevFeet = mob.y + mob.radius;
+        mob.x = worldClamp(mob.x + mob.vx * h, MOB.radius, WORLD_W - MOB.radius);
         const dy = mob.vy * h;
         mob.y += dy;
         if (mob.vy > 0) mob.fallDistance += dy;
         const feet = mob.y + mob.radius;
         if (mob.vy > 0 && Math.abs(mob.x - (jumpTarget.cx * 4 + 2)) <= 80) {
-          const actual = this.terrain.groundY(mob.x, jumpTarget.floor - 48, 96);
+          const actual = this.terrain.groundY(mob.x, jumpTarget.floor - 96, 192);
+          // Seat only on a floor the arc actually cleared (#480 review):
+          // the flight's lowest feet point must have been above the floor
+          // (an overhead slab the mob never rose past must not snap it up),
+          // and the floor must lie near the planned height (ramp landings
+          // below it are real; misses fall through to normal physics).
           if (actual !== null && actual <= jumpTarget.floor + 8 && feet >= actual) {
             mob.y = actual - mob.radius;
             mob.vx = 0;
             mob.vy = 0;
             mob.onGround = true;
             this.mobJumpTargets.delete(mob.id);
+            // Advance past the jump target (and any following nodes this
+            // landing already overshot along the route, #480): the flight
+            // crosses columns airborne, where grounded reached-checks do
+            // not run, so without this the route steers back down-slope.
+            const st = this.mobPaths.get(mob.id);
+            if (st) {
+              const mobCx = Math.floor(mob.x / 4);
+              const targetIdx = st.nodes.findIndex(
+                (n, i) => i >= st.idx && n.cx === jumpTarget.cx && n.floor === jumpTarget.floor,
+              );
+              if (targetIdx >= 0) {
+                const postDir =
+                  targetIdx + 1 < st.nodes.length ? Math.sign(st.nodes[targetIdx + 1].cx - st.nodes[targetIdx].cx) : 0;
+                let j = targetIdx;
+                if (postDir > 0) while (j < st.nodes.length && st.nodes[j].cx <= mobCx) j += 1;
+                else if (postDir < 0) while (j < st.nodes.length && st.nodes[j].cx >= mobCx) j += 1;
+                else if (mobCx >= jumpTarget.cx) j = targetIdx + 1;
+                if (j > targetIdx) st.idx = j;
+              }
+            }
             this.damageMobFall(mob);
             return;
           }
@@ -1907,7 +1947,7 @@ export class GameEngine {
         // launched knockback travel is uncapped and excluded from the budget.
         const stepX = mob.launched ? mob.vx * h : Math.sign(mob.vx) * Math.min(Math.abs(mob.vx * h), mob.moveLeft);
         if (stepX === 0) mob.vx = 0;
-        const nx = worldClamp(mob.x + stepX, 0, WORLD_W);
+        const nx = worldClamp(mob.x + stepX, MOB.radius, WORLD_W - MOB.radius);
         const dir = Math.sign(mob.vx);
         const edgeX = nx + dir * mob.radius;
         // Samples at center and low body (worm jump uses one low sample too):
@@ -2006,7 +2046,34 @@ export class GameEngine {
       }
       if (mob.alive && mob.onGround && !mob.launched && mob.moveLeft > 0) {
         this.steerMobByPath(mob);
-        if (mob.onGround && mob.moveDir !== 0) this.walkMob(mob, dt);
+        if (mob.onGround && mob.moveDir !== 0) {
+          // Pathed mobs follow their graph floors directly (#480): walkMob's
+          // scan probes misread overhead slabs at junctions, while a feet
+          // probe on the planned floor cannot.
+          const state = this.mobPaths.get(mob.id);
+          if (state && state.idx < state.nodes.length) this.followMobPath(mob, dt);
+          else this.walkMob(mob, dt);
+        }
+        // Stall replan (#480): a pathed mob that stops progressing (stale
+        // route after a fall, junction it cannot mount) replans from here
+        // instead of burning the whole order oscillating.
+        const stallState = this.mobPaths.get(mob.id);
+        if (mob.alive && mob.onGround && stallState && mob.moveLeft > 0) {
+          const rec = this.mobStall.get(mob.id);
+          if (rec && Math.abs(mob.x - rec.x) < 4 && Math.abs(mob.y - rec.y) < 4) {
+            rec.ticks += 1;
+            if (rec.ticks > 30) {
+              const path = mobPath(this.terrain, mob, { x: stallState.tx, y: stallState.ty });
+              if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0, tx: stallState.tx, ty: stallState.ty });
+              else this.mobPaths.delete(mob.id);
+              this.mobStall.delete(mob.id);
+            }
+          } else {
+            this.mobStall.set(mob.id, { x: mob.x, y: mob.y, ticks: 0 });
+          }
+        } else if (!mob.onGround || !this.mobPaths.has(mob.id)) {
+          this.mobStall.delete(mob.id);
+        }
       }
     }
   }
@@ -2020,16 +2087,70 @@ export class GameEngine {
   }
 
   /**
-   * Squeeze passability (#480): the mob's center corridor — air from the
-   * floor up past its center. Tunnel junctions pinch to ~28px where the
-   * trench crosses, below full-body fits but passable in walkMob's normal
-   * branch; the rescan branch must accept the same floors or mobs strand.
+   * Path-following walk (#480): move toward the steered direction while
+   * snapping to the floor under the feet — the planned floors are already
+   * graph-validated, so no scan probes that overhead slabs can fool.
+   * Drops become walk-offs; rises beyond a walk step jump reactively.
    */
-  private mobPassable(x: number, floor: number): boolean {
-    for (let dy = 4; dy <= MOB.radius + 2; dy += 4) {
-      if (this.terrain.isSolid(x, floor - dy)) return false;
+  private followMobPath(mob: Mob, dt: number): void {
+    const budget = Math.min(mob.moveLeft, mob.speed * dt);
+    const steps = Math.max(1, Math.ceil(budget / MOB.collisionStep));
+    let moved = 0;
+    for (let i = 0; i < steps; i += 1) {
+      const previousX = mob.x;
+      const nx = worldClamp(previousX + mob.moveDir * budget / steps, MOB.radius, WORLD_W - MOB.radius);
+      if (nx === previousX) {
+        mob.moveLeft = 0;
+        break;
+      }
+      const feet = mob.y + mob.radius;
+      // Feet probe first (#480): from feet-6 a ledge column reads as its own
+      // side cell and would snap the mob into the rock — when the low probe
+      // lands above the feet with rock at body level, it is a face side
+      // cell, so fall back to the high probe that finds the ledge top.
+      let ground = this.terrain.groundY(nx, Math.max(0, feet - MOB.groundProbe), MOB.supportRange + MOB.maxGroundStep);
+      if (ground !== null && ground < feet - MOB.groundTolerance && this.terrain.isSolid(nx, feet - 4)) {
+        const high = this.terrain.groundY(
+          nx,
+          Math.max(0, feet - MOB.maxGroundStep - MOB.groundProbe),
+          MOB.supportRange + MOB.maxGroundStep + MOB.maxGroundStep + MOB.groundProbe,
+        );
+        // Only a ledge top well above the side cell and within a walk step
+        // is a face to snap onto; on a slope the high probe is barely above
+        // the low one and the low snap is right.
+        if (high !== null && high < ground - 20 && high >= feet - MOB.maxGroundStep) ground = high;
+      }
+      if (ground !== null && ground > feet + MOB.maxGroundStep && ground <= feet + 72) {
+        // Slope step-down (#480): snap instead of walk-off — falling at walk
+        // speed overshoots diagonal trench slopes into the level below.
+        mob.x = nx;
+        mob.y = ground - mob.radius;
+        moved += Math.abs(nx - previousX);
+        continue;
+      }
+      if (ground === null || ground > feet + MOB.maxGroundStep) {
+        // Edge ahead: step off and fall with the order intact.
+        mob.x = nx;
+        mob.onGround = false;
+        mob.vx = mob.moveDir * mob.speed;
+        mob.vy = 0;
+        mob.fallDistance = 0;
+        moved += Math.abs(nx - previousX);
+        break;
+      }
+      if (ground < feet - MOB.maxGroundStep) {
+        // Rise too tall to walk (#480): planned jumps fire in steer; a
+        // reactive jump here mostly misfires on overhead-slab probes, so
+        // just give up this order and let the next replan sort it out.
+        mob.moveLeft = 0;
+        break;
+      }
+      mob.x = nx;
+      mob.y = ground - mob.radius;
+      moved += Math.abs(nx - previousX);
     }
-    return true;
+    mob.moveLeft = Math.max(0, mob.moveLeft - moved);
+    if (mob.moveLeft === 0) { mob.moveDir = 0; mob.fleeing = false; }
   }
 
   private walkMob(mob: Mob, dt: number): void {
@@ -2043,7 +2164,7 @@ export class GameEngine {
     let moved = 0;
     for (let i = 0; i < steps; i += 1) {
       const previousX = mob.x;
-      const nx = worldClamp(previousX + mob.moveDir * budget / steps, 0, WORLD_W);
+      const nx = worldClamp(previousX + mob.moveDir * budget / steps, MOB.radius, WORLD_W - MOB.radius);
       if (nx === previousX) {
         mob.moveLeft = 0;
         break;

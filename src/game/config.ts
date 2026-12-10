@@ -268,6 +268,8 @@ export const MOB = {
   speed: 120,
   /** Mob jump launch speed; trench junctions sit ~60px, past the worm apex (#480). */
   jumpVelocity: 360,
+  /** Minimum horizontal speed of a scripted mob jump (#480 review). */
+  jumpCarryMin: 120,
   maxHp: 60,
   damage: 5,
   attackRange: 60,
@@ -307,10 +309,12 @@ export const SHOTGUN = { spread: 0.08 } as const;
 export const JUMP_REACH = (WORM.jumpVelocity * WORM.jumpVelocity) / (2 * GRAVITY);
 
 /**
- * Highest face a mob jump can mount (#480): at apex the mob's lowest side
- * sample (center + radius*0.6) clears the ledge top and the landing snap
- * seats it, so the mountable rise is the mob jump apex plus that sample
- * offset — the trench junctions sit at ~60px, past the bare worm apex.
+ * Highest face a mob jump can mount (#480), used as the planning allowance
+ * for graph edges and jump triggers: the mob jump apex plus a radius*0.6
+ * margin. Ordinary airborne collision probes at radius*0.35 below the
+ * center (engine.ts), while scripted jumps ignore side samples and seat
+ * via the ground-landing check — the margin is planning headroom over the
+ * bare apex, not a sampled clearance.
  */
 export const MOB_JUMP_REACH = (MOB.jumpVelocity * MOB.jumpVelocity) / (2 * GRAVITY) + MOB.radius * 0.6;
 
