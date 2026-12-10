@@ -83,8 +83,11 @@ class WormView {
   private readonly flash = new ColorMatrixFilter();
   private flashLeft = 0;
   private bob = Math.random() * Math.PI * 2;
+  /** Team index: selects the body pattern so teams differ beyond hue (#473). */
+  private readonly pattern: number;
 
-  constructor(worm: Worm, color: number, name: string) {
+  constructor(worm: Worm, color: number, name: string, pattern: number) {
+    this.pattern = pattern;
     this.body.pivot.set(0, -15);
     this.body.position.set(0, -15);
     this.root.addChild(this.body);
@@ -114,10 +117,10 @@ class WormView {
     this.root.addChild(this.hpText);
 
     this.flash.tint(0xff6b5b);
-    this.drawWorm(color, 1);
+    this.drawWorm(color, 1, false, pattern);
   }
 
-  private drawWorm(color: number, facing: number, launched = false): void {
+  private drawWorm(color: number, facing: number, launched = false, pattern = 0): void {
     const g = this.body;
     g.clear();
     // Ground shadow.
@@ -147,6 +150,18 @@ class WormView {
     }
     // Soft highlight on top segments.
     g.ellipse(2, -12, 4, 2).fill({ color: 0xffffff, alpha: 0.22 });
+    // Team pattern (#473): redundant shape coding so teams stay distinct
+    // under deuteranopia and even if two teams share a hue.
+    if (pattern === 1) {
+      g.ellipse(-3, -7, 6.5, 2.4).fill({ color: 0x101a1c, alpha: 0.65 });
+      g.ellipse(3, -16, 6, 2.4).fill({ color: 0x101a1c, alpha: 0.65 });
+    } else if (pattern === 2) {
+      g.circle(-5, -5, 2.2).fill({ color: 0xffffff, alpha: 0.9 });
+      g.circle(0, -12, 2.2).fill({ color: 0xffffff, alpha: 0.9 });
+      g.circle(6 + facing * 2, -29, 2.2).fill({ color: 0xffffff, alpha: 0.9 });
+    } else if (pattern === 3) {
+      g.moveTo(-7, -10.5).lineTo(7, -17.5).stroke({ width: 4, color: 0xf4ead7, alpha: 0.95 });
+    }
     // Team-colored belt on the middle segment.
     g.roundRect(-2, -12, 8, 3, 1.5).fill({ color, alpha: 0.92 });
     // Tail coil on the ground.
@@ -155,8 +170,18 @@ class WormView {
     // Head (bulbous front segment).
     g.circle(6 + facing * 2, -26, 7).fill(color);
     g.circle(6 + facing * 2, -26, 7).stroke({ width: 1.5, color: 0x15201f, alpha: 0.8 });
-    // Headband.
-    g.roundRect(0 + facing * 2, -31, 12, 4, 2).fill(0x101a1c);
+    // Headband: dark for team 0; pale with a dark team mark for the others,
+    // so the pattern reads at head scale too (#473).
+    g.roundRect(0 + facing * 2, -31, 12, 4, 2).fill(pattern === 0 ? 0x101a1c : 0xf4ead7);
+    if (pattern === 1) {
+      g.rect(3 + facing * 2, -31, 2, 4).fill({ color: 0x101a1c, alpha: 0.85 });
+      g.rect(7 + facing * 2, -31, 2, 4).fill({ color: 0x101a1c, alpha: 0.85 });
+    } else if (pattern === 2) {
+      g.circle(3 + facing * 2, -29, 1.1).fill({ color: 0x101a1c, alpha: 0.85 });
+      g.circle(7 + facing * 2, -29, 1.1).fill({ color: 0x101a1c, alpha: 0.85 });
+    } else if (pattern === 3) {
+      g.moveTo(2 + facing * 2, -27.5).lineTo(10 + facing * 2, -30.5).stroke({ width: 1.6, color: 0x101a1c, alpha: 0.9 });
+    }
     // Large cartoon eyes, closely spaced, tiny pupils.
     const eyeX = 4 + facing * 2;
     g.circle(eyeX - 3, -27, 4.2).fill(0xfdf6e6);
@@ -178,7 +203,7 @@ class WormView {
     this.heldWeapon.rotation = worm.aimAngle;
     if (weapon !== null && weapon !== this.lastWeapon) this.drawHeldWeapon(weapon);
     this.bob += dt * 4;
-    if (worm.facing !== this.lastFacing || this.lastLaunched !== worm.launched) this.drawWorm(color, worm.facing, worm.launched);
+    if (worm.facing !== this.lastFacing || this.lastLaunched !== worm.launched) this.drawWorm(color, worm.facing, worm.launched, this.pattern);
     this.lastLaunched = worm.launched;
     this.root.alpha = worm.alive ? 1 : 0;
     this.root.visible = worm.alive;
@@ -372,7 +397,7 @@ export class ArenaRenderer {
 
     for (const team of engine.teams) {
       for (const worm of team.worms) {
-        const view = new WormView(worm, readPixiColor(team.color), worm.name);
+        const view = new WormView(worm, readPixiColor(team.color), worm.name, team.id);
         this.wormViews.set(worm.id, view);
         this.wormLayer.addChild(view.root);
       }

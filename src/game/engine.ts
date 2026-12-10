@@ -195,6 +195,7 @@ export class GameEngine {
       teamCount === 2 &&
       !(config.hotseat ?? false);
     // Bands are ordered left-to-right by team index; worms inside a band march left-to-right.
+    const usedColorTokens = new Set<TeamColorToken>();
     this.teams = Array.from({ length: teamCount }, (_, teamIndex) => {
       const palette = TEAM_PALETTE[teamIndex];
       const bandStart = margin + teamIndex * bandW;
@@ -255,10 +256,16 @@ export class GameEngine {
       const isAi = teamIndex >= humanCountFor(config);
       const name = config.teamNames?.[teamIndex]?.trim() || palette.name;
       const token = config.teamColors?.[teamIndex];
-      const color: TeamColorToken =
+      let color: TeamColorToken =
         token !== undefined && (TEAM_COLOR_TOKENS as readonly string[]).includes(token)
           ? token as TeamColorToken
           : palette.color;
+      // Teams must never share a hue (#473): duplicates from stored settings
+      // or online config fall back to the first unused palette token.
+      if (usedColorTokens.has(color)) {
+        color = TEAM_COLOR_TOKENS.find((candidate) => !usedColorTokens.has(candidate)) ?? color;
+      }
+      usedColorTokens.add(color);
       return {
         id: teamIndex,
         name,
