@@ -206,7 +206,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 0;
+  padding: 2px 0;
   border-bottom: 1px solid var(--line-soft);
   font-size: 12px;
 }
@@ -240,6 +240,19 @@
   font-size: 10.5px;
   line-height: 1.4;
   color: var(--muted);
+}
+
+/* Wide screens (issue 471): binding groups side by side instead of one
+   long scroll; DOM order stays Movement, Combat, System. */
+@media (min-width: 760px) {
+  .controls-dialog {
+    width: min(720px, 100%);
+  }
+
+  .binding-groups {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 20px;
+  }
 }
 
 .binding-message {

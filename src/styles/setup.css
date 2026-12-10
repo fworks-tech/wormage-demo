@@ -4,6 +4,29 @@
   width: min(520px, 100%);
 }
 
+/* Wide screens (issue 471): two-column primary grid, map and advanced span
+   the full width; DOM order matches visual order, dense flow closes the
+   cell left by hidden CPU fields in all-human matches. */
+@media (min-width: 760px) {
+  .deathmatch-dialog {
+    width: min(760px, 100%);
+  }
+
+  .match-setup {
+    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: dense;
+  }
+
+  .match-setup .setup-span,
+  .match-setup .setup-advanced {
+    grid-column: 1 / -1;
+  }
+
+  .match-setup .map-grid {
+    grid-template-columns: repeat(6, 1fr);
+  }
+}
+
 /* One scrollbar: the card is a capped column and only its body scrolls, so the
    sticky actions stay pinned instead of competing with the card's own scroll. */
 .deathmatch-dialog,
