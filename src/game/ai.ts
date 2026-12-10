@@ -1160,6 +1160,44 @@ export function mobPath(
   if (isGoal(startCx, startFloor)) return [];
 
   const keyOf = (cx: number, floor: number) => cx * 4096 + floor / 4;
+  // Jump-edge validation (#483): simulate the ballistic arcs the executor
+  // can launch (steerMobByPath fires 20–64px before the landing column
+  // with carry timed to apex there, from the approach floor at the launch
+  // column) and require the CENTER point to stay out of solid terrain
+  // until descending onto the landing floor for at least one launch in
+  // the window. Edges no launch can fly clear never enter the graph, so
+  // BFS routes around through ramps and merges instead of through rock.
+  const jumpArcClear = (fromCx: number, fromFloor: number, landCx: number, landFloor: number): boolean => {
+    const dir = Math.sign(landCx - fromCx);
+    if (dir === 0) return true;
+    const landX = centerOf(landCx);
+    // The executor launches 20–64px before the landing column from the
+    // approach floor there; validate every launch in that window.
+    for (const dist of [64, 52, 40, 28, 20]) {
+      const launchX = landX - dir * dist;
+      const launchFloor = nearestFloor(columnOf(launchX), fromFloor);
+      if (launchFloor === null) continue;
+      const timeToApex = MOB.jumpVelocity / GRAVITY;
+      const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, dist / timeToApex));
+      let clear = true;
+      let landed = false;
+      for (let t = 0; t <= 2; t += 1 / 240) {
+        const x = launchX + dir * carry * t;
+        const vy = -MOB.jumpVelocity + GRAVITY * t;
+        const feet = launchFloor - MOB.jumpVelocity * t + 0.5 * GRAVITY * t * t;
+        if (terrain.isSolid(x, feet - MOB.radius)) {
+          clear = false;
+          break;
+        }
+        if (t > 0 && vy > 0 && feet >= landFloor) {
+          landed = true;
+          break;
+        }
+      }
+      if (clear && landed) return true;
+    }
+    return false;
+  };
   const startKey = keyOf(startCx, startFloor);
   const parent = new Map<number, number>([[startKey, -1]]);
   const queue: Array<{ cx: number; floor: number }> = [{ cx: startCx, floor: startFloor }];
@@ -1179,9 +1217,10 @@ export function mobPath(
         // column (#480): a floor far below beside continuous rock is not a
         // ledge to walk off, it is a wall.
         if (nf > cur.floor && terrain.isSolid(centerOf(ncx), cur.floor)) continue;
-        // No takeoff-clearance check on graph jump edges (#480): planned
-        // jumps fly scripted arcs that ignore bonk, so a slab overhead at
-        // the takeoff column does not make the edge unexecutable.
+        // Jump edges must be flyable by their own arc (#483): if every
+        // sampled launch passes its center through rock, the edge never
+        // enters the graph and BFS routes around it.
+        if (rise > MOB.maxGroundStep && !jumpArcClear(cur.cx, cur.floor, ncx, nf)) continue;
         const nk = keyOf(ncx, nf);
         if (parent.has(nk)) continue;
         parent.set(nk, keyOf(cur.cx, cur.floor));

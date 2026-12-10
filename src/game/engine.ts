@@ -1323,7 +1323,13 @@ export class GameEngine {
     const feet = mob.y + mob.radius;
     while (state.idx < nodes.length) {
       const node = nodes[state.idx];
-      const atNode = node.cx === cx && Math.abs(feet - node.floor) <= MOB.maxGroundStep;
+      // Reached means feet AT the node floor, not merely within a walk
+      // step below it (#483): counting a node 40px overhead as reached
+      // skips the snap up onto it and strands the mob under the ramp.
+      // Seated landings above the node floor (ramp tops beside it) still
+      // count, bounded by the walk step.
+      const atNode =
+        node.cx === cx && feet <= node.floor + MOB.groundTolerance && feet >= node.floor - MOB.maxGroundStep;
       // Passed: beyond the node's column in its travel direction while at
       // its floor level (e.g. landed on the slab past the jump node). The
       // level check matters: crossing a drop node's column on the slab
@@ -1335,7 +1341,8 @@ export class GameEngine {
             ? Math.sign(nodes[1].cx - node.cx)
             : 0;
       const passed =
-        Math.abs(feet - node.floor) <= MOB.maxGroundStep &&
+        feet <= node.floor + MOB.groundTolerance &&
+        feet >= node.floor - MOB.maxGroundStep &&
         ((travelDir > 0 && cx > node.cx) || (travelDir < 0 && cx < node.cx));
       if (atNode || passed) state.idx += 1;
       else break;
@@ -1870,7 +1877,9 @@ export class GameEngine {
     // without bonk or side blocking (junction channels are pixel-tight
     // against emergent samples), then seats on the real floor near the
     // target node when falling onto it — thin ramp slabs are routinely
-    // missed by a few px under emergent landing checks.
+    // missed by a few px under emergent landing checks. The planner only
+    // creates jump edges whose sampled arc stays center-clear for some
+    // launch in the execution window (#483).
     const jumpTarget = mob.launched ? undefined : this.mobJumpTargets.get(mob.id);
     if (jumpTarget) {
       mob.vy += GRAVITY * dt;
@@ -2135,11 +2144,33 @@ export class GameEngine {
         // is a face to snap onto; on a slope the high probe is barely above
         // the low one and the low snap is right.
         if (high !== null && high < ground - 20 && high >= feet - MOB.maxGroundStep) ground = high;
-        // Wall-side snap guard (#482 review): a floor kept beside a rock
-        // face can have rock where the body would stand, and snapping there
-        // embeds the mob in the wall. Stop the order; the next hostile
-        // phase replans from here. Genuine ledge tops have open air above.
-        if (!this.mobFits(nx, ground)) {
+        // Wall-side snap guard (#482 review, narrowed #483): a floor kept
+        // beside a rock face can have rock where the mob CENTER would
+        // stand, and snapping there embeds the mob in the wall. Stop the
+        // order; the next hostile phase replans from here. Only the center
+        // corridor is judged: low ledges under thin slabs legitimately
+        // give less than a full body of headroom (trench pinches), and the
+        // center staying out of rock is the traversal invariant.
+        const fitFloor = high !== null && ground - high <= 8 ? high : ground;
+        let centerClear = true;
+        for (let dy = 4; dy <= MOB.radius; dy += 4) {
+          if (this.terrain.isSolid(nx, fitFloor - dy)) {
+            centerClear = false;
+            break;
+          }
+        }
+        if (!centerClear) {
+          // Pinch skim (#483): when snapping up to the probed floor would
+          // put the center in an overhead slab but the CURRENT height is
+          // center-clear at nx, slide forward without snapping — the feet
+          // ride a few px inside the bump top until the floor resumes,
+          // instead of deadlocking the order at the pinch. A genuine wall
+          // face blocks the current height too and still stops the order.
+          if (!this.terrain.isSolid(nx, mob.y)) {
+            mob.x = nx;
+            moved += Math.abs(nx - previousX);
+            continue;
+          }
           mob.moveLeft = 0;
           break;
         }

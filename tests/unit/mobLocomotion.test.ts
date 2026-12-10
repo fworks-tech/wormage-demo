@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
-import { mobReachable } from '../../src/game/ai';
+import { mobPath, mobReachable } from '../../src/game/ai';
 import { MOB, WORLD_W } from '../../src/game/config';
 import { COLS } from '../../src/game/terrain';
 import type { MatchConfig } from '../../src/game/types';
@@ -37,6 +37,20 @@ function buildTerrain(engine: GameEngine, groundAt: (x: number) => number): void
     const ground = groundAt(cx * cell);
     for (let cy = Math.floor(ground / cell); cy < waterRow; cy += 1) {
       engine.terrain.mask[cy * COLS + cx] = 1;
+    }
+  }
+}
+
+/** Solid bands per column (#483 fixture): floating slabs and ceilings. */
+function buildBands(engine: GameEngine, bandsAt: (x: number) => Array<readonly [number, number]>): void {
+  const cell = WORLD_W / COLS;
+  const waterRow = Math.floor(engine.terrain.waterY / cell);
+  engine.terrain.mask.fill(0);
+  for (let cx = 0; cx < COLS; cx += 1) {
+    for (const [top, bottom] of bandsAt(cx * cell)) {
+      for (let cy = Math.floor(top / cell); cy <= Math.floor(bottom / cell) && cy < waterRow; cy += 1) {
+        engine.terrain.mask[cy * COLS + cx] = 1;
+      }
     }
   }
 }
@@ -215,6 +229,40 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.x).toBeLessThan(700);
     expect(mob.y + mob.radius).toBe(600);
     expect(mob.moveLeft).toBe(0);
+  });
+
+  test('a jump through a low ceiling is not planned; the route backtracks up the ramp (#483)', () => {
+    const engine = new GameEngine(config());
+    // Bottom floor 560 everywhere; a 480 slab from x=400 east under a
+    // 400–456 ceiling (24px corridor), reached honestly by a bridge ramp
+    // (deck from 560@x=200 up to 480@x=400, underside at 520 so the
+    // bottom tunnel passes under it). A direct 560→480 jump at x=400
+    // (rise 80) would fly its apex center into the ceiling; the honest
+    // route backtracks west under the bridge and climbs the ramp.
+    buildBands(engine, (x) => {
+      const bands: Array<readonly [number, number]> = [[560, 896]];
+      if (x >= 400) bands.push([400, 456], [480, 520]);
+      if (x >= 200 && x < 400) {
+        const top = 560 - (x - 200) * 0.4;
+        bands.push([top, Math.max(top, 520)]);
+      }
+      return bands;
+    });
+    const mob = isolate(engine, 900, 466);
+    mob.x = 450;
+    mob.y = 560 - mob.radius;
+
+    const path = mobPath(engine.terrain, { x: 450, y: 560 - mob.radius }, { x: 900, y: 466 });
+    expect(path.length).toBeGreaterThan(0);
+    // No planned face jump on the route (the 80px leap at x=400): steps
+    // are walk steps, plus at most the ramp's quantized 44px hop on.
+    for (let i = 1; i < path.length; i += 1) {
+      expect(path[i - 1].floor - path[i].floor).toBeLessThanOrEqual(48);
+    }
+    // The route backtracks under the bridge to the ramp (x≈300) instead
+    // of jumping at x=400.
+    expect(Math.min(...path.map((n) => n.cx))).toBeLessThanOrEqual(80);
+    expect(path[path.length - 1].floor).toBe(480);
   });
 
   test('a 130 px face is beyond mob jump reach and cancels the order (#479 review)', () => {
