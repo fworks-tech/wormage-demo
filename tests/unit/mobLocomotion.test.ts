@@ -1,0 +1,155 @@
+import { describe, expect, test } from 'vitest';
+import { GameEngine } from '../../src/game/engine';
+import { MOB, WORLD_W } from '../../src/game/config';
+import { COLS } from '../../src/game/terrain';
+import type { MatchConfig } from '../../src/game/types';
+
+/**
+ * Mob locomotion (#477): mobs walk off ledges (and fall), jump when a step is
+ * too tall to walk, take worm-style fall damage, and ragdoll when blasted.
+ * Terrain is synthetic two-level ground over a solid base, like the 40 px
+ * ledge test in engine.test.ts.
+ */
+const DT = 1 / 60;
+
+const config = (overrides: Partial<MatchConfig> = {}): MatchConfig => ({
+  turnSeconds: 45,
+  wind: 'off',
+  difficulty: 'veteran',
+  seed: 4242,
+  wormsPerTeam: 2,
+  teamCount: 2,
+  hotseat: true,
+  ...overrides,
+});
+
+const step = (engine: GameEngine, seconds: number) => {
+  for (let i = 0; i < Math.round(seconds / DT); i += 1) engine.update(DT);
+};
+
+/** Solid ground whose top follows `groundAt(x)` down to the water line. */
+function buildTerrain(engine: GameEngine, groundAt: (x: number) => number): void {
+  const cell = WORLD_W / COLS;
+  const waterRow = Math.floor(engine.terrain.waterY / cell);
+  engine.terrain.mask.fill(0);
+  for (let cx = 0; cx < COLS; cx += 1) {
+    const ground = groundAt(cx * cell);
+    for (let cy = Math.floor(ground / cell); cy < waterRow; cy += 1) {
+      engine.terrain.mask[cy * COLS + cx] = 1;
+    }
+  }
+}
+
+/** Keep only the first mob and one live target worm where the test puts it. */
+function isolate(engine: GameEngine, targetX: number, targetY: number) {
+  engine.mobs.splice(1);
+  const mob = engine.mobs[0];
+  for (const team of engine.teams) {
+    for (const worm of team.worms) worm.alive = false;
+  }
+  const target = engine.teams[0].worms[0];
+  target.alive = true;
+  target.x = targetX;
+  target.y = targetY;
+  return mob;
+}
+
+describe('mob locomotion in caves and on ledges (#477)', () => {
+  test('walks off a cliff, lands below, and takes fall damage over 150 px', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 620));
+    const mob = isolate(engine, 1100, 620);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.alive).toBe(true);
+    expect(mob.y + mob.radius).toBe(620);
+    expect(mob.x).toBeGreaterThan(700);
+    // 220 px drop: (220-150) * 0.16 = 11.2 damage, survived.
+    expect(mob.hp).toBeLessThan(MOB.maxHp);
+    expect(mob.hp).toBeGreaterThan(MOB.maxHp - 15);
+  });
+
+  test('a drop within the safe height deals no fall damage', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 500));
+    const mob = isolate(engine, 1100, 500);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.y + mob.radius).toBe(500);
+    expect(mob.hp).toBe(MOB.maxHp);
+  });
+
+  test('jumps a 50 px step it cannot walk up', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 350));
+    const mob = isolate(engine, 1000, 350);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.x).toBeGreaterThan(700);
+    expect(mob.y + mob.radius).toBe(350);
+  });
+
+  test('gives up after its jump attempts against a tall wall', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 200));
+    const mob = isolate(engine, 1000, 200);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.x).toBeLessThan(700);
+    expect(mob.y + mob.radius).toBe(400);
+    expect(mob.moveLeft).toBe(0);
+  });
+
+  test('a blast launches the mob ragdolling and it settles on its feet', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, () => 400);
+    const mob = isolate(engine, 3000, 400);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+    const blast = (
+      engine as unknown as {
+        blast(x: number, y: number, damage: number, radius: number, terrainRadius: number, source: number | null, kind: 'explosion'): void;
+      }
+    ).blast.bind(engine);
+
+    blast(575, 400, 100, 90, 0, 0, 'explosion');
+    expect(mob.launched).toBe(true);
+    expect(mob.alive).toBe(true);
+
+    step(engine, 0.1);
+    expect(mob.rotation).not.toBe(0);
+
+    step(engine, 3);
+    expect(mob.launched).toBe(false);
+    expect(mob.rotation).toBe(0);
+    expect(mob.y + mob.radius).toBe(400);
+    expect(mob.x).toBeGreaterThan(630);
+  });
+
+  test('cavern mobs spawn underground in a two-team cave match', () => {
+    const engine = new GameEngine(config({ map: 'desert', wormsPerTeam: 3 }));
+    const surfaceMobs = 3 * 4;
+    expect(engine.mobs.length).toBeGreaterThan(surfaceMobs);
+    const underground = engine.mobs.some((mob) => {
+      const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+      return surface !== null && mob.y + mob.radius > surface + 48;
+    });
+    expect(underground).toBe(true);
+  });
+});
