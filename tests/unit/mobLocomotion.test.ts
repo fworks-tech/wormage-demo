@@ -228,6 +228,20 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     }
   });
 
+  test('every cave map fits the full mob count underground (#480)', () => {
+    for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
+      for (const seed of [4242, 777, 31337]) {
+        const engine = new GameEngine(config({ map, seed, wormsPerTeam: 4, hotseat: false }));
+        expect(engine.mobs, `${map} seed ${seed}`).toHaveLength(16);
+        for (const mob of engine.mobs) {
+          const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+          expect(surface, `${map} seed ${seed}`).not.toBeNull();
+          expect(mob.y + mob.radius, `${map} seed ${seed}`).toBeGreaterThan(surface! + 48);
+        }
+      }
+    }
+  });
+
   test('island matches still spawn mobs on the surface (#480)', () => {
     const engine = new GameEngine(config({ map: 'island', wormsPerTeam: 3, hotseat: false }));
     expect(engine.mobs).toHaveLength(12);
