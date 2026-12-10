@@ -155,6 +155,8 @@ export class GameEngine {
   private aiRopeDeadline: number | null = null;
   private aiJumpCount = 0;
   private aiRopeCount = 0;
+  /** Plan adoptions this turn (planner + fallback shot), including ones that died without firing (#451). */
+  private aiPlanAttempts = 0;
   /** No-plan fallback: walk target while closing distance for a later retry. */
   private aiFallbackX: number | null = null;
   /** Salvage gait: flee keeps backing off across retries, advance closes in. */
@@ -462,6 +464,7 @@ export class GameEngine {
     this.aiRopeDeadline = null;
     this.aiJumpCount = 0;
     this.aiRopeCount = 0;
+    this.aiPlanAttempts = 0;
     this.aiFallbackX = null;
     this.aiFallbackRetry = 0;
     this.aiThinking = team.isAi;
@@ -2071,7 +2074,7 @@ export class GameEngine {
 
   /** Run the planner from the worm's current spot. */
   private buildAiPlan(worm: Worm): AiTurnPlan | null {
-    return planAiTurn({
+    const plan = planAiTurn({
       terrain: this.terrain,
       worm: { id: worm.id, teamId: worm.teamId, x: worm.x, y: worm.y, hp: worm.hp },
       worms: this.aiScopeWorms(worm),
@@ -2087,6 +2090,8 @@ export class GameEngine {
       exploreTargets: this.terrain.shafts.map((x) => ({ x, y: this.terrain.surfaceY(x) })),
       profile: resolveTeamProfile(this.config, this.activeTeam),
     });
+    if (plan) this.aiPlanAttempts += 1;
+    return plan;
   }
 
   private aiShotIsUseful(worm: Worm, weapon: WeaponId, retreatX: number | null = null): boolean {
@@ -2108,7 +2113,8 @@ export class GameEngine {
   /**
    * The plan died but the clock did not: retarget in place, else spend the
    * remaining time like it matters — close distance for a later retry, or
-   * back off when weak and crowded. Only pass when time is truly out.
+   * back off when weak and crowded. Passes when the per-turn plan budget
+   * is spent (#451) or time is truly out.
    * shortcut: no hide-in-cover pose; the planner scores no cover, revisit with a cover model.
    */
   private aiSalvageTurn(worm: Worm, retreatX: number): boolean {
@@ -2122,6 +2128,9 @@ export class GameEngine {
       this.aiSalvageShots += 1;
       return true;
     }
+    // Movement resets the per-position shot bound above, so a trapped worm
+    // would replan forever; the per-turn budget is the stop (#451).
+    if (this.aiPlanAttempts >= AI.maxPlanAttemptsPerTurn) return false;
     const enemy = this.nearestEnemy(worm);
     if (!enemy || this.timeLeft <= 1.5) return false;
     const weak = worm.hp < worm.maxHp * 0.5;
@@ -2178,6 +2187,9 @@ export class GameEngine {
     this.weapon = 'bazooka';
     this.moveDir = 0;
     this.aiFallbackX = null;
+    // Fallback adoptions spend the same per-turn budget (#451 review): a
+    // planner that only returns null must not bypass it via recovery shots.
+    this.aiPlanAttempts += 1;
     return true;
   }
 
