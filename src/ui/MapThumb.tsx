@@ -10,6 +10,8 @@ const PREVIEW_SEED = 4242;
  * A full-world painter is expensive, so paint each map once into a small
  * canvas and reuse it while the page lives.
  */
+// shortcut: the first open still paints each map once at full world size;
+// revisit with lazy painting if low-end phones jank.
 const thumbs = new Map<MapId, HTMLCanvasElement>();
 
 function thumbFor(map: MapId): HTMLCanvasElement | null {
