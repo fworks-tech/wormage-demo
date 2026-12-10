@@ -1173,9 +1173,10 @@ export function mobPath(
     const landX = centerOf(landCx);
     // The executor launches 20–64px before the landing column from the
     // approach floor there; validate every launch in that window, plus
-    // the atTakeoff launch at the takeoff node itself (dist ≈4px), which
-    // short approaches rely on when the wider window starts inside a wall.
-    for (const dist of [64, 52, 40, 28, 20, 4]) {
+    // the short atTakeoff launches below 20px (mob already at the takeoff
+    // node when the order lands, dist 4–16px), which wider candidates
+    // miss when their window starts inside a wall west of a pocket.
+    for (const dist of [64, 52, 40, 28, 20, 16, 12, 8, 4]) {
       const launchX = landX - dir * dist;
       // Launches are simulated from the edge's own takeoff floor (#483
       // review): picking the nearest floor at the launch column can
