@@ -148,6 +148,7 @@ export class SpeechQueue {
   private readonly killCounts = new Map<number, number>();
   private readonly lowHpSpoken = new Set<string>();
   private readonly ambientSeen = new Map<string, number>();
+  private readonly lastLine = new Map<string, number>();
   private readonly pendingReplies: Array<{
     wormId: string;
     dueAt: number;
@@ -336,7 +337,15 @@ export class SpeechQueue {
     this.hits.set(wormId, hits);
     const weapon = event.type === 'fire' ? event.weapon : undefined;
     const key = `${ctx.seed}:${ctx.turn}:${kind}:${weapon ?? ''}:${wormId}:${hits}`;
-    const text = pickLine(kind, key, weapon);
+    const lines = kind === 'shout' ? SHOUT_LINES[weapon ?? 'bazooka'] : LINES[kind];
+    let index = pickIndex(key, lines.length);
+    // No immediate repeats for the same worm: nudge a collision forward one slot.
+    if (lines.length > 1) {
+      const slot = `${wormId}:${kind}:${weapon ?? ''}`;
+      if (this.lastLine.get(slot) === index) index = (index + 1) % lines.length;
+      this.lastLine.set(slot, index);
+    }
+    const text = lines[index];
     const pos =
       anchor ??
       (event.type === 'hurt' || event.type === 'death' ? { x: event.x, y: event.y } : { x: 0, y: 0 });
