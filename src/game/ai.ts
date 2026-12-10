@@ -478,15 +478,26 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
   let best: (Candidate & { weapon: WeaponId; fireX: number; fireY: number }) | null = null;
 
   const scored: Array<{ attack: number; kind: AiActionKind; weapon: WeaponId; fireX: number; fireY: number; candidate: Candidate }> = [];
-  for (const weapon of WEAPON_ORDER) {
+  // Utilities are scored last, against the best attack found: their flat
+  // heal/shield scores must never outrank a worthwhile shot (#461).
+  const orderedWeapons = [
+    ...WEAPON_ORDER.filter((w) => WEAPONS[w].kind !== 'utility'),
+    ...WEAPON_ORDER.filter((w) => WEAPONS[w].kind === 'utility'),
+  ];
+  let bestAttackScore = 0;
+  for (const weapon of orderedWeapons) {
     const def = WEAPONS[weapon];
     if (def.ammo !== null && ammo[weapon] <= 0) continue;
     for (const pos of positions) {
       let candidate: Candidate | null = null;
     if (def.kind === 'utility') {
-      // Utility only makes sense in place; heal if wounded, shield if healthy-ish.
-      const needHeal = (worm.hp ?? WORM.maxHp) < WORM.maxHp * 0.5 && (def.heal ?? 0) > 0;
-      const needShield = (def.shield ?? 0) > 0;
+      // Utility only makes sense in place and only when no worthwhile attack
+      // exists: heal if badly wounded, shield if merely damaged. At full HP
+      // with no attack in range the CPU must advance instead of shielding
+      // in place and ending the turn (#461).
+      const noWorthwhileAttack = bestAttackScore < AI.pickupDamageThreshold;
+      const needHeal = noWorthwhileAttack && (worm.hp ?? WORM.maxHp) < WORM.maxHp * 0.5 && (def.heal ?? 0) > 0;
+      const needShield = noWorthwhileAttack && (worm.hp ?? WORM.maxHp) < WORM.maxHp && (def.shield ?? 0) > 0;
       if (needHeal || needShield) {
         candidate = {
           kind: 'attack',
@@ -508,6 +519,7 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
       // A rope ascent costs time and can fail: only take one when it unlocks better damage.
       const kind: AiActionKind = needsRope(worm.y, pos.y) ? 'rope' : 'attack';
       if (kind === 'rope') candidate.score -= weights.ropeAscentCost;
+      if (def.kind !== 'utility') bestAttackScore = Math.max(bestAttackScore, candidate.score);
       scored.push({ attack: candidate.score, kind, weapon, fireX: pos.x, fireY: pos.y, candidate });
     }
   }
