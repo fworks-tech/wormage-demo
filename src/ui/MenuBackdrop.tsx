@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
-import { WORLD_H, WORLD_W, arenaScale } from '../game/config';
+import { WORLD_H, WORLD_W } from '../game/config';
 import type { MapId } from '../game/types';
-import { paintBackdrop, sunCenter } from '../game/sky';
+import { paintBackdrop } from '../game/sky';
 import { Terrain } from '../game/terrain';
 import { TerrainPainter } from '../game/terrain-painter';
+import { menuCamera } from './menuCamera';
 
 const SCENE_MS = 2000;
 const MAP_THEMES: MapId[] = ['island', 'mesa', 'canyon', 'desert', 'arctic'];
@@ -32,6 +33,9 @@ export function MenuBackdrop() {
       { seed: 0, theme: 'island' },
     ];
 
+    // Reuse the generated scene across resizes: window dragging fires many events
+    // for the same seed/theme and Terrain generation plus rasterization is the cost.
+    let cached: { seed: number; theme: MapId; ground: Terrain; raster: HTMLCanvasElement } | null = null;
     const draw = (index: number) => {
       const canvas = layers[index];
       const { seed, theme } = scenes[index];
@@ -43,19 +47,17 @@ export function MenuBackdrop() {
         canvas.width = width;
         canvas.height = height;
       }
-      const ground = new Terrain(seed, theme);
-      // Same fit and clamp rules as ArenaRenderer.resize.
-      const scale = arenaScale(width, height);
-      const viewW = width / scale;
-      const viewH = height / scale;
-      const { x: lightX } = sunCenter(seed, ground.waterY);
-      const camX = Math.max(0, Math.min(WORLD_W - viewW, lightX - viewW / 2));
-      const camY = Math.max(0, Math.min(WORLD_H - viewH, ground.waterY - viewH * 0.62));
+      if (!cached || cached.seed !== seed || cached.theme !== theme) {
+        const ground = new Terrain(seed, theme);
+        cached = { seed, theme, ground, raster: new TerrainPainter(ground).canvas };
+      }
+      const { ground, raster } = cached;
+      const { scale, camX, camY } = menuCamera(ground, width, height);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, width, height);
       ctx.setTransform(scale, 0, 0, scale, -camX * scale, -camY * scale);
       paintBackdrop(ctx, ground, { clouds: true });
-      ctx.drawImage(new TerrainPainter(ground).canvas, 0, 0);
+      ctx.drawImage(raster, 0, 0);
       canvas.style.opacity = '1';
       host.dataset.scene = String(seed);
       host.dataset.map = theme;
