@@ -99,6 +99,8 @@
   font-size: 44px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  /* Breathing room beyond the 10px grid gap (issue 475). */
+  margin: 6px 0 4px;
 }
 
 /* Card-sized wordmark: the /project WORM/AGE logo on one horizontal line
@@ -108,6 +110,8 @@
   flex-direction: row;
   justify-content: center;
   white-space: nowrap;
+  /* Air on every side: the logo was crowding the subtitle below (issue 475). */
+  margin: 14px 0 12px;
 }
 
 /* Themed scrollbars: muted thumb (3:1+ contrast), amber on hover. */
