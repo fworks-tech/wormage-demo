@@ -12,6 +12,7 @@ const STYLE_PARTS = [
   'hud.css',
   'controls.css',
   'dialogs.css',
+  'setup.css',
   'screens.css',
   'responsive.css',
   'preferences.css',

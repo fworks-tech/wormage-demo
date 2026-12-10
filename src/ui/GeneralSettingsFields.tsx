@@ -1,3 +1,4 @@
+import { HUD_DENSITIES } from '../game/config';
 import type { GameSettings, HudDensity } from '../game/types';
 import { Segmented } from './Segmented';
 
@@ -12,7 +13,17 @@ export function GeneralSettingsFields({ settings, onChange }: GeneralSettingsFie
     onChange({ ...settings, [key]: value });
 
   return (
-    <div className="general-settings">
+    <div
+      className="general-settings"
+      onKeyDown={(event) => {
+        // The H shortcut edits this draft; GameView leaves it alone while a
+        // panel is open, so H never saves behind the dialog's back.
+        if (event.key.toLowerCase() !== 'h' || event.repeat) return;
+        event.preventDefault();
+        const current = settings.hudDensity ?? 'compact';
+        update('hudDensity', HUD_DENSITIES[(HUD_DENSITIES.indexOf(current) + 1) % HUD_DENSITIES.length]);
+      }}
+    >
       <section className="setup-section" aria-labelledby="gen-audio">
         <h3 id="gen-audio">Sound</h3>
         <p className="muted small">Synthesized effects. No audio files are downloaded.</p>

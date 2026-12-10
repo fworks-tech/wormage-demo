@@ -39,6 +39,6 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | Need | File |
 | --- | --- |
 | Project landing content | `MainMenu.tsx` |
-| Match option | `MatchSetupFields.tsx` + `GameSettings` + `sanitizeSettings` |
+| Match option | `MatchSetupFields.tsx` + `GameSettings` + `sanitizeSettings`; persisted by `settingsModel.ts` |
 | HUD element | `Hud.tsx` + `GameSnapshot` |
 | Pause/visibility rules | `GameView.tsx` |

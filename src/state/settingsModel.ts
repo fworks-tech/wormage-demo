@@ -91,7 +91,7 @@ export function migrateSettings(raw: unknown): StoredSettings {
   return splitSettings(sanitizeSettings(record as Partial<GameSettings>));
 }
 
-/** Loads v2 when present, otherwise migrates v1. Leaves v1 in storage for rollback. */
+/** Loads v2 when present, otherwise migrates v1. v1 is a one-way rollback snapshot: a rolled-back build may edit it, but re-upgrade cannot tell those edits from the pre-upgrade snapshot, so v1 edits are not reconciled and v2 wins. */
 export function loadStoredSettings(store: Pick<Storage, 'getItem'>): StoredSettings {
   try {
     const v2 = store.getItem(SETTINGS_V2_KEY);

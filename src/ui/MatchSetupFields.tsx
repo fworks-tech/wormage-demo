@@ -21,7 +21,7 @@ const MODES: { value: ModeId; label: string; rule: string }[] = [
   {
     value: 'assassinate',
     label: 'Assassinate',
-    rule: 'The first worm to fall ends the match. With 3+ teams there may be no winner.',
+    rule: "Kill an enemy leader - the team's first worm - and the match ends at once. With 3+ teams there may be no winner.",
   },
   { value: 'sudden-death', label: 'Sudden death', rule: 'All worms take damage from round 6.' },
   { value: 'fort', label: 'Fort', rule: 'Wipe out the enemy.' },
@@ -55,7 +55,7 @@ function CpuFields({ settings, onChange }: SectionProps) {
             label: CPU_PROFILES[key].label,
             hint: CPU_PROFILES[key].blurb,
           }))}
-          onChange={(value) => onChange({ ...settings, cpuProfile: value })}
+          onChange={(value) => onChange({ ...settings, cpuProfile: value, cpuProfiles: undefined })}
         />
         <p className="muted small">{CPU_PROFILES[settings.cpuProfile ?? 'textbook'].blurb}</p>
       </section>

@@ -289,6 +289,36 @@ test('the pause card opens Settings and Controls', async ({ page }) => {
   await expect(page.getByTestId('btn-resume')).toBeVisible();
 });
 
+test('H while Options is open edits its draft instead of saving behind it', async ({ page }) => {
+  await startMatch(page);
+  await page.keyboard.press('p');
+  await page.getByTestId('btn-settings').click();
+
+  // Cancel keeps the match's density: H only touched the draft.
+  await page.keyboard.press('h');
+  await page.getByTestId('btn-close-settings').click();
+  await expect(page.getByTestId('btn-resume')).toBeVisible();
+  await expect(page.getByTestId('team-panel-1')).toHaveCount(0);
+
+  // Save applies the draft: compact -> minimal -> full.
+  await page.getByTestId('btn-settings').click();
+  await page.keyboard.press('h');
+  await page.keyboard.press('h');
+  await page.getByTestId('btn-save-settings').click();
+  await page.getByTestId('btn-resume').click();
+  await expect(page.getByTestId('team-panel-1')).toBeVisible();
+});
+
+test('Options opens on the checked option of a roving radio group', async ({ page }) => {
+  await page.goto('/demo?seed=4242');
+  await page.getByTestId('btn-settings').click();
+  await page.getByTestId('seg-sound-off').click();
+  await page.getByTestId('btn-save-settings').click();
+
+  await page.getByTestId('btn-settings').click();
+  await expect(page.getByTestId('seg-sound-off')).toBeFocused();
+});
+
 test('Escape closes Settings back to the pause card without resuming', async ({ page }) => {
   await startMatch(page);
   await exitFullscreen(page);
