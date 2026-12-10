@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { humanCountFor, teamMixLabel } from '../game/config';
 import type { GameSettings } from '../game/types';
-import { GameSettingsFields } from './GameSettingsFields';
+import { MatchSetupFields } from './MatchSetupFields';
 import { playUiClick } from './uiSound';
 
 interface DeathmatchDialogProps {
@@ -11,21 +11,23 @@ interface DeathmatchDialogProps {
   onClose: () => void;
 }
 
-/** Last stop before the arena: this match's options, then fight. */
+/** Rules for this match. Saved automatically, so the next match starts from the same choices. */
 export function DeathmatchDialog({ settings, onSaveSettings, onStart, onClose }: DeathmatchDialogProps) {
   const [draft, setDraft] = useState(settings);
+  const teamCount = draft.teamCount ?? 2;
 
   return (
-    <div className="overlay-card settings-dialog" data-testid="deathmatch-dialog">
+    <div className="overlay-card deathmatch-dialog" data-testid="deathmatch-dialog">
       <p className="eyebrow">
-        Deathmatch · {teamMixLabel(humanCountFor({ ...draft, teamCount: draft.teamCount ?? 2 }), draft.teamCount ?? 2)}
+        Deathmatch · {teamMixLabel(humanCountFor({ ...draft, teamCount }), teamCount)}
       </p>
-      <h2>Deathmatch</h2>
-      <p className="muted">Set up this match. Then fight.</p>
-      <div className="dialog-form">
-        <GameSettingsFields settings={draft} onChange={setDraft} />
+      <h2>Set up your match</h2>
+
+      <div className="setup-scroll">
+        <MatchSetupFields settings={draft} onChange={setDraft} />
       </div>
-      <div className="overlay-actions">
+
+      <div className="overlay-actions sticky-actions">
         <button
           type="button"
           className="primary-btn"
@@ -38,7 +40,15 @@ export function DeathmatchDialog({ settings, onSaveSettings, onStart, onClose }:
         >
           Start match
         </button>
-        <button type="button" className="ghost-btn" data-testid="btn-close-deathmatch" onClick={() => { playUiClick(settings.sound); onClose(); }}>
+        <button
+          type="button"
+          className="ghost-btn"
+          data-testid="btn-close-deathmatch"
+          onClick={() => {
+            playUiClick(settings.sound);
+            onClose();
+          }}
+        >
           Back
         </button>
       </div>

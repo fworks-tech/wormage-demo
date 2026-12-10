@@ -14,7 +14,7 @@ import { playUiClick } from './uiSound';
 type MenuPanel = 'settings' | 'controls' | 'stages' | 'online' | 'deathmatch' | null;
 
 const PANEL_LABELS: Record<Exclude<MenuPanel, null>, string> = {
-  settings: 'Settings',
+  settings: 'Options',
   controls: 'Controls',
   stages: 'New game',
   online: 'Online match',
@@ -102,7 +102,7 @@ export function NewGameMenu({ onStart, settings, onSaveSettings, bindings, onSav
                 data-testid="btn-settings"
                 autoFocus={lastPanel.current === 'settings'}
               >
-                Settings
+                Options
               </button>
               <button
                 type="button"
