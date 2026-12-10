@@ -121,3 +121,13 @@ test('the deathmatch eyebrow tracks the draft mode and map (#468)', async ({ pag
   await page.getByTestId('seg-mode-sudden-death').click();
   await expect(dialog.locator('.eyebrow')).toContainText(/sudden death · highlands/i);
 });
+
+test('deathmatch setup hides CPU fields for all-human matches (#471)', async ({ page }) => {
+  await page.goto('/demo?seed=4242');
+  await page.getByTestId('btn-play').click();
+  await expect(page.getByTestId('seg-difficulty-rookie')).toBeVisible();
+
+  await page.getByTestId('seg-humans-2').click();
+  await expect(page.getByTestId('seg-difficulty-rookie')).toHaveCount(0);
+  await expect(page.getByTestId('seg-cpu-style-textbook')).toHaveCount(0);
+});

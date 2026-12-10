@@ -257,3 +257,25 @@ test('the desktop HUD hides the touch controls and centers the weapon dock', asy
   await expect(page.getByTestId('btn-resume')).toBeVisible();
   await expect(page.getByTestId('btn-controls')).toBeVisible();
 });
+
+test('desktop wide dialogs use two columns: controls bindings and deathmatch setup (#471)', async ({ page }) => {
+  test.skip(test.info().project.name !== 'desktop', 'desktop-only layout');
+  await page.goto('/demo?seed=4242');
+
+  await page.getByTestId('btn-controls').click();
+  const controls = page.getByTestId('controls-dialog');
+  await expect(controls).toBeVisible();
+  const controlsBox = await box(page, '[data-testid="controls-dialog"]');
+  expect(controlsBox.width).toBeGreaterThan(560);
+  const bindingColumns = await controls.locator('.binding-groups').evaluate((el) =>
+    getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length,
+  );
+  expect(bindingColumns).toBe(2);
+  await page.getByTestId('btn-close-bindings').click();
+
+  await page.getByTestId('btn-play').click();
+  const setupColumns = await page.getByTestId('deathmatch-dialog').locator('.match-setup').evaluate((el) =>
+    getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length,
+  );
+  expect(setupColumns).toBe(2);
+});
