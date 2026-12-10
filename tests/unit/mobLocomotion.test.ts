@@ -217,10 +217,31 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.x).toBeGreaterThan(630);
   });
 
+  test('all mobs spawn in the subsoil on a cave map (#480)', () => {
+    const engine = new GameEngine(config({ map: 'desert', wormsPerTeam: 3, hotseat: false }));
+    expect(engine.mobs).toHaveLength(12);
+    for (const mob of engine.mobs) {
+      const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+      expect(surface).not.toBeNull();
+      // Below the crust line: no surface spawns on cave maps.
+      expect(mob.y + mob.radius).toBeGreaterThan(surface! + 48);
+    }
+  });
+
+  test('island matches still spawn mobs on the surface (#480)', () => {
+    const engine = new GameEngine(config({ map: 'island', wormsPerTeam: 3, hotseat: false }));
+    expect(engine.mobs).toHaveLength(12);
+    for (const mob of engine.mobs) {
+      const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+      expect(surface).not.toBeNull();
+      expect(Math.abs(mob.y + mob.radius - surface!)).toBeLessThanOrEqual(1);
+    }
+  });
+
   test('cavern mobs spawn underground in a two-team cave match', () => {
     const engine = new GameEngine(config({ map: 'desert', wormsPerTeam: 3 }));
-    const surfaceMobs = 3 * 4;
-    expect(engine.mobs.length).toBeGreaterThan(surfaceMobs);
+    // #480: the full count spawns subsoil now, no surface extras on top.
+    expect(engine.mobs.length).toBe(12);
     const underground = engine.mobs.some((mob) => {
       const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
       return surface !== null && mob.y + mob.radius > surface + 48;
