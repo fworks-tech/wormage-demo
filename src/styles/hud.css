@@ -47,7 +47,8 @@ html:fullscreen {
 .hud .team-panel,
 .hud .turn-block,
 .hud .power-wrap,
-.hud .ai-banner {
+.hud .ai-banner,
+.hud .overlay {
   pointer-events: auto;
 }
 

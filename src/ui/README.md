@@ -30,7 +30,7 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 - **No per-frame renders.** `GameView` pushes snapshots at ~10 Hz. If a new value must be shown, add it to `GameSnapshot` rather than reading the engine from a component.
 - **Accessibility is part of the UI.** Buttons have labels, the pause dialog is `aria-modal`, the HUD exposes a polite live region with turn/seconds, and keyboard focus is visible. `useDialogFocus` moves focus into an open overlay, wraps Tab, pulls back focus that escapes and restores the opener when the dialog closes; a sub-panel hands focus back to the button that opened it. Escape closes a sub-panel before it resumes the match, except while fullscreen.
 - **Touch and mouse share handlers.** Pointer events drive movement pads, aim/reel pads, charge/fire, jump/air steer, the rope card and the drag-to-aim canvas gesture. On touch a tap only aims, a drag past 8 px fires, and `pointercancel` cancels instead of firing.
-- **The HUD follows the pointer.** `@media (hover: hover) and (pointer: fine)` hides touch-only controls and centers the weapon dock.
+- **The HUD follows the pointer.** `@media (hover: hover) and (pointer: fine)` hides touch-only controls and centers the weapon slot.
 - **Bindings are data.** `src/state/bindings.ts` owns the action list, defaults, labels, Zod validation, reserved-code rules and swap; `GameView` reads the saved map, keeps fixed arrow aliases and the Controls dialog edits a draft. Escape cancels capture and toggles pause outside fullscreen.
 - **Tokens are shared.** Put UI and map palette values in `src/styles/tokens.css :root`; `src/game/palette.ts` contains token names only, and canvas renderers resolve them through `src/game/canvasPalette.ts`.
 

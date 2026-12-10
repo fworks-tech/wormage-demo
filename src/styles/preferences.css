@@ -32,24 +32,6 @@
   }
 }
 
-@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) and (min-width: 900px) {
-  .hud-bottom {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: flex-end;
-    gap: 8px;
-  }
-
-  .weapon-dock {
-    order: 0;
-    flex: 1;
-    width: auto;
-    flex-wrap: nowrap;
-    min-width: 0;
-  }
-
-}
-
 /* Keyboard and mouse cover every action; a touch HUD here is only noise. */
 @media (hover: hover) and (pointer: fine) {
   .pause-btn,
@@ -61,11 +43,6 @@
   .hud-bottom {
     display: flex;
     justify-content: center;
-  }
-
-  .weapon-dock {
-    flex: 0 1 auto;
-    width: auto;
   }
 }
 

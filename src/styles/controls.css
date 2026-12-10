@@ -8,14 +8,22 @@
 .move-cluster {
   display: flex;
   align-items: flex-end;
-  gap: 8px;
 }
 
-.aim-cluster {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+/* Touch D-pad: aim up sits directly above aim down, walk left/right flank them. */
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  grid-template-areas:
+    '. up .'
+    'left down right';
+  gap: 4px;
 }
+
+.dpad-up { grid-area: up; }
+.dpad-down { grid-area: down; }
+.dpad-left { grid-area: left; }
+.dpad-right { grid-area: right; }
 
 .pad-btn {
   width: 54px;
@@ -34,11 +42,10 @@
   color: var(--void);
 }
 
-.pad-btn-small {
-  width: 54px;
-  height: 26px;
-  font-size: 12px;
-  border-radius: var(--radius-md);
+/* One target size for the whole cross; the coarse-pointer floor is 44 px. */
+.dpad .pad-btn {
+  width: 44px;
+  height: 44px;
 }
 
 .jump-btn {
@@ -51,13 +58,48 @@
   align-self: flex-end;
 }
 
-.weapon-dock {
+.gear-cluster {
   display: flex;
+  align-items: flex-end;
   gap: 6px;
-  align-items: stretch;
-  flex-wrap: wrap;
+}
+
+.weapon-slot {
+  display: flex;
+  align-items: center;
   justify-content: center;
-  flex: 1;
+  gap: 6px;
+  min-width: 64px;
+  height: 48px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-glass);
+  color: var(--bone);
+  backdrop-filter: blur(8px);
+  touch-action: none;
+}
+
+.weapon-slot:active:not(:disabled) {
+  background: var(--amber);
+  color: var(--void);
+}
+
+.weapon-slot .weapon-glyph {
+  width: 28px;
+  height: 28px;
+  overflow: visible;
+  filter: drop-shadow(0 2px 3px var(--surface-shadow-icon));
+}
+
+.weapon-slot-ammo {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--amber);
+}
+
+.weapon-slot:active:not(:disabled) .weapon-slot-ammo {
+  color: var(--void);
 }
 
 .weapon-card {
@@ -128,6 +170,26 @@
 
 .weapon-active .weapon-name {
   color: var(--bone);
+}
+
+.weapon-dialog {
+  width: min(560px, 100%);
+  text-align: left;
+}
+
+.weapon-dialog h2 {
+  margin: 0;
+  font-size: 32px;
+}
+
+.weapon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 6px;
+}
+
+.weapon-grid .weapon-card {
+  min-height: 56px;
 }
 
 .action-cluster {

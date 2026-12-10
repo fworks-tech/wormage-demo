@@ -19,18 +19,6 @@
     gap: var(--space-8);
   }
 
-  .weapon-card {
-    min-width: 62px;
-  }
-
-  .weapon-name {
-    display: none;
-  }
-
-  .weapon-card {
-    grid-template-areas: 'glyph ammo';
-  }
-
   .power-wrap {
     width: 110px;
   }
@@ -82,17 +70,18 @@
     justify-self: center;
     flex-direction: row;
     align-items: center;
-    gap: 14px;
-    padding: 6px 14px;
+    gap: 8px;
+    padding: 4px 8px;
     min-width: 0;
   }
 
   .timer {
-    font-size: 26px;
+    font-size: 22px;
   }
 
   .timer-bar {
-    width: 90px;
+    width: 64px;
+    height: 8px;
     margin: 0;
   }
 
@@ -100,13 +89,14 @@
     margin: 0;
     flex-direction: column;
     gap: 2px;
+    font-size: 8px;
   }
 
   .team-panel {
     grid-area: me;
     width: 100%;
     max-width: none;
-    padding: 7px 9px;
+    padding: 6px 8px;
   }
 
   .team-panel-enemy {
@@ -117,15 +107,36 @@
     display: contents;
   }
 
+  /* As a bare grid item the badge stretched to the whole column. */
+  .status-badge {
+    justify-self: end;
+    width: max-content;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+
+  .badge-alive {
+    font-size: 9px;
+  }
+
   .wind-gauge {
+    width: 56px;
+    height: 16px;
     margin: 0;
+  }
+
+  .wind-art {
+    width: 56px;
+    height: 16px;
   }
 
   .pause-btn {
     position: absolute;
-    right: 12px;
-    top: calc(100% + 6px);
+    right: 8px;
+    top: calc(100% + 4px);
+    width: 44px;
     height: 44px;
+    padding: 0;
     z-index: var(--z-menu);
   }
 
@@ -147,36 +158,20 @@
     display: grid;
     grid-template-columns: auto 1fr;
     grid-template-areas:
-      'weapons weapons'
+      'gear gear'
       'move actions';
     align-items: end;
-    gap: 8px;
+    gap: 6px 8px;
   }
 
-  .weapon-dock {
-    grid-area: weapons;
-    order: -1;
-    width: 100%;
-    justify-content: center;
-    gap: 5px;
-  }
-
-  .weapon-card {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    max-width: 92px;
-    padding: 6px;
+  .gear-cluster {
+    grid-area: gear;
+    justify-self: center;
   }
 
   .move-cluster {
     grid-area: move;
     align-items: center;
-    gap: 6px;
-  }
-
-  .aim-cluster {
-    gap: 4px;
   }
 
   .pad-btn {
@@ -184,21 +179,16 @@
     height: 48px;
   }
 
-  .pad-btn-small {
-    width: 44px;
-    height: 44px;
-  }
-
   .jump-btn {
     width: 48px;
     height: 48px;
-    align-self: center;
+    align-self: flex-end;
   }
 
   .action-cluster {
     grid-area: actions;
     justify-self: end;
-    gap: 8px;
+    gap: 6px;
     margin-left: 0;
   }
 
@@ -239,10 +229,6 @@
 }
 
 @media (max-width: 380px) {
-  .move-cluster {
-    gap: 4px;
-  }
-
   .action-cluster {
     gap: 6px;
   }
@@ -291,6 +277,17 @@
     display: contents;
   }
 
+  .status-badge {
+    justify-self: end;
+    width: max-content;
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+
+  .badge-alive {
+    font-size: 9px;
+  }
+
   .team-name {
     font-size: 13px;
   }
@@ -312,17 +309,17 @@
   .turn-block {
     flex-direction: row;
     align-items: center;
-    gap: 10px;
-    padding: 6px 10px;
+    gap: 8px;
+    padding: 4px 8px;
     min-width: 0;
   }
 
   .timer {
-    font-size: 26px;
+    font-size: 22px;
   }
 
   .timer-bar {
-    width: 80px;
+    width: 64px;
     margin: 0;
   }
 
@@ -330,63 +327,45 @@
     margin: 0;
     flex-direction: column;
     gap: 2px;
+    font-size: 8px;
   }
 
   .wind-gauge {
-    width: 72px;
+    width: 56px;
+    height: 16px;
     margin: 0;
   }
 
   .wind-art {
-    width: 72px;
+    width: 56px;
+    height: 16px;
   }
 
   .pause-btn {
     position: absolute;
     right: 0;
-    top: calc(100% + 6px);
+    top: calc(100% + 4px);
+    width: 44px;
     height: 44px;
+    padding: 0;
     z-index: var(--z-menu);
   }
 
   .hud-bottom {
     display: grid;
-    grid-template-columns: auto 1fr;
-    grid-template-areas:
-      'weapons weapons'
-      'move actions';
+    grid-template-columns: auto auto 1fr auto;
+    grid-template-areas: 'move gear . actions';
     align-items: end;
     gap: 8px;
   }
 
-  .weapon-dock {
-    grid-area: weapons;
-    order: -1;
-    width: 100%;
-    justify-content: center;
-    gap: 5px;
-  }
-
-  .weapon-card {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    max-width: 92px;
-    padding: 6px;
-  }
-
-  .weapon-name {
-    display: none;
-  }
-
   .move-cluster {
+    grid-area: move;
     align-items: center;
-    gap: 6px;
   }
 
-  .aim-cluster {
-    flex-direction: row;
-    gap: 4px;
+  .gear-cluster {
+    grid-area: gear;
   }
 
   .pad-btn {
@@ -394,18 +373,14 @@
     height: 48px;
   }
 
-  .pad-btn-small {
-    width: 44px;
-    height: 44px;
-  }
-
   .jump-btn {
     width: 48px;
     height: 48px;
-    align-self: center;
+    align-self: flex-end;
   }
 
   .action-cluster {
+    grid-area: actions;
     justify-self: end;
     gap: 8px;
     margin-left: 0;
@@ -462,11 +437,5 @@
   }
 }
 
-/* Wide touch screens never hit the narrow breakpoints above, so the aim
-   pads would stay 26px tall; keep every coarse-pointer target at 44px. */
-@media (pointer: coarse) {
-  .pad-btn-small {
-    min-height: 44px;
-  }
-}
+
 

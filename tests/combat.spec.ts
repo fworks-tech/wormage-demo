@@ -23,6 +23,11 @@ const pause = async (page: Page) => {
   else await page.getByTestId('btn-pause').click();
 };
 
+const selectWeapon = async (page: Page, id: string) => {
+  await page.getByTestId('btn-weapons').click();
+  await page.getByTestId(`weapon-${id}`).click();
+};
+
 type Snapshot = {
   phase: string;
   turn: number;
@@ -193,7 +198,7 @@ test('a held walk key does not survive an auto-pause', async ({ page }) => {
 
 test('weapon selection follows ammo and keyboard shortcuts', async ({ page }) => {
   await startMatch(page);
-  await page.getByTestId('weapon-dynamite').click();
+  await selectWeapon(page, 'dynamite');
   expect((await snapshot(page)).weapon).toBe('dynamite');
 
   await page.keyboard.press('1');
@@ -221,9 +226,9 @@ test('the HUD uses the full arena width on wide screens', async ({ page }) => {
   expect(top!.x).toBeLessThanOrEqual(20);
   expect(top!.x + top!.width).toBeGreaterThanOrEqual(1880);
 
-  const dock = await page.locator('.weapon-dock').boundingBox();
-  expect(dock!.x).toBeGreaterThanOrEqual(0);
-  expect(dock!.x + dock!.width).toBeLessThanOrEqual(1900);
+  const gear = await page.locator('.gear-cluster').boundingBox();
+  expect(gear!.x).toBeGreaterThanOrEqual(0);
+  expect(gear!.x + gear!.width).toBeLessThanOrEqual(1900);
 });
 
 test.describe('wide arena resize', () => {
@@ -274,7 +279,7 @@ test.describe('wide arena resize', () => {
 
 test('the fuse countdown shows the real fuse and scales its bar', async ({ page }) => {
   await startMatch(page);
-  await page.getByTestId('weapon-dynamite').click();
+  await selectWeapon(page, 'dynamite');
   expect((await snapshot(page)).weapon).toBe('dynamite');
   // Pause before firing: waiting for a fuse window and then clicking races the
   // fuse itself, and a slow worker can miss the window.
@@ -308,7 +313,7 @@ test('the fuse countdown shows the real fuse and scales its bar', async ({ page 
 
 test('the retreat countdown scales its bar by the retreat window, not the fuse', async ({ page }) => {
   await startMatch(page);
-  await page.getByTestId('weapon-dynamite').click();
+  await selectWeapon(page, 'dynamite');
   expect((await snapshot(page)).weapon).toBe('dynamite');
   // Pause before firing: waiting for the retreat window and then clicking races
   // its 3 s length, and a slow worker can miss the window entirely.
@@ -422,7 +427,7 @@ test('dynamite fuses down and explodes before the turn passes', async ({ page })
   await startMatch(page);
   const hpBefore = (await snapshot(page)).teams[0].hp;
 
-  await page.getByTestId('weapon-dynamite').click();
+  await selectWeapon(page, 'dynamite');
   await fire(page);
 
   // A dropped charge burns its fuse instead of detonating on contact with the thrower.

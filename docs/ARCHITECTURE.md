@@ -128,7 +128,7 @@ Because the solver and the game share one integrator, the CPU never "cheats" —
 - Both team cards share one width (up to 330 px). Wind is a compact gauge inside the turn block: animated streaks follow the wind direction and speed, and the spoken label lives in `aria-label`.
 - Key bindings are data: `src/state/bindings.ts` owns the defaults, labels, Zod validation, reserved-code rules and swap; `src/state/storage.ts` persists them. `GameView` reads the saved map, adds fixed arrow aliases for walking and aiming, and ignores Ctrl/Meta/Alt so browser shortcuts keep working. Escape cancels capture; outside capture it closes an open Settings/Controls panel and otherwise toggles pause. Both are skipped while fullscreen, where the browser owns Escape. Escape cannot be rebound.
 - The New Game card and the pause card both open the same `SettingsDialog` and `ControlsDialog`. Settings freeze into a match at mount; bindings apply immediately.
-- Weapon cards use inline SVG art (`WeaponIcon.tsx`) instead of text glyphs, so the deck stays sharp at every DPR without an asset pipeline.
+- Weapon and rope icons use inline SVG art (`WeaponIcon.tsx`) instead of text glyphs, so they stay sharp at every DPR without an asset pipeline. The HUD shows only the equipped weapon plus the rope button; tapping the weapon opens an inventory dialog (`.overlay` + `useDialogFocus`) that keeps the same `weapon-*` cards and routes selection through `onSelectWeapon`.
 - Accessibility: the arena is a labelled `role="img"`, a polite live region announces the active team/worm and remaining seconds (not every frame), all controls are real buttons with labels, and the pause dialog is `aria-modal`.
 
 ## 8. Data layer
