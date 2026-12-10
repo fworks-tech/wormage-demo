@@ -108,6 +108,8 @@ interface Candidate {
   angle: number;
   power: number;
   retreatX: number;
+  /** Friendly-fire fallback that bypassed the veto; final validation may still reject it. */
+  vetoed?: boolean;
 }
 
 /** Planning cost meter: every projectile simulation takes one unit, planning stops scoring when it runs out. */
@@ -519,7 +521,9 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
       // A rope ascent costs time and can fail: only take one when it unlocks better damage.
       const kind: AiActionKind = needsRope(worm.y, pos.y) ? 'rope' : 'attack';
       if (kind === 'rope') candidate.score -= weights.ropeAscentCost;
-      if (def.kind !== 'utility') bestAttackScore = Math.max(bestAttackScore, candidate.score);
+      // Vetoed fallbacks stay selectable but must not suppress utilities:
+      // final validation rejects them, so counting them would lose the heal.
+      if (def.kind !== 'utility' && !candidate.vetoed) bestAttackScore = Math.max(bestAttackScore, candidate.score);
       scored.push({ attack: candidate.score, kind, weapon, fireX: pos.x, fireY: pos.y, candidate });
     }
   }
@@ -817,7 +821,7 @@ function planProjectile(
         const score = evaluateShot(angle, power, true);
         if (score === null) continue;
         if (!best || score > best.score) {
-          best = { kind: 'attack', score, angle, power, retreatX };
+          best = { kind: 'attack', score, angle, power, retreatX, vetoed: true };
         }
       }
     }

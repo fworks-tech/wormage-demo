@@ -817,7 +817,8 @@ test('a wounded CPU shoots when a worthwhile attack exists and heals only withou
     difficulty: { angleError: 0, powerError: 0 },
     rng: () => 0.5,
   });
-  expect(shooting?.weapon).not.toBe('medkit');
+  expect(shooting).not.toBeNull();
+  expect(WEAPONS[shooting!.weapon].kind).not.toBe('utility');
 
   const ground = new Terrain(7919, 'island');
   const at = (x: number) => ({ y: ground.groundY(x, 120, ground.waterY - 120) ?? 500 });
