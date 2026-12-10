@@ -313,7 +313,6 @@ export class ArenaRenderer {
   private readonly aim = new Graphics();
   private readonly rope = new Graphics();
   private readonly fx = new Graphics();
-  private readonly clouds: Container[] = [];
   private readonly caveLayer = new Container();
   private readonly caveMotes: CaveMote[] = [];
   private glowTexture: Texture | null = null;
@@ -472,7 +471,7 @@ export class ArenaRenderer {
     canvas.height = WORLD_H;
     const ctx = canvas.getContext('2d');
     if (ctx) {
-      paintBackdrop(ctx, this.engine.terrain);
+      paintBackdrop(ctx, this.engine.terrain, { clouds: true });
     }
     const texture = Texture.from(canvas);
     return new Sprite(texture);
@@ -493,7 +492,6 @@ export class ArenaRenderer {
     // The live overlay is gone: a failed rebuild below must not leave the old
     // size marked as ready, or returning to it would skip the rebuild.
     this.vignetteSize = '';
-    this.clouds.length = 0;
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -514,18 +512,6 @@ export class ArenaRenderer {
     const sprite = new Sprite(Texture.from(canvas));
     sprite.alpha = 0.9;
     this.overlay.addChild(sprite);
-
-    for (let i = 0; i < 5; i += 1) {
-      const cloud = new Graphics();
-      const w = 90 + i * 26;
-      cloud
-        .ellipse(0, 0, w * 0.5, 13 + i * 1.6)
-        .fill({ color: i % 2 ? 0x2c4650 : 0x1d333c, alpha: 0.5 });
-      cloud.position.set((140 + i * 230) % Math.max(1, W), 110 + (i % 3) * 46);
-      cloud.alpha = 0.55;
-      this.clouds.push(cloud);
-      this.overlay.addChild(cloud);
-    }
     // Cache only a complete overlay: a failed context check retries next resize.
     this.vignetteSize = size;
   }
@@ -953,7 +939,6 @@ export class ArenaRenderer {
     this.updateCaveAmbience(dt, paused);
     this.drawSpeech();
     this.drawWater();
-    this.animateClouds(dt, paused);
 
     if (!paused && this.shake > 0.1) {
       this.shake *= Math.pow(0.001, dt);
@@ -1335,15 +1320,6 @@ export class ArenaRenderer {
       this.waterSurface.lineTo(x, waterY + 7 + Math.sin(phase * 0.7 + 1 + x * 0.004) * 2);
     }
     this.waterSurface.stroke({ width: 1, color: 0xe8ad68, alpha: 0.08 + Math.sin(phase * 0.7) * 0.02 });
-  }
-
-  private animateClouds(dt: number, paused: boolean): void {
-    if (paused) return;
-    const W = this.app.screen.width;
-    for (const cloud of this.clouds) {
-      cloud.x += dt * (6 + cloud.y * 0.01);
-      if (cloud.x > W + 160) cloud.x = -160;
-    }
   }
 
   get windText(): string {
