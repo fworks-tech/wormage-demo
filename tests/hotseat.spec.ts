@@ -18,6 +18,23 @@ const startHotseat = async (page: Page) => {
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
 };
 
+test('a medkit shout survives the hotseat handoff clear', async ({ page }) => {
+  await startHotseat(page);
+  await page.evaluate(() => {
+    const engine = (window as never as { __WORMAGE__: { engine: { selectWeapon: (w: string) => void; fire: () => void } } }).__WORMAGE__.engine;
+    engine.selectWeapon('medkit');
+    engine.fire();
+  });
+  await expect(page.getByTestId('handoff-overlay')).toBeVisible();
+  const duringOverlay = await page.evaluate(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech());
+  expect(duringOverlay).toEqual([]);
+  await page.getByTestId('btn-handoff-ready').click();
+  await page.waitForFunction(
+    () => (window as never as { __WORMAGE__: { speech: () => Array<{ kind: string; wormId: string }> } }).__WORMAGE__.speech()
+      .some((b) => b.kind === 'shout' && b.wormId.startsWith('t0-')),
+  );
+});
+
 test('hotseat mode makes team 1 human and shows the handoff overlay', async ({ page }) => {
   await startHotseat(page);
   const isAi = await page.evaluate(() => (window as never as { __WORMAGE__: { snapshot: () => { teams: Array<{ isAi: boolean }> } } }).__WORMAGE__.snapshot().teams[1].isAi);

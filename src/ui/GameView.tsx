@@ -83,7 +83,7 @@ export function GameView({
   const soundRef = useRef<SoundKit | null>(null);
   const pausedRef = useRef(false);
   const handoffRef = useRef<number | null>(null);
-  const pendingHandoffSpeechRef = useRef<{ event: GameEvent; sctx: SpeechContext } | null>(null);
+  const pendingHandoffSpeechRef = useRef<Array<{ event: GameEvent; sctx: SpeechContext }>>([]);
   const finishedRef = useRef(false);
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastActiveTeamRef = useRef<number | null>(null);
@@ -535,6 +535,9 @@ export function GameView({
         // A handoff turn can share its batch with later hurt/death lines;
         // gate speech for the rest of the batch so nothing carries through Ready.
         let suppressSpeech = false;
+        // A utility shout already spoken in this batch (medkit/shield end the turn
+        // in the same batch) would be wiped by the handoff clear; keep it for Ready.
+        let batchUtilityFire: { event: GameEvent; sctx: SpeechContext } | null = null;
         for (const event of engine.events.splice(0)) {
           renderer.handleEvent(event);
           const sctx = speechCtxFor(event);
@@ -548,7 +551,10 @@ export function GameView({
             event.teamId !== lastActiveTeamRef.current;
           if (willHandoff) suppressSpeech = true;
           if (sctx && !willHandoff && !suppressSpeech) renderer.speak(event, sctx);
-          if (sctx && willHandoff) pendingHandoffSpeechRef.current = { event, sctx };
+          if (sctx && willHandoff) pendingHandoffSpeechRef.current.push({ event, sctx });
+          if (event.type === 'fire' && WEAPONS[event.weapon].kind === 'utility' && sctx && !suppressSpeech) {
+            batchUtilityFire = { event, sctx };
+          }
           switch (event.type) {
             case 'fire':
               if (isMyTurnRef.current && WEAPONS[event.weapon].kind !== 'utility') {
@@ -591,6 +597,7 @@ export function GameView({
                 if (lastActiveTeamRef.current !== null && event.teamId !== lastActiveTeamRef.current) {
                   handoffRef.current = event.teamId;
                   setHandoff(event.teamId);
+                  if (batchUtilityFire) pendingHandoffSpeechRef.current.unshift(batchUtilityFire);
                   renderer.clearSpeech();
                 }
                 lastActiveTeamRef.current = event.teamId;
@@ -1235,8 +1242,8 @@ export function GameView({
                   handoffRef.current = null;
                   setHandoff(null);
                   const pending = pendingHandoffSpeechRef.current;
-                  pendingHandoffSpeechRef.current = null;
-                  if (pending) rendererRef.current?.speak(pending.event, pending.sctx);
+                  pendingHandoffSpeechRef.current = [];
+                  for (const item of pending) rendererRef.current?.speak(item.event, item.sctx);
                 }}
               >
                 Ready

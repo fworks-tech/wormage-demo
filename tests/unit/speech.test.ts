@@ -215,6 +215,16 @@ describe('speech reactions', () => {
     expect(SHOUT_LINES.grenade).toContain('Fire in the hole!');
   });
 
+  test('the same worm never repeats a line twice in a row', () => {
+    const queue = new SpeechQueue();
+    const texts: string[] = [];
+    for (let i = 0; i < 30; i += 1) {
+      texts.push(queue.speak(turnEvent('t0-w0'), ctx({ turn: i + 1 }), 'red')!.text);
+    }
+    for (let i = 1; i < texts.length; i += 1) expect(texts[i]).not.toBe(texts[i - 1]);
+    expect(new Set(texts).size).toBeGreaterThan(1);
+  });
+
   test('a weapon shout replaces the turn bubble; CPU shooters shout only sometimes', () => {
     const queue = new SpeechQueue();
     const c = ctx();
