@@ -237,11 +237,16 @@ export function GameView({
       return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : Math.floor(Math.random() * 1_000_000_000);
     })(),
   );
-  // `?map=canyon` mirrors `?seed` for local E2E runs; server settings stay authoritative online.
+  // `?map=canyon` mirrors `?seed` for local E2E runs; server settings stay authoritative
+  // online and a campaign stage owns its map, so the URL only overrides a free match.
   const urlMapRef = useRef(
     (() => {
+      if (localStorage.getItem('wormage.currentStage')) return undefined;
       const raw = new URLSearchParams(window.location.search).get('map');
-      return raw ? sanitizeSettings({ map: raw as GameSettings['map'] }).map : undefined;
+      if (!raw) return undefined;
+      const map = sanitizeSettings({ map: raw as GameSettings['map'] }).map;
+      // An invalid value must not beat the saved setting with the sanitizer's island default.
+      return map === raw ? map : undefined;
     })(),
   );
 

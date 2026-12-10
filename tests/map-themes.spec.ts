@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const MAP_THEMES = ['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands'] as const;
 
@@ -24,13 +24,33 @@ test('existing map choices render with their shared procedural palette', async (
   }
 });
 
-test('a URL map selects the terrain for local matches', async ({ page }) => {
-  await page.goto('/demo?seed=4242&map=canyon');
+async function startedMap(page: Page): Promise<string> {
   await page.getByTestId('btn-play').click();
   await page.getByTestId('btn-start-match').click();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
-  const map = await page.evaluate(
+  return page.evaluate(
     () => (window as never as { __WORMAGE__: { engine: { config: { map: string } } } }).__WORMAGE__.engine.config.map,
   );
-  expect(map).toBe('canyon');
+}
+
+test('a URL map selects the terrain for local matches', async ({ page }) => {
+  await page.goto('/demo?seed=4242&map=canyon');
+  expect(await startedMap(page)).toBe('canyon');
+});
+
+test('an invalid URL map falls back to the saved map', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('wormage.settings.v2', JSON.stringify({ version: 2, match: { map: 'mesa' } }));
+  });
+  await page.goto('/demo?seed=4242&map=bogus');
+  expect(await startedMap(page)).toBe('mesa');
+});
+
+test('a campaign stage keeps its map over the URL', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.localStorage.setItem('wormage.currentStage', '1-3');
+    window.localStorage.setItem('wormage.settings.v2', JSON.stringify({ version: 2, match: { map: 'island' } }));
+  });
+  await page.goto('/demo?seed=4242&map=canyon');
+  expect(await startedMap(page)).toBe('island');
 });
