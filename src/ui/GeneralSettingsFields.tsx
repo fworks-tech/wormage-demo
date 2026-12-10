@@ -18,6 +18,7 @@ export function GeneralSettingsFields({ settings, onChange }: GeneralSettingsFie
       onKeyDown={(event) => {
         // The H shortcut edits this draft; GameView leaves it alone while a
         // panel is open, so H never saves behind the dialog's back.
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
         if (event.key.toLowerCase() !== 'h' || event.repeat) return;
         event.preventDefault();
         const current = settings.hudDensity ?? 'compact';

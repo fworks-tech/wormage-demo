@@ -99,6 +99,16 @@ describe('loadStoredSettings and saveStoredSettings', () => {
     expect(stored.preferences.sound).toBe(DEFAULT_SETTINGS.sound);
   });
 
+  test('an unreadable v2 record still recovers the intact v1 snapshot', () => {
+    const store = fakeStore({
+      [SETTINGS_V2_KEY]: '{bad',
+      [SETTINGS_V1_KEY]: JSON.stringify({ wind: 'off', sound: false }),
+    });
+    const stored = loadStoredSettings(store);
+    expect(stored.match.wind).toBe('off');
+    expect(stored.preferences.sound).toBe(false);
+  });
+
   test('save writes v2 and a failing store does not throw', () => {
     const store = fakeStore();
     saveStoredSettings(store, splitSettings(DEFAULT_SETTINGS));

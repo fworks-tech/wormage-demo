@@ -91,15 +91,16 @@ export function migrateSettings(raw: unknown): StoredSettings {
   return splitSettings(sanitizeSettings(record as Partial<GameSettings>));
 }
 
-/** Loads v2 when present, otherwise migrates v1. v1 is a one-way rollback snapshot: a rolled-back build may edit it, but re-upgrade cannot tell those edits from the pre-upgrade snapshot, so v1 edits are not reconciled and v2 wins. */
+/** Loads v2 when present and readable, otherwise migrates v1. v1 is a one-way rollback snapshot: a rolled-back build may edit it, but re-upgrade cannot tell those edits from the pre-upgrade snapshot, so v1 edits are not reconciled and v2 wins. */
 export function loadStoredSettings(store: Pick<Storage, 'getItem'>): StoredSettings {
-  try {
-    const v2 = store.getItem(SETTINGS_V2_KEY);
-    if (v2) return migrateSettings(JSON.parse(v2));
-    const v1 = store.getItem(SETTINGS_V1_KEY);
-    if (v1) return migrateSettings(JSON.parse(v1));
-  } catch {
-    // corrupt JSON or unavailable storage: defaults
+  // A corrupt v2 record must not block the intact v1 snapshot.
+  for (const key of [SETTINGS_V2_KEY, SETTINGS_V1_KEY]) {
+    try {
+      const raw = store.getItem(key);
+      if (raw) return migrateSettings(JSON.parse(raw));
+    } catch {
+      // unreadable record or unavailable storage: try the next saved format
+    }
   }
   return migrateSettings(null);
 }
