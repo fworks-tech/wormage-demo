@@ -165,6 +165,9 @@ export interface Projectile {
   age: number;
   fuse: number | null;
   trailTimer: number;
+  /** Shotgun only: closest enemy approach this pellet has made (near-miss mockery). */
+  nearWormId?: string | null;
+  nearDistance?: number;
 }
 
 export type Phase = 'aim' | 'projectile' | 'settle' | 'gameover';
@@ -180,8 +183,9 @@ export type GameEvent =
   | { type: 'loot'; x: number; y: number; wormId: string }
   | { type: 'splash'; x: number; y: number }
   | { type: 'bounce'; x: number; y: number }
-  | { type: 'jump'; x: number; y: number }
-  | { type: 'rope'; x: number; y: number }
+  | { type: 'jump'; x: number; y: number; wormId: string }
+  | { type: 'rope'; x: number; y: number; wormId: string }
+  | { type: 'mobFear'; x: number; y: number; alertTeam: number }
   | { type: 'turn'; teamId: number; wormId: string }
   | { type: 'gameover'; winnerTeamId: number | null }
   | { type: 'shotgun'; x: number; y: number; angle: number }

@@ -96,6 +96,8 @@ interface Mob {
   alertAge: number;
   /** 0..1 fear from lost HP, read by the renderer. */
   fear: number;
+  /** True while a flee order from fleeIfScared is playing out (mobFear event edge). */
+  fleeing?: boolean;
 }
 
 /** One worm as a mob senses it during a hostile phase. */
@@ -549,7 +551,7 @@ export class GameEngine {
     worm.onGround = false;
     worm.fallDistance = 0;
     this.reelDir = 0;
-    this.events.push({ type: 'rope', x: anchor.x, y: anchor.y });
+    this.events.push({ type: 'rope', x: anchor.x, y: anchor.y, wormId: worm.id });
   }
 
   /** First solid point on the aim ray, within rope range. */
@@ -712,7 +714,7 @@ export class GameEngine {
     }
     worm.onGround = false;
     worm.fallDistance = 0;
-    this.events.push({ type: 'jump', x: worm.x, y: worm.y });
+    this.events.push({ type: 'jump', x: worm.x, y: worm.y, wormId: worm.id });
   }
 
   fire(): void {
@@ -1115,6 +1117,7 @@ export class GameEngine {
       if (!target) {
         mob.moveDir = 0;
         mob.moveLeft = 0;
+        mob.fleeing = false;
         this.logDebug('mob.idle', 'Mob found no target', {
           mobId: mob.id,
           x: mob.x,
@@ -1177,8 +1180,13 @@ export class GameEngine {
     mob.fear = hpRatio < MOB.fearHp ? 1 - hpRatio / MOB.fearHp : 0;
     // Fear only tips the balance: a calm full-HP mob still hunts.
     if (mob.threat * (0.5 + mob.fear) < MOB.fleeThreshold) return false;
+    const wasFleeing = mob.fleeing ?? false;
+    mob.fleeing = true;
     mob.moveDir = mob.x >= mob.alertX ? 1 : -1;
     mob.moveLeft = mob.speed * MOB.orderSeconds;
+    if (!wasFleeing && mob.alertTeam !== null) {
+      this.events.push({ type: 'mobFear', x: mob.x, y: mob.y, alertTeam: mob.alertTeam });
+    }
     this.logDebug('mob.flee', 'Mob flees', {
       mobId: mob.id,
       threat: Math.round(mob.threat * 100) / 100,
@@ -1207,6 +1215,8 @@ export class GameEngine {
 
   /** Walk toward the target, or bite it when in range, and log the order. */
   private orderMob(mob: Mob, target: MobSenses): void {
+    // Only reached when fleeIfScared declined, so any order replaces a flee in progress.
+    mob.fleeing = false;
     const dx = target.w.x - mob.x;
     const attacked = target.canAttack;
     mob.moveDir = attacked ? 0 : dx >= 0 ? 1 : -1;
@@ -1695,7 +1705,7 @@ export class GameEngine {
       moved += Math.abs(nx - previousX);
     }
     mob.moveLeft = Math.max(0, mob.moveLeft - moved);
-    if (mob.moveLeft === 0) mob.moveDir = 0;
+    if (mob.moveLeft === 0) { mob.moveDir = 0; mob.fleeing = false; }
   }
 
   private stepWorm(worm: Worm, dt: number): void {
@@ -1895,10 +1905,24 @@ export class GameEngine {
       const steps = this.chunksFor(speed);
       const sdt = dt / steps;
       let consumed = false;
+      let hitWormOrMob = false;
 
       for (let i = 0; i < steps; i += 1) {
         const nx = p.x + p.vx * sdt;
         const ny = p.y + p.vy * sdt;
+
+        if (p.weapon === 'shotgun') {
+          for (const team of this.teams) {
+            for (const w of team.worms) {
+              if (!w.alive || w.teamId === p.teamId) continue;
+              const d = Math.hypot(w.x - nx, w.y - 13 - ny);
+              if (d < (p.nearDistance ?? Infinity)) {
+                p.nearDistance = d;
+                p.nearWormId = w.id;
+              }
+            }
+          }
+        }
 
         const mobVictim =
           p.weapon === 'shotgun'
@@ -1920,6 +1944,7 @@ export class GameEngine {
           }
           this.events.push({ type: 'impact', x: nx, y: ny });
           consumed = true;
+          hitWormOrMob = true;
           break;
         }
 
@@ -1938,6 +1963,7 @@ export class GameEngine {
             this.hurt(victim, def.damage, p.x, p.y, p.teamId, 0.35);
             this.events.push({ type: 'impact', x: nx, y: ny });
             consumed = true;
+            hitWormOrMob = true;
             break;
           }
           this.explode(nx, ny, p.weapon, p.teamId);
@@ -1983,6 +2009,22 @@ export class GameEngine {
         if (life !== null && p.age >= life) {
           consumed = true;
           break;
+        }
+      }
+
+      // A shotgun pellet that whistled past an enemy without touching anyone
+      // earns that worm a mockery line (same event the blast path uses).
+      if (p.weapon === 'shotgun' && consumed && !hitWormOrMob && p.nearWormId) {
+        const hitRadius = 14 + WORM.radius * 0.4;
+        const distance = p.nearDistance ?? Infinity;
+        if (distance > hitRadius && distance <= hitRadius + SPEECH.shotgunNearMissBandPx) {
+          const worm = this.teams.flatMap((t) => t.worms).find((w) => w.id === p.nearWormId && w.alive);
+          if (worm) {
+            this.events.push({
+              type: 'nearMiss', x: worm.x, y: worm.y - 26,
+              wormId: worm.id, sourceTeam: p.teamId, distance: Math.round(distance),
+            });
+          }
         }
       }
 

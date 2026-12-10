@@ -426,7 +426,8 @@ export class ArenaRenderer {
     if (
       event.type !== 'turn' && event.type !== 'hurt' && event.type !== 'death'
       && event.type !== 'gameover' && event.type !== 'mobDeath' && event.type !== 'fire'
-      && event.type !== 'nearMiss' && event.type !== 'loot'
+      && event.type !== 'nearMiss' && event.type !== 'loot' && event.type !== 'jump'
+      && event.type !== 'rope' && event.type !== 'mobFear'
     ) {
       return;
     }
