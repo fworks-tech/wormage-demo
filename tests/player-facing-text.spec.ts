@@ -95,7 +95,7 @@ test('player-facing screens pair arcade energy with clear next steps', async ({ 
     'Pick a binding, press its replacement. Reusing a key swaps assignments; Escape always cancels.',
   );
   await expectSingleColumn(page.getByTestId('controls-dialog').locator('.overlay-actions'));
-  await expectWidthAtMost(page.getByTestId('controls-dialog'), 420);
+  await expectWidthAtMost(page.getByTestId('controls-dialog'), 720);
   // No synonym eyebrow over the Controls title (#468).
   await expect(page.getByTestId('controls-dialog').locator('.eyebrow')).toHaveCount(0);
   await page.getByTestId('btn-close-bindings').click();

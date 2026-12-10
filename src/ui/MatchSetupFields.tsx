@@ -71,7 +71,7 @@ function CpuFields({ settings, onChange }: SectionProps) {
 function MapPicker({ map, onPick }: { map: MapId; onPick: (map: MapId) => void }) {
   const values = MAPS.map((entry) => entry.value);
   return (
-    <section className="setup-section" aria-labelledby="setup-map">
+    <section className="setup-section setup-span" aria-labelledby="setup-map">
       <h3 id="setup-map">Map</h3>
       <div
         className="map-grid"
@@ -249,9 +249,7 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
         <p className="muted small">{teamMixLabel(humans, teamCount)}</p>
       </section>
 
-      <CpuFields settings={settings} onChange={onChange} />
-
-      <MapPicker map={settings.map ?? 'island'} onPick={(map) => onChange({ ...settings, map })} />
+      {humans < teamCount && <CpuFields settings={settings} onChange={onChange} />}
 
       <section className="setup-section" aria-labelledby="setup-mode">
         <h3 id="setup-mode">Mode</h3>
@@ -263,6 +261,8 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
         />
         <p className="muted small" data-testid="mode-rule">{mode.rule}</p>
       </section>
+
+      <MapPicker map={settings.map ?? 'island'} onPick={(map) => onChange({ ...settings, map })} />
 
       <MatchAdvancedFields settings={settings} onChange={onChange} />
     </div>
