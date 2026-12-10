@@ -238,6 +238,9 @@ export class SpeechQueue {
   private readonly pendingReplies: PendingReply[] = [];
   private taunted = false;
   private firstKillDone = false;
+  private suddenSpoken = false;
+  private matchPointSpoken = false;
+  private readonly lastStandSpoken = new Set<string>();
   private nextSeq = 0;
   private clock = 0;
 
@@ -281,6 +284,9 @@ export class SpeechQueue {
     if (u.hitCount !== undefined) this.hits.set(u.wormId, u.hitCount);
     if (COOLDOWN_STAMP_KINDS.has(u.kind)) this.hurtCooldown.set(u.wormId, this.clock);
     if (u.kind === 'lowhp') this.lowHpSpoken.add(u.wormId);
+    if (u.kind === 'suddendeath') this.suddenSpoken = true;
+    if (u.kind === 'laststand') this.lastStandSpoken.add(u.wormId);
+    if (u.kind === 'matchpoint') this.matchPointSpoken = true;
     if (u.pendingReply && this.pendingReplies.length < 2) {
       u.pendingReply.openingSeq = u.seq;
       u.pendingReply.openingWormId = u.wormId;
@@ -405,6 +411,18 @@ export class SpeechQueue {
     const primary = speechFor(event, ctx);
     if (primary) mappings.push(primary);
 
+    // Turn-line variants by match state, each firing once (sudden/matchpoint)
+    // or once per worm (laststand); stamped on admission in push().
+    if (reactions && event.type === 'turn' && primary?.kind === 'turn') {
+      if (ctx.suddenDeathActive && !this.suddenSpoken) {
+        mappings[0] = { kind: 'suddendeath', wormId: event.wormId };
+      } else if (ctx.lastWormStanding && !this.lastStandSpoken.has(event.wormId)) {
+        mappings[0] = { kind: 'laststand', wormId: event.wormId };
+      } else if (ctx.matchPoint && !ctx.allyWormId && !this.matchPointSpoken) {
+        mappings[0] = { kind: 'matchpoint', wormId: event.wormId };
+      }
+    }
+
     if (event.type === 'hurt') {
       const maxHp = ctx.victimMaxHp ?? 100;
       const threshold = maxHp * SPEECH.lowHpFraction;
@@ -443,7 +461,10 @@ export class SpeechQueue {
       return [];
     }
     // Allied worms gossip at turn start; the turn worm may answer (see speakAll).
-    if (
+    // Match point (one enemy left match-wide) takes the ally slot first, once ever.
+    if (reactions && event.type === 'turn' && ctx.matchPoint && ctx.allyWormId && !this.matchPointSpoken) {
+      mappings.push({ kind: 'matchpoint', wormId: ctx.allyWormId });
+    } else if (
       reactions && event.type === 'turn' && ctx.allyWormId
       && this.ambientGate('turnchat', ctx.seed, SPEECH.turnChatChance)
     ) {
@@ -451,7 +472,7 @@ export class SpeechQueue {
     }
     // Strategy threads at turn start: a revenge window proposes payback, a
     // wounded ally asks for cover. One conversation opener per turn event.
-    if (reactions && event.type === 'turn' && !mappings.some((m) => m.kind === 'ambient')) {
+    if (reactions && event.type === 'turn' && !mappings.some((m) => m.kind === 'ambient' || m.kind === 'matchpoint')) {
       if (ctx.allyWormId && ctx.revengeActive && this.strategyReady(ctx.wormTeam, 'strategy', ctx.seed)) {
         mappings.push({ kind: 'strategy', wormId: ctx.allyWormId });
       } else if (ctx.lowAllyWormId && this.strategyReady(ctx.wormTeam, 'protect', ctx.seed)) {

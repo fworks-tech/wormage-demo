@@ -349,6 +349,40 @@ describe('speech reactions', () => {
     expect(weaponQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 90), c, resolver).some((u) => u.kind === 'mobwitness')).toBe(false);
   });
 
+  test('sudden-death, last-stand and match-point turns each fire once', () => {
+    const queue = new SpeechQueue();
+    const turn = (wormId: string, extra: Partial<SpeechContext> = {}) =>
+      queue.speakAll({ type: 'turn', teamId: 0, wormId }, ctx({ wormTeam: 0, ...extra }), resolver);
+    const pushAll = (us: ReturnType<SpeechQueue['speakAll']>) => { for (const u of us) queue.push(u); };
+
+    // Sudden death replaces the turn line once; gale keeps precedence and does not consume it.
+    const galeTurn = turn('t0-w0', { suddenDeathActive: true, windTier: 'gale' });
+    expect(kindsOf(galeTurn)).toEqual(['gale']);
+    pushAll(galeTurn);
+    const sudden = turn('t0-w0', { suddenDeathActive: true });
+    expect(kindsOf(sudden)).toEqual(['suddendeath']);
+    pushAll(sudden);
+    expect(kindsOf(turn('t0-w0', { suddenDeathActive: true }))).toEqual(['turn']);
+
+    // Last worm standing replaces the turn line once per worm.
+    const last = turn('t0-w0', { lastWormStanding: true });
+    expect(kindsOf(last)).toEqual(['laststand']);
+    pushAll(last);
+    expect(kindsOf(turn('t0-w0', { lastWormStanding: true }))).toEqual(['turn']);
+    expect(kindsOf(turn('t0-w1', { lastWormStanding: true }))).toEqual(['laststand']);
+
+    // Match point with an ally: the ally calls it, once ever.
+    const mpAlly = turn('t0-w0', { matchPoint: true, allyWormId: 't0-w1' });
+    expect(mpAlly.find((u) => u.kind === 'matchpoint')?.wormId).toBe('t0-w1');
+    pushAll(mpAlly);
+    expect(turn('t0-w0', { matchPoint: true, allyWormId: 't0-w1' }).some((u) => u.kind === 'matchpoint')).toBe(false);
+
+    // Match point without an ally: the turn worm itself replaces its turn line.
+    const solo = new SpeechQueue();
+    const soloTurn = solo.speakAll({ type: 'turn', teamId: 0, wormId: 't0-w0' }, ctx({ wormTeam: 0, matchPoint: true, allyWormId: null }), resolver);
+    expect(kindsOf(soloTurn)).toEqual(['matchpoint']);
+  });
+
   test('a low-hp crossing inside the hurt cooldown still speaks', () => {
     const queue = new SpeechQueue();
     const c = ctx({ wormTeam: 0, victimMaxHp: 100 });

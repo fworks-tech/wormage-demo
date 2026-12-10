@@ -489,6 +489,13 @@ export function GameView({
           winnerWormId: null, windTier: windTier(engine.wind), allyWormId,
           revengeActive: engine.snapshot().revengeByTeam[event.teamId] != null,
           lowAllyWormId: lowAlly?.id ?? null,
+          suddenDeathActive:
+            engine.config.mode === 'sudden-death' && engine.config.turnSeconds > 0 && engine.turn >= 6,
+          lastWormStanding: team ? team.worms.filter((w) => w.alive).length === 1 : false,
+          matchPoint:
+            engine.teams
+              .filter((t) => t.id !== event.teamId)
+              .reduce((n, t) => n + t.worms.filter((w) => w.alive).length, 0) === 1,
         };
       }
       if (event.type === 'hurt' || event.type === 'death') {
