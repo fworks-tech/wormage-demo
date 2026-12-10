@@ -795,6 +795,15 @@ describe('human/CPU team mapping', () => {
     expect(engine.teams[0].color).toBe('--team-c');
     expect(engine.teams[1].color).toBe('--team-b');
   });
+
+  test('duplicate team colors never repeat across teams (#473)', () => {
+    const engine = new GameEngine(
+      config({ teamCount: 4, teamColors: ['--team-b', '--team-b', '--team-b', '--team-b'] }),
+    );
+    const colors = engine.teams.map((team) => team.color);
+    expect(new Set(colors).size).toBe(4);
+    expect(colors[0]).toBe('--team-b');
+  });
 });
 
 describe('per-team CPU profiles', () => {
