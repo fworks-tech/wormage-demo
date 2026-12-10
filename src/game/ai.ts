@@ -1057,10 +1057,10 @@ export function segmentBlocked(terrain: ShotTerrain, ax: number, ay: number, bx:
 }
 
 /**
- * Mob walkability to a pose: mirrors walkMob (step at most
- * MOB.maxGroundStep, headroom for the body, never into water) and requires
- * the reached surface to meet the pose height. A walkable column under an
- * elevated pose is not a refuge.
+ * Mob walkability to a pose: mirrors walkMob (steps up to MOB.maxGroundStep,
+ * jumps up to the jump reach, drops of any height, headroom for the body,
+ * never into water) and requires the reached surface to meet the pose height.
+ * A walkable column under an elevated pose is not a refuge.
  */
 export function mobReachable(terrain: AiTerrain, from: { x: number; y: number }, to: { x: number; y: number }): boolean {
   const dir = Math.sign(to.x - from.x);
@@ -1073,11 +1073,16 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
     // Like walkMob: a scan starting inside ceiling rock rescans from the
     // mob's own open level instead of mistaking the roof for the floor.
     const scanStart = Math.max(0, y - MOB.groundProbe - MOB.maxGroundStep);
-    const next = terrain.isSolid(x, scanStart)
+    let next = terrain.isSolid(x, scanStart)
       ? terrain.groundY(x, y, MOB.supportRange + MOB.maxGroundStep)
       : terrain.groundY(x, scanStart, MOB.supportRange + MOB.maxGroundStep);
+    if (next === null) {
+      // Cliff drop: walkMob steps off and falls to the floor below (#477).
+      next = terrain.groundY(x, y, terrain.waterY - y);
+    }
     if (next === null || next > terrain.waterY - 30) return false;
-    if (Math.abs(next - ground) > MOB.maxGroundStep) return false;
+    // Drops of any height are fallable; rises must be walkable or jumpable.
+    if (ground - next > MOB.maxGroundStep + JUMP_REACH) return false;
     for (let dy = 4; dy <= MOB.radius * 2; dy += 4) {
       if (terrain.isSolid(x, next - dy)) return false;
     }

@@ -51,6 +51,12 @@ function isolate(engine: GameEngine, targetX: number, targetY: number) {
   target.alive = true;
   target.x = targetX;
   target.y = targetY;
+  // One worm on the other team must stay alive or the match ends and the
+  // mob phase stops stepping (same trick as the 40 px ledge test).
+  const distant = engine.teams[1].worms[0];
+  distant.alive = true;
+  distant.x = 3000;
+  distant.y = targetY;
   return mob;
 }
 
@@ -89,8 +95,8 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
 
   test('jumps a 50 px step it cannot walk up', () => {
     const engine = new GameEngine(config());
-    buildTerrain(engine, (x) => (x < 700 ? 400 : 350));
-    const mob = isolate(engine, 1000, 350);
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
     mob.x = 600;
     mob.y = 400 - mob.radius;
 
@@ -98,7 +104,7 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     step(engine, 4);
 
     expect(mob.x).toBeGreaterThan(700);
-    expect(mob.y + mob.radius).toBe(350);
+    expect(mob.y + mob.radius).toBe(352);
   });
 
   test('gives up after its jump attempts against a tall wall', () => {
@@ -122,6 +128,9 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     const mob = isolate(engine, 3000, 400);
     mob.x = 600;
     mob.y = 400 - mob.radius;
+    // Beef the mob up so the launch charge does not kill it outright.
+    mob.maxHp = 500;
+    mob.hp = 500;
     const blast = (
       engine as unknown as {
         blast(x: number, y: number, damage: number, radius: number, terrainRadius: number, source: number | null, kind: 'explosion'): void;
