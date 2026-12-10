@@ -11,10 +11,8 @@ test.beforeEach(async ({ page }) => {
 
 const startHotseat = async (page: Page) => {
   await page.goto('/demo?seed=4242');
-  await page.getByTestId('btn-settings').click();
-  await page.getByTestId('select-humans').selectOption('2');
-  await page.getByTestId('btn-save-settings').click();
   await page.getByTestId('btn-play').click();
+  await page.getByTestId('seg-humans-2').click();
   await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
@@ -86,7 +84,8 @@ test('deathmatch setup starts a 4-team match from the dialog', async ({ page }) 
   await page.goto('/demo?seed=4242');
   await page.getByTestId('btn-play').click();
   await expect(page.getByTestId('deathmatch-dialog')).toBeVisible();
-  await page.getByTestId('select-team-count').selectOption('4');
+  await page.getByText('Advanced options').click();
+  await page.getByTestId('seg-team-count-4').click();
   await page.getByTestId('btn-start-match').click();
   await page.getByTestId('arena').locator('canvas').waitFor();
   await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));

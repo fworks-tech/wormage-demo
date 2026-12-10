@@ -123,8 +123,8 @@ CPU style (`CPU_PROFILES`: textbook, gremlin, scout, devil) only moves behavior 
 
 ## Settings lifecycle
 
-1. `loadSettings()` reads localStorage, passes it through `sanitizeSettings()`, and clamps invalid values.
-2. The /project Options panel and the /demo Settings dialog edit drafts; saving persists and updates React state.
+1. `loadSettings()` reads `wormage.settings.v2` (or migrates the flat `wormage.settings.v1`), recombines the match and preference groups and passes them through `sanitizeSettings()`, which clamps invalid values.
+2. The Deathmatch setup dialog edits the match rules; the Settings (Options) dialog edits general preferences (sound, HUD density). Saving persists the grouped object and updates React state.
 3. Starting a match freezes those values into `MatchConfig` (plus a seed). Later edits apply to the next match only — except `hudDensity`, which is presentation-only and applies live.
 4. `configKey` = `` `${turnSeconds}s-${wind}-${difficulty}` `` travels with every match record so the leaderboard only compares like with like.
 

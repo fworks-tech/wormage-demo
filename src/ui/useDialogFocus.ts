@@ -23,7 +23,10 @@ export function useDialogFocus<T extends HTMLElement>(active: boolean, focusKey:
     if (!wasActive.current) returnTo.current = document.activeElement as HTMLElement | null;
     wasActive.current = true;
 
-    const items = () => Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const items = () =>
+      // Roving tab stops (unselected radios) carry tabIndex -1: skip them so
+      // Tab wraps onto the checked option, not the first unselected one.
+      Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0);
     // Panel content that mounts with its own autoFocus keeps it.
     if (!node.contains(document.activeElement)) items()[0]?.focus();
 

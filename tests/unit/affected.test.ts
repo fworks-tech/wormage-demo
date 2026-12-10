@@ -15,7 +15,7 @@ test('a docs-only change runs no tests', () => {
 });
 
 test('a narrow UI change runs only the specs that can reach it', () => {
-  expect(selection(['src/ui/GameSettingsFields.tsx']).e2e).toEqual([
+  expect(selection(['src/ui/MatchSetupFields.tsx']).e2e).toEqual([
     'tests/menu.spec.ts',
     'tests/player-facing-text.spec.ts',
     'tests/settings.spec.ts',

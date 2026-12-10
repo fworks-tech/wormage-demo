@@ -5,8 +5,11 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | File | Responsibility |
 | --- | --- |
 | `MainMenu.tsx` | `/project` landing page, project report, roadmap and curated update feed |
-| `GameSettingsFields.tsx` | match settings, including team count (2–4) and editable team names |
-| `SettingsDialog.tsx` | match settings from the New Game and pause cards |
+| `MatchSetupFields.tsx` | match rules: opponent, difficulty, CPU style, map thumbnails, mode; teams, timer, wind, loadout and team names under Advanced |
+| `GeneralSettingsFields.tsx` | app-wide preferences: sound and HUD density |
+| `Segmented.tsx` | single-choice segmented control shared by both dialogs |
+| `MapThumb.tsx` | small painted terrain preview for a map choice |
+| `SettingsDialog.tsx` | general preferences from the New Game and pause cards |
 | `ControlsDialog.tsx` | shortcut list, key capture with reserved-key feedback, duplicate swap, reset and save |
 | `BugReportDialog.tsx` | optional note, capture preview, send and retry states for the pause-card report |
 | `screenCapture.ts` | current-tab `getDisplayMedia` capture, overlay-safe frame read, PNG/JPEG budget |
@@ -19,7 +22,7 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | `Hud.tsx` | team panels, timer, wind, weapons, power, touch controls (hidden on a fine pointer) |
 | `WeaponIcon.tsx` | inline SVG weapon and rope art for the HUD |
 | `fullscreen.ts` | demo-route guard, Fullscreen API request, `fullscreenchange` state and the fullscreen-only landscape lock |
-| `../styles/` | cascade split by screen: `tokens.css`, `base.css`, `menu.css`, `tables.css`, `hud.css`, `controls.css`, `dialogs.css`, `screens.css`, `responsive.css`, `preferences.css`; see [DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) |
+| `../styles/` | cascade split by screen: `tokens.css`, `base.css`, `menu.css`, `tables.css`, `hud.css`, `controls.css`, `dialogs.css`, `setup.css`, `screens.css`, `responsive.css`, `preferences.css`; see [DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md) |
 
 ## Conventions
 
@@ -36,6 +39,6 @@ React renders menus, dialogs and the in-match HUD. It never owns gameplay state.
 | Need | File |
 | --- | --- |
 | Project landing content | `MainMenu.tsx` |
-| Match option | `GameSettingsFields.tsx` + `GameSettings` + `sanitizeSettings` |
+| Match option | `MatchSetupFields.tsx` + `GameSettings` + `sanitizeSettings`; persisted by `settingsModel.ts` |
 | HUD element | `Hud.tsx` + `GameSnapshot` |
 | Pause/visibility rules | `GameView.tsx` |

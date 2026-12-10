@@ -681,7 +681,9 @@ export function GameView({
       ) {
         return;
       }
-      if (e.code === keys.cycleDensity && !e.repeat) {
+      // While a pause panel is open the dialog owns H (it edits its draft);
+      // saving here would desync the draft and be overwritten on Save.
+      if (e.code === keys.cycleDensity && !e.repeat && !pausePanelRef.current) {
         e.preventDefault();
         const current = settingsRef.current.hudDensity ?? 'compact';
         const next = HUD_DENSITIES[(HUD_DENSITIES.indexOf(current) + 1) % HUD_DENSITIES.length];

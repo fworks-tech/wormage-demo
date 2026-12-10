@@ -11,6 +11,7 @@ import './styles/tables.css';
 import './styles/hud.css';
 import './styles/controls.css';
 import './styles/dialogs.css';
+import './styles/setup.css';
 import './styles/screens.css';
 import './styles/responsive.css';
 import './styles/preferences.css';

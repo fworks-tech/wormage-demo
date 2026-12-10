@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { GameSettings } from '../game/types';
-import { GameSettingsFields } from './GameSettingsFields';
+import { GeneralSettingsFields } from './GeneralSettingsFields';
 
 interface SettingsDialogProps {
   settings: GameSettings;
@@ -8,18 +8,20 @@ interface SettingsDialogProps {
   onClose: () => void;
 }
 
-/** Match settings shared by /demo; a match freezes them when it mounts. */
+/** General preferences. Match rules live in the Deathmatch setup. */
 export function SettingsDialog({ settings, onSave, onClose }: SettingsDialogProps) {
   const [draft, setDraft] = useState(settings);
 
   return (
     <div className="overlay-card settings-dialog" data-testid="settings-dialog">
-      <p className="eyebrow">Match</p>
+      <p className="eyebrow">Options</p>
       <h2>Settings</h2>
-      <p className="muted">Tune the rules. Your next match will use them.</p>
-      <div className="dialog-form">
-        <GameSettingsFields settings={draft} onChange={setDraft} />
+      <p className="muted">These apply to every match.</p>
+
+      <div className="setup-scroll">
+        <GeneralSettingsFields settings={draft} onChange={setDraft} />
       </div>
+
       <div className="overlay-actions">
         <button
           type="button"

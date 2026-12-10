@@ -129,15 +129,15 @@ const RULES = [
   { files: ['src/ui/MainMenu.tsx'], unit: [], e2e: ['tests/data.spec.ts', 'tests/fullscreen.spec.ts', 'tests/player-facing-text.spec.ts', 'tests/menu.spec.ts'] },
   // Every gameplay spec starts by clicking Start Game on this screen.
   { files: ['src/ui/NewGameMenu.tsx'], unit: [], e2e: UI_E2E },
-  { files: ['src/ui/GameSettingsFields.tsx'], unit: [], e2e: ['tests/player-facing-text.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
+  { files: ['src/ui/MatchSetupFields.tsx', 'src/ui/GeneralSettingsFields.tsx'], unit: [], e2e: ['tests/player-facing-text.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
   {
     files: ['src/ui/Leaderboard.tsx', 'src/ui/MatchHistory.tsx', 'src/ui/ResultScreen.tsx', 'src/ui/resultLines.ts'],
     unit: ['tests/unit/resultLines.test.ts', 'tests/unit/design-system.test.ts'],
     e2e: ['tests/data.spec.ts', 'tests/player-facing-text.spec.ts', 'tests/menu.spec.ts'],
   },
   {
-    files: ['src/state/bindings.ts', 'src/state/storage.ts'],
-    unit: ['tests/unit/bindings.test.ts', 'tests/unit/storage.test.ts', 'tests/unit/profile.test.ts'],
+    files: ['src/state/bindings.ts', 'src/state/storage.ts', 'src/state/settingsModel.ts'],
+    unit: ['tests/unit/bindings.test.ts', 'tests/unit/storage.test.ts', 'tests/unit/settingsModel.test.ts', 'tests/unit/profile.test.ts'],
     e2e: ['tests/settings.spec.ts', 'tests/menu.spec.ts'],
   },
   {
