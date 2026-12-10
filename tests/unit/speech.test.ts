@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { SPEECH } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { SHOUT_LINES, SpeechQueue, pickLine, speechFor, type SpeechContext } from '../../src/game/speech';
+import { bubblePlacement } from '../../src/game/speech-bubble';
 import type { GameEvent, MatchConfig } from '../../src/game/types';
 
 const ctx = (overrides: Partial<SpeechContext> = {}): SpeechContext => ({
@@ -19,6 +20,37 @@ const hurtEvent = (wormId: string, source: 'mob' | 'weapon' | 'fall' | 'sudden' 
   type: 'hurt', x: 10, y: 20, amount: 5, wormId, source, sourceTeam, hp,
 });
 
+describe('bubble placement', () => {
+  const bounds = { left: 0, right: 1000, top: 0 };
+
+  test('centres on the speaker mid-screen with the tail on the worm', () => {
+    const p = bubblePlacement({ x: 500, y: 400, w: 120, h: 30, baseScale: 1, popScale: 1, bounds });
+    expect(p.cx).toBe(500);
+    expect(p.tailX).toBe(0);
+    expect(p.below).toBe(false);
+  });
+
+  test('at the edge the body clamps inside but the tail still points at the worm', () => {
+    const p = bubblePlacement({ x: 990, y: 400, w: 200, h: 30, baseScale: 1, popScale: 1, bounds });
+    expect(p.cx).toBe(892);
+    expect(p.tailX).toBe(90);
+  });
+
+  test('world-space clamping scales with baseScale', () => {
+    const p = bubblePlacement({ x: 990, y: 400, w: 200, h: 30, baseScale: 0.5, popScale: 1, bounds });
+    expect(p.cx).toBe(784);
+    expect(p.tailX).toBe(90);
+  });
+
+  test('flips below near the top unless the placement is latched', () => {
+    const nearTop = { x: 500, y: 60, w: 120, h: 30, baseScale: 1, popScale: 1, bounds: { left: 0, right: 1000, top: 50 } };
+    expect(bubblePlacement(nearTop).below).toBe(true);
+    expect(bubblePlacement(nearTop).by).toBe(72);
+    const latched = bubblePlacement({ ...nearTop, latchedBelow: false });
+    expect(latched.below).toBe(false);
+  });
+});
+
 describe('speech lines', () => {
   test('pickLine is deterministic per key and never touches Math.random', () => {
     expect(pickLine('hurt', '4242:1:hurt:t0-w0:1')).toBe(pickLine('hurt', '4242:1:hurt:t0-w0:1'));
@@ -29,7 +61,7 @@ describe('speech lines', () => {
 
   test('every line respects its word limit', () => {
     const words = (line: string) => line.trim().split(/\s+/).length;
-    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4, friendlyfire: 4, fall: 4, falldeath: 4, mock: 4, loot: 4, revenge: 4, chat: 4, jump: 4, rope: 4, mobfear: 4, ambient: 4 } as const;
+    const limits = { turn: 6, hurt: 4, mob: 4, death: 4, victory: 8, hit: 4, lowhp: 4, drown: 4, selfkill: 4, mobdeath: 4, firstblood: 4, hattrick: 4, taunt: 4, gale: 4, friendlyfire: 4, fall: 4, falldeath: 4, mock: 4, loot: 4, revenge: 4, chat: 4, jump: 4, rope: 4, mobfear: 4, ambient: 4, strategy: 4, protect: 4, selfhurt: 4, witness: 4, finalblow: 4, longshot: 4, mobwitness: 4, suddendeath: 4, laststand: 4, matchpoint: 4 } as const;
     const queue = new SpeechQueue();
     const seen = new Set<string>();
     for (const [kind, limit] of Object.entries(limits)) {
@@ -46,9 +78,9 @@ describe('speech lines', () => {
 });
 
 describe('speechFor mapping', () => {
-  test('turn lines only fire for human teams', () => {
+  test('turn lines fire for every team, human or CPU', () => {
     expect(speechFor(turnEvent('t0-w0'), ctx()))?.toMatchObject({ kind: 'turn', wormId: 't0-w0' });
-    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false }))).toBeNull();
+    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false, wormTeam: 1 })))?.toMatchObject({ kind: 'turn', wormId: 't1-w0' });
   });
 
   test('mob bites map to the mob kind, other damage to hurt', () => {
@@ -57,15 +89,17 @@ describe('speechFor mapping', () => {
     expect(speechFor(hurtEvent('t0-w0', 'fall'), ctx()))?.toMatchObject({ kind: 'fall' });
   });
 
-  test('death has no cooldown gate and victory needs a human winner', () => {
+  test('death has no cooldown gate and victory needs the winning team worm', () => {
     const death: GameEvent = { type: 'death', x: 1, y: 2, color: '--team-a', wormId: 't0-w0', sourceTeam: null, cause: 'weapon' };
     expect(speechFor(death, ctx()))?.toMatchObject({ kind: 'death' });
     const gameover = (winnerTeamId: number | null): GameEvent => ({ type: 'gameover', winnerTeamId });
     expect(speechFor(gameover(0), ctx({ winnerWormId: 't0-w0' })))?.toMatchObject({ kind: 'victory' });
-    // A CPU winner never speaks, even from its own perspective.
-    expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 1, winnerWormId: 't1-w0' }))).toBeNull();
+    // Parity: a CPU winner speaks too, from its own team's context.
+    expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 1, winnerWormId: 't1-w0' })))?.toMatchObject({ kind: 'victory', wormId: 't1-w0' });
     expect(speechFor(gameover(1), ctx({ isHuman: false, wormTeam: 0 }))).toBeNull();
     expect(speechFor(gameover(null), ctx())).toBeNull();
+    // No living winner worm resolved: silent instead of a bubble anchored at (0,0).
+    expect(speechFor(gameover(0), ctx({ winnerWormId: null }))).toBeNull();
     expect(speechFor({ type: 'fire', x: 0, y: 0, angle: 0, weapon: 'bazooka', teamId: 0, wormId: 't0-w0' }, ctx())).toMatchObject({ kind: 'shout', wormId: 't0-w0' });
   });
 });
@@ -114,7 +148,8 @@ describe('SpeechQueue rules', () => {
   test('mob chatter cools down; death does not', () => {
     const queue = new SpeechQueue();
     const c = ctx();
-    expect(queue.speak(hurtEvent('t0-w0', 'mob'), c, 'red')).not.toBeNull();
+    const first = queue.speak(hurtEvent('t0-w0', 'mob'), c, 'red')!;
+    queue.push(first);
     queue.update(0.1);
     // Within the 1.2 s window a second bite stays silent.
     expect(queue.speak(hurtEvent('t0-w0', 'mob'), c, 'red')).toBeNull();
@@ -173,10 +208,10 @@ describe('speech reactions', () => {
     type: 'death', x: 1, y: 2, color: '--team-a', wormId, sourceTeam, cause,
   });
 
-  test('a gale turn replaces the turn line for humans only', () => {
+  test('a gale turn replaces the turn line for every team', () => {
     expect(speechFor(turnEvent('t0-w0'), ctx({ windTier: 'gale' })))?.toMatchObject({ kind: 'gale' });
     expect(speechFor(turnEvent('t0-w0'), ctx({ windTier: 'breeze' })))?.toMatchObject({ kind: 'turn' });
-    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false, windTier: 'gale' }))).toBeNull();
+    expect(speechFor(turnEvent('t1-w0'), ctx({ isHuman: false, wormTeam: 1, windTier: 'gale' })))?.toMatchObject({ kind: 'gale', wormId: 't1-w0' });
   });
 
   test('drowning and own-explosion deaths replace the generic death line', () => {
@@ -199,7 +234,9 @@ describe('speech reactions', () => {
   test('mockery obeys the per-worm cooldown', () => {
     const queue = new SpeechQueue();
     const nearMiss: GameEvent = { type: 'nearMiss', x: 1, y: 2, wormId: 't0-w0', sourceTeam: 1, distance: 80 };
-    expect(kindsOf(queue.speakAll(nearMiss, ctx(), resolver))).toEqual(['mock']);
+    const first = queue.speakAll(nearMiss, ctx(), resolver);
+    expect(kindsOf(first)).toEqual(['mock']);
+    for (const u of first) queue.push(u);
     expect(queue.speakAll(nearMiss, ctx(), resolver)).toEqual([]);
     queue.update(SPEECH.hurtCooldownSeconds + 0.1);
     expect(kindsOf(queue.speakAll(nearMiss, ctx(), resolver))).toEqual(['mock']);
@@ -248,7 +285,7 @@ describe('speech reactions', () => {
     expect(nextRope.text).not.toBe(firstRope.text);
   });
 
-  test('a weapon shout replaces the turn bubble; CPU shooters shout only sometimes', () => {
+  test('a weapon shout replaces the turn bubble; CPU shooters shout too', () => {
     const queue = new SpeechQueue();
     const c = ctx();
     queue.push(queue.speak(turnEvent('t0-w0'), c, 'red')!);
@@ -261,11 +298,89 @@ describe('speech reactions', () => {
 
     const cpuQueue = new SpeechQueue();
     const cpuCtx = ctx({ wormTeam: 1, isHuman: false });
-    let shouted = false;
-    for (let i = 0; i < 40 && !shouted; i += 1) {
-      shouted = cpuQueue.speakAll({ ...fire, teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver).some((u) => u.kind === 'shout');
+    expect(cpuQueue.speakAll({ ...fire, teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver).some((u) => u.kind === 'shout')).toBe(true);
+  });
+
+  test('own-team hurt splits self-mockery from friendly fire by the resolved attacker', () => {
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 0), ctx({ wormTeam: 0, attackerWormId: 't0-w0' })))?.toMatchObject({ kind: 'selfhurt', wormId: 't0-w0' });
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 0), ctx({ wormTeam: 0, attackerWormId: 't0-w1' })))?.toMatchObject({ kind: 'friendlyfire' });
+    expect(speechFor(hurtEvent('t0-w0', 'weapon', 1), ctx({ wormTeam: 0, attackerWormId: 't1-w0' })))?.toMatchObject({ kind: 'hurt' });
+  });
+
+  test('a living ally witnesses a death', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 0, allyWormId: 't0-w1' });
+    const utterances = queue.speakAll(deathEvent('t0-w0', null, 'fall'), c, resolver);
+    expect(utterances.find((u) => u.kind === 'witness')?.wormId).toBe('t0-w1');
+    expect(utterances.some((u) => u.kind === 'falldeath')).toBe(true);
+    const alone = new SpeechQueue();
+    expect(alone.speakAll(deathEvent('t0-w0', null, 'fall'), ctx({ wormTeam: 0, allyWormId: null }), resolver).some((u) => u.kind === 'witness')).toBe(false);
+  });
+
+  test('final blow and long-range kills take the taunt slot in order', () => {
+    const queue = new SpeechQueue();
+    const atkCtx = (extra: Partial<SpeechContext>) => ctx({ wormTeam: 0, attackerWormId: 't1-w0', ...extra });
+    // First kill of the match still announces first blood.
+    expect(kindsOf(queue.speakAll(deathEvent('t0-w0', 1), atkCtx({}), resolver))).toContain('firstblood');
+    // Second kill from far away: longshot instead of the once-per-match taunt.
+    expect(kindsOf(queue.speakAll(deathEvent('t0-w1', 1), atkCtx({ attackerDistance: 1500 }), resolver))).toContain('longshot');
+    // Final blow beats longshot and taunt (fresh queue: a third kill would be hat-trick).
+    const finQueue = new SpeechQueue();
+    finQueue.speakAll(deathEvent('t0-w0', 1), atkCtx({}), resolver);
+    const fin = finQueue.speakAll(deathEvent('t0-w2', 1), atkCtx({ finalBlow: true, attackerDistance: 1500 }), resolver);
+    expect(kindsOf(fin)).toContain('finalblow');
+    expect(kindsOf(fin)).not.toContain('taunt');
+    // A plain short kill falls back to the taunt.
+    const queue2 = new SpeechQueue();
+    queue2.speakAll(deathEvent('t0-w0', 1), atkCtx({}), resolver);
+    expect(kindsOf(queue2.speakAll(deathEvent('t0-w1', 1), atkCtx({ attackerDistance: 100 }), resolver))).toContain('taunt');
+  });
+
+  test('a mob bite can draw ally mobwitness barking', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 0, allyWormId: 't0-w1' });
+    let found = false;
+    for (let i = 0; i < 40 && !found; i += 1) {
+      found = queue.speakAll(hurtEvent('t0-w0', 'mob', null, 90), c, resolver).some((u) => u.kind === 'mobwitness' && u.wormId === 't0-w1');
+      queue.update(2);
     }
-    expect(shouted).toBe(true);
+    expect(found).toBe(true);
+    const weaponQueue = new SpeechQueue();
+    expect(weaponQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 90), c, resolver).some((u) => u.kind === 'mobwitness')).toBe(false);
+  });
+
+  test('sudden-death, last-stand and match-point turns each fire once', () => {
+    const queue = new SpeechQueue();
+    const turn = (wormId: string, extra: Partial<SpeechContext> = {}) =>
+      queue.speakAll({ type: 'turn', teamId: 0, wormId }, ctx({ wormTeam: 0, ...extra }), resolver);
+    const pushAll = (us: ReturnType<SpeechQueue['speakAll']>) => { for (const u of us) queue.push(u); };
+
+    // Sudden death replaces the turn line once; gale keeps precedence and does not consume it.
+    const galeTurn = turn('t0-w0', { suddenDeathActive: true, windTier: 'gale' });
+    expect(kindsOf(galeTurn)).toEqual(['gale']);
+    pushAll(galeTurn);
+    const sudden = turn('t0-w0', { suddenDeathActive: true });
+    expect(kindsOf(sudden)).toEqual(['suddendeath']);
+    pushAll(sudden);
+    expect(kindsOf(turn('t0-w0', { suddenDeathActive: true }))).toEqual(['turn']);
+
+    // Last worm standing replaces the turn line once per worm.
+    const last = turn('t0-w0', { lastWormStanding: true });
+    expect(kindsOf(last)).toEqual(['laststand']);
+    pushAll(last);
+    expect(kindsOf(turn('t0-w0', { lastWormStanding: true }))).toEqual(['turn']);
+    expect(kindsOf(turn('t0-w1', { lastWormStanding: true }))).toEqual(['laststand']);
+
+    // Match point with an ally: the ally calls it, once ever.
+    const mpAlly = turn('t0-w0', { matchPoint: true, allyWormId: 't0-w1' });
+    expect(mpAlly.find((u) => u.kind === 'matchpoint')?.wormId).toBe('t0-w1');
+    pushAll(mpAlly);
+    expect(turn('t0-w0', { matchPoint: true, allyWormId: 't0-w1' }).some((u) => u.kind === 'matchpoint')).toBe(false);
+
+    // Match point without an ally: the turn worm itself replaces its turn line.
+    const solo = new SpeechQueue();
+    const soloTurn = solo.speakAll({ type: 'turn', teamId: 0, wormId: 't0-w0' }, ctx({ wormTeam: 0, matchPoint: true, allyWormId: null }), resolver);
+    expect(kindsOf(soloTurn)).toEqual(['matchpoint']);
   });
 
   test('a low-hp crossing inside the hurt cooldown still speaks', () => {
@@ -315,6 +430,158 @@ describe('speech reactions', () => {
     expect(found).toBe(true);
   });
 
+  test('a push-rejected rope burns no cooldown', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ seed: 1, turn: 1 });
+    const fire: GameEvent = { type: 'fire', x: 0, y: 0, angle: 0, weapon: 'shotgun', teamId: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(fire, c, 'red')!);
+    const ropeEvent: GameEvent = { type: 'rope', x: 0, y: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(ropeEvent, c, 'red')!);
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('shout');
+    // Immediately after: the rejected rope stamped nothing, so the hurt line builds.
+    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 80), c, resolver))).toContain('hurt');
+  });
+
+  test('a jump line does not stamp the shared cooldown', () => {
+    const queue = new SpeechQueue();
+    let jumpWorm: string | null = null;
+    for (let i = 0; i < 60 && !jumpWorm; i += 1) {
+      const wormId = `t0-w${i}`;
+      const utterances = queue.speakAll({ type: 'jump', x: 0, y: 0, wormId }, ctx(), resolver);
+      if (utterances.some((u) => u.kind === 'jump')) {
+        jumpWorm = wormId;
+        for (const u of utterances) queue.push(u);
+      }
+    }
+    expect(jumpWorm).not.toBeNull();
+    expect(kindsOf(queue.speakAll(hurtEvent(jumpWorm!, 'weapon', null, 80), ctx(), resolver))).toContain('hurt');
+  });
+
+  test('a hit does not replace a still-typing shout, but does after typing', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, attackerWormId: 't0-w0', attackerIsHuman: true });
+    const fire: GameEvent = { type: 'fire', x: 0, y: 0, angle: 0, weapon: 'grenade', teamId: 0, wormId: 't0-w0' };
+    queue.push(queue.speak(fire, c, 'red')!);
+    for (const u of queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 80), c, resolver)) queue.push(u);
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('shout');
+    queue.update(2);
+    for (const u of queue.speakAll(hurtEvent('t1-w0', 'weapon', 0, 70), c, resolver)) queue.push(u);
+    expect(queue.active.find((u) => u.wormId === 't0-w0')?.kind).toBe('hit');
+  });
+
+  test('eviction never immediately evicts the just-pushed utterance', () => {
+    const queue = new SpeechQueue();
+    const c = ctx();
+    for (const id of ['a', 'b', 'c']) queue.push(queue.speak(hurtEvent(id), c, 'red')!);
+    queue.push(queue.speak(turnEvent('d'), c, 'red')!);
+    expect(queue.active.map((u) => u.wormId)).toContain('d');
+    expect(queue.active.map((u) => u.wormId)).not.toContain('a');
+    expect(queue.active).toHaveLength(3);
+  });
+
+  test('replacing an opening line cancels its scheduled reply', () => {
+    const queue = new SpeechQueue();
+    const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    let gossip = false;
+    for (let i = 0; i < 40 && !gossip; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver);
+      gossip = utterances.some((u) => u.kind === 'ambient');
+      for (const u of utterances) queue.push(u);
+    }
+    expect(gossip).toBe(true);
+    // The ally is bitten before the reply is due: mob (prio 2) replaces ambient (1).
+    for (const u of queue.speakAll(hurtEvent('t1-w1', 'mob', null, 90), cpuCtx, resolver)) queue.push(u);
+    expect(queue.active.find((u) => u.wormId === 't1-w1')?.kind).toBe('mob');
+    queue.update(3);
+    expect(queue.active.some((u) => u.kind === 'chat')).toBe(false);
+  });
+
+  test('a revenge window opens a strategy thread the turn worm answers', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1', revengeActive: true });
+    let strategy = false;
+    for (let i = 0; i < 40 && !strategy; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+      strategy = utterances.some((u) => u.kind === 'strategy' && u.wormId === 't1-w1');
+      for (const u of utterances) queue.push(u);
+      if (!strategy) queue.update(SPEECH.strategyCooldownSeconds + 1);
+    }
+    expect(strategy).toBe(true);
+    // Cooldown: an immediate repeat turn cannot open another strategy thread.
+    const repeat = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+    expect(repeat.some((u) => u.kind === 'strategy')).toBe(false);
+    let answered = false;
+    for (let i = 0; i < 24 && !answered; i += 1) {
+      queue.update(0.25);
+      answered = queue.active.some((u) => u.kind === 'chat' && u.wormId === 't1-w0');
+    }
+    expect(answered).toBe(true);
+  });
+
+  test('no strategy thread without an active revenge window', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1', revengeActive: false });
+    for (let i = 0; i < 10; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+      expect(utterances.some((u) => u.kind === 'strategy')).toBe(false);
+      queue.update(SPEECH.strategyCooldownSeconds + 1);
+    }
+  });
+
+  test('a wounded ally asks for cover at turn start', () => {
+    const queue = new SpeechQueue();
+    const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1', lowAllyWormId: 't1-w2' });
+    let protect = false;
+    for (let i = 0; i < 40 && !protect; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+      protect = utterances.some((u) => u.kind === 'protect' && u.wormId === 't1-w2');
+      for (const u of utterances) queue.push(u);
+      if (!protect) queue.update(SPEECH.strategyCooldownSeconds + 1);
+    }
+    expect(protect).toBe(true);
+  });
+
+  test('some strategy threads chain back to the opener (A to B to A)', () => {
+    let chained = false;
+    for (let seed = 1; seed <= 80 && !chained; seed += 1) {
+      const queue = new SpeechQueue();
+      const c = ctx({ seed, wormTeam: 1, isHuman: false, allyWormId: 't1-w1', revengeActive: true });
+      let opened = false;
+      for (let i = 0; i < 40 && !opened; i += 1) {
+        const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, c, resolver);
+        opened = utterances.some((u) => u.kind === 'strategy');
+        for (const u of utterances) queue.push(u);
+        if (!opened) queue.update(SPEECH.strategyCooldownSeconds + 1);
+      }
+      if (!opened) continue;
+      let seenChat = false;
+      for (let i = 0; i < 48; i += 1) {
+        queue.update(0.25);
+        if (queue.active.some((u) => u.kind === 'chat' && u.wormId === 't1-w0')) seenChat = true;
+        if (seenChat && queue.active.some((u) => u.kind === 'strategy' && u.wormId === 't1-w1')) {
+          chained = true;
+          break;
+        }
+      }
+    }
+    expect(chained).toBe(true);
+  });
+
+  test('a thread whose opener dies is cancelled', () => {
+    const queue = new SpeechQueue();
+    const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
+    let gossip = false;
+    for (let i = 0; i < 40 && !gossip; i += 1) {
+      const utterances = queue.speakAll({ type: 'turn', teamId: 1, wormId: 't1-w0' }, cpuCtx, resolver);
+      gossip = utterances.some((u) => u.kind === 'ambient');
+      for (const u of utterances) queue.push(u);
+    }
+    expect(gossip).toBe(true);
+    queue.speakAll(deathEvent('t1-w1', 0), cpuCtx, resolver);
+    queue.update(3);
+    expect(queue.active.some((u) => u.kind === 'chat')).toBe(false);
+  });
+
   test('a rejected ambient opening schedules no orphan reply', () => {
     const queue = new SpeechQueue();
     const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
@@ -338,7 +605,7 @@ describe('speech reactions', () => {
     expect(answered).toBe(false);
   });
 
-  test('allied CPU worms gossip at turn start and the turn worm answers; humans never trigger it', () => {
+  test('allied worms gossip at turn start and the turn worm answers', () => {
     const queue = new SpeechQueue();
     const cpuCtx = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
     let gossip = false;
@@ -357,13 +624,13 @@ describe('speech reactions', () => {
 
     const humanQueue = new SpeechQueue();
     let humanGossip = false;
-    for (let i = 0; i < 15 && !humanGossip; i += 1) {
+    for (let i = 0; i < 40 && !humanGossip; i += 1) {
       humanGossip = humanQueue.speakAll(turnEvent('t0-w0'), ctx({ wormTeam: 0, isHuman: true, allyWormId: 't0-w1' }), resolver).some((u) => u.kind === 'ambient');
     }
-    expect(humanGossip).toBe(false);
+    expect(humanGossip).toBe(true);
   });
 
-  test('a CPU ally may vow revenge and the victim answers later; humans stay out', () => {
+  test('an ally may vow revenge and the victim answers later', () => {
     const queue = new SpeechQueue();
     const c = ctx({ wormTeam: 1, isHuman: false, allyWormId: 't1-w1' });
     let revenge = false;
@@ -384,11 +651,11 @@ describe('speech reactions', () => {
     const humanQueue = new SpeechQueue();
     const humanCtx = ctx({ wormTeam: 0, isHuman: true, allyWormId: 't0-w1' });
     let humanRevenge = false;
-    for (let i = 0; i < 15 && !humanRevenge; i += 1) {
+    for (let i = 0; i < 40 && !humanRevenge; i += 1) {
       humanRevenge = humanQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 90), humanCtx, resolver).some((u) => u.kind === 'revenge');
       humanQueue.update(2);
     }
-    expect(humanRevenge).toBe(false);
+    expect(humanRevenge).toBe(true);
   });
 
   test('clearing the queue drops a scheduled reply', () => {
@@ -424,19 +691,20 @@ describe('speech reactions', () => {
     expect(speechFor({ type: 'mobDeath', x: 3, y: 4, sourceTeam: null }, ctx({ attackerWormId: 't1-w0' }))).toBeNull();
   });
 
-  test('enemy hurt makes a human attacker celebrate; CPU and friendly fire stay silent', () => {
+  test('enemy hurt makes the attacker celebrate; friendly fire stays silent', () => {
     const queue = new SpeechQueue();
     const attackerCtx = ctx({ wormTeam: 0, attackerWormId: 't1-w0', attackerIsHuman: true });
     const utterances = queue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 80), attackerCtx, resolver);
     expect(kindsOf(utterances)).toContain('hurt');
     expect(utterances.find((u) => u.kind === 'hit')?.wormId).toBe('t1-w0');
+    for (const u of utterances) queue.push(u);
     // Pellets inside the cooldown window collapse to silence.
     expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 70), attackerCtx, resolver))).not.toContain('hit');
     queue.update(SPEECH.hurtCooldownSeconds + 0.1);
     expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 60), attackerCtx, resolver))).toContain('hit');
 
     const cpuQueue = new SpeechQueue();
-    expect(kindsOf(cpuQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 80), ctx({ wormTeam: 0, attackerWormId: 't1-w0', attackerIsHuman: false }), resolver))).not.toContain('hit');
+    expect(kindsOf(cpuQueue.speakAll(hurtEvent('t0-w0', 'weapon', 1, 80), ctx({ wormTeam: 0, attackerWormId: 't1-w0', attackerIsHuman: false }), resolver))).toContain('hit');
     const friendlyQueue = new SpeechQueue();
     expect(kindsOf(friendlyQueue.speakAll(hurtEvent('t0-w0', 'weapon', 0, 80), attackerCtx, resolver))).not.toContain('hit');
   });
@@ -444,14 +712,21 @@ describe('speech reactions', () => {
   test('crossing the low-hp line swaps the hurt line once per worm', () => {
     const queue = new SpeechQueue();
     const c = ctx({ wormTeam: 0, victimMaxHp: 100 });
-    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 30), c, resolver))).toEqual(['hurt']);
+    const pushAll = (us: ReturnType<SpeechQueue['speakAll']>) => { for (const u of us) queue.push(u); };
+    const first = queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 30), c, resolver);
+    expect(kindsOf(first)).toEqual(['hurt']);
+    pushAll(first);
     queue.update(2);
-    expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 20), c, resolver))).toEqual(['lowhp']);
+    const crossing = queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 20), c, resolver);
+    expect(kindsOf(crossing)).toEqual(['lowhp']);
+    pushAll(crossing);
     queue.update(2);
     expect(kindsOf(queue.speakAll(hurtEvent('t0-w0', 'weapon', null, 10), c, resolver))).toEqual(['hurt']);
-    // A mob bite keeps the mob line even when it crosses the threshold.
+    // Any hurt source crossing the line swaps to lowhp, mob bites included.
     const mobQueue = new SpeechQueue();
-    expect(kindsOf(mobQueue.speakAll(hurtEvent('t0-w0', 'mob', null, 10), c, resolver))).toEqual(['mob']);
+    expect(kindsOf(mobQueue.speakAll(hurtEvent('t0-w0', 'mob', null, 10), c, resolver))).toEqual(['lowhp']);
+    const fallQueue = new SpeechQueue();
+    expect(kindsOf(fallQueue.speakAll(hurtEvent('t0-w0', 'fall', null, 10), c, resolver))).toEqual(['lowhp']);
   });
 
   test('first blood, one taunt and the hat-trick follow enemy kills in order', () => {

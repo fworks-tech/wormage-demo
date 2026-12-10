@@ -18,7 +18,7 @@ const endTurn = async (page: Page) => {
   else await page.getByTestId('btn-end-turn').click();
 };
 
-test('human turns speak, CPU turns stay silent', async ({ page }) => {
+test('every turn speaks for the active worm, human or CPU', async ({ page }) => {
   await startMatch(page);
   // First turn belongs to the human team: a turn bubble appears.
   await page.waitForFunction(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech().length > 0);
@@ -26,13 +26,12 @@ test('human turns speak, CPU turns stay silent', async ({ page }) => {
   expect(lines.some((bubble) => bubble.kind === 'turn')).toBe(true);
   expect(lines.every((bubble) => bubble.kind !== 'turn' || bubble.wormId.startsWith('t0-'))).toBe(true);
 
-  // Hand play to the CPU: no turn bubble may name a CPU worm.
+  // Hand play to the CPU: the CPU worm now announces its own turn too (parity).
   await endTurn(page);
   await page.waitForFunction(
-    () => (window as never as { __WORMAGE__: { snapshot: () => { activeTeam: number } } }).__WORMAGE__.snapshot().activeTeam === 1,
+    () => (window as never as { __WORMAGE__: { speech: () => Array<{ kind: string; wormId: string }> } }).__WORMAGE__.speech()
+      .some((b) => b.kind === 'turn' && b.wormId.startsWith('t1-')),
   );
-  const duringCpu = await speech(page);
-  expect(duringCpu.every((bubble) => bubble.kind !== 'turn' || bubble.wormId.startsWith('t0-'))).toBe(true);
 });
 
 test('pause freezes bubbles and surrender victory speaks', async ({ page }) => {
