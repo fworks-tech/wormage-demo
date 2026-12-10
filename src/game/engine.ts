@@ -14,6 +14,7 @@ import {
   RETREAT_SECONDS,
   ROPE,
   SHOTGUN,
+  SPEECH,
   TEAM_PALETTE,
   WEAPONS,
   WIND_ACCEL,
@@ -728,7 +729,7 @@ export class GameEngine {
       this.charging = false;
       if (weapon.heal) worm.hp = Math.min(worm.maxHp, worm.hp + weapon.heal);
       if (weapon.shield) worm.hp = Math.min(worm.maxHp + (weapon.shield ?? 0), worm.hp + (weapon.shield ?? 0));
-      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 14, angle: worm.aimAngle, weapon: this.weapon });
+      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 14, angle: worm.aimAngle, weapon: this.weapon, teamId: team.id, wormId: worm.id });
       this.finishTurn();
       return;
     }
@@ -756,7 +757,7 @@ export class GameEngine {
         fuse: weapon.fuse,
         trailTimer: 0,
       });
-      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 8, angle, weapon: this.weapon });
+      this.events.push({ type: 'fire', x: worm.x, y: worm.y - 8, angle, weapon: this.weapon, teamId: team.id, wormId: worm.id });
     } else {
       const muzzleX = worm.x + Math.cos(angle) * 18;
       const muzzleY = worm.y - 14 + Math.sin(angle) * 18;
@@ -772,7 +773,7 @@ export class GameEngine {
         fuse: weapon.fuse,
         trailTimer: 0,
       });
-      this.events.push({ type: 'fire', x: muzzleX, y: muzzleY, angle, weapon: this.weapon });
+      this.events.push({ type: 'fire', x: muzzleX, y: muzzleY, angle, weapon: this.weapon, teamId: team.id, wormId: worm.id });
       if (this.weapon === 'shotgun') {
         this.events.push({ type: 'shotgun', x: muzzleX, y: muzzleY, angle });
         // Second shell with a slight spread (two-shot, like Worms).
@@ -962,6 +963,7 @@ export class GameEngine {
           } else if (item.kind === 'secret') {
             w.hp = Math.min(w.maxHp, w.hp + 20);
           }
+          this.events.push({ type: 'loot', x: item.x, y: item.y, wormId: w.id });
           item.x = -10000; // consumed
         }
       }
@@ -1236,7 +1238,7 @@ export class GameEngine {
     // Surface the hit the same way weapon damage does: without a hurt event
     // the HUD total moves with no visible cause (reported in #337). Physics
     // stay untouched; a mob bite must not ragdoll the worm.
-    this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: mob.damage, wormId: worm.id, source: 'mob' });
+    this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: mob.damage, wormId: worm.id, source: 'mob', sourceTeam: null, hp: Math.round(worm.hp) });
     this.logDebug('combat.hurt', 'Worm hurt by mob', {
       wormId: worm.id,
       teamId: worm.teamId,
@@ -1247,7 +1249,7 @@ export class GameEngine {
     }, 'mob', `mob-${mob.id}`);
     if (worm.hp > 0) return;
     worm.alive = false;
-    this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
+    this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam: null, cause: 'mob' });
   }
 
   /** Voxel line of sight: true when no rock cell lies between two points. */
@@ -1345,7 +1347,11 @@ export class GameEngine {
       // damage all alive worms per turn after threshold (threshold stored in config? use 6 turns)
       if (this.turn >= 6) {
         for (const t of this.teams) for (const w of t.worms) {
-          if (w.alive) { w.hp = Math.max(0, w.hp - 5); if (w.hp <= 0) { w.alive = false; this.events.push({ type: 'death', x: w.x, y: w.y, color: t.color, wormId: w.id }); } }
+          if (w.alive) {
+            w.hp = Math.max(0, w.hp - 5);
+            this.events.push({ type: 'hurt', x: w.x, y: w.y - 26, amount: 5, wormId: w.id, source: 'sudden', sourceTeam: null, hp: Math.round(w.hp) });
+            if (w.hp <= 0) { w.alive = false; this.events.push({ type: 'death', x: w.x, y: w.y, color: t.color, wormId: w.id, sourceTeam: null, cause: 'sudden' }); }
+          }
         }
         this.checkWipeout();
       }
@@ -1382,7 +1388,7 @@ export class GameEngine {
   private hurt(worm: Worm, amount: number, sourceX: number, sourceY: number, sourceTeam: number | null, impulseScale = 1.0, source: 'mob' | 'weapon' | 'fall' = 'weapon'): void {
     if (!worm.alive || amount <= 0) return;
     worm.hp = Math.max(0, worm.hp - amount);
-    this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source });
+    this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source, sourceTeam, hp: Math.round(worm.hp) });
     this.logDebug('combat.hurt', 'Worm hurt', { wormId: worm.id, teamId: worm.teamId, amount: Math.round(amount), sourceTeam, x: worm.x, y: worm.y }, 'system');
     // A hit cancels any in-progress charge so it is not released while tumbling.
     if (worm.id === this.activeWormId) {
@@ -1408,7 +1414,7 @@ export class GameEngine {
     if (worm.hp <= 0) {
       worm.alive = false;
       worm.rope = null;
-      this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
+      this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam, cause: source });
       this.logDebug('combat.death', 'Worm died', { wormId: worm.id, teamId: worm.teamId, sourceTeam, x: worm.x, y: worm.y }, 'system');
       if (sourceTeam !== null && sourceTeam !== worm.teamId) this.kills[sourceTeam] += 1;
       this.checkWipeout();
@@ -1482,6 +1488,7 @@ export class GameEngine {
             mobId: mob.id,
             eventType,
           }, 'system', `mob-${mob.id}`);
+          this.events.push({ type: 'mobDeath', x: mob.x, y: mob.y, sourceTeam });
           this.loot.push({ id: ++this.lootId, x: mob.x, y: mob.y - 12, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
         }
       } else {
@@ -1497,6 +1504,26 @@ export class GameEngine {
         const distance = Math.hypot(dx, dy);
         if (distance > radius + WORM.radius) continue;
         this.hurt(worm, damage * blastFalloff(distance, radius + WORM.radius), x, y, sourceTeam);
+      }
+    }
+    // Near miss: the closest unhurt enemy just outside reach gets to mock the shot.
+    if (sourceTeam !== null) {
+      const reach = radius + WORM.radius;
+      let nearest: { worm: Worm; distance: number } | null = null;
+      for (const team of this.teams) {
+        for (const worm of team.worms) {
+          if (!worm.alive || worm.teamId === sourceTeam) continue;
+          const distance = Math.hypot(worm.x - x, worm.y - 13 - y);
+          if (distance > reach && distance <= reach + SPEECH.nearMissBandPx && (!nearest || distance < nearest.distance)) {
+            nearest = { worm, distance };
+          }
+        }
+      }
+      if (nearest) {
+        this.events.push({
+          type: 'nearMiss', x: nearest.worm.x, y: nearest.worm.y - 26,
+          wormId: nearest.worm.id, sourceTeam, distance: Math.round(nearest.distance),
+        });
       }
     }
   }
@@ -1617,6 +1644,7 @@ export class GameEngine {
           if (nextFeet >= this.terrain.waterY) {
             mob.alive = false;
             this.logDebug('mob.death', 'Mob drowned', { mobId: mob.id }, 'mob', `mob-${mob.id}`);
+            this.events.push({ type: 'mobDeath', x: mob.x, y: mob.y, sourceTeam: null });
             break;
           }
         }
@@ -1819,7 +1847,7 @@ export class GameEngine {
     worm.hp = 0;
     worm.alive = false;
     this.events.push({ type: 'splash', x: worm.x, y: this.terrain.waterY });
-    this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
+    this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam: null, cause: 'drown' });
     this.checkWipeout();
   }
 
@@ -1830,11 +1858,11 @@ export class GameEngine {
       const amount = (drop - WORM.fallSafePx) * WORM.fallDamagePerPx;
       if (amount < 1) return;
       worm.hp = Math.max(0, worm.hp - amount);
-      this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source: 'fall' });
+      this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source: 'fall', sourceTeam: null, hp: Math.round(worm.hp) });
       if (worm.hp <= 0 && worm.alive) {
         worm.alive = false;
         worm.rope = null;
-        this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id });
+        this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam: null, cause: 'fall' });
         this.checkWipeout();
       }
     }
@@ -1887,6 +1915,7 @@ export class GameEngine {
           if (mobVictim.hp <= 0) {
             mobVictim.alive = false;
             this.logDebug('combat.mobDeath', 'Mob killed by shotgun', { mobId: mobVictim.id, eventType: 'shotgun' }, 'system', `mob-${mobVictim.id}`);
+            this.events.push({ type: 'mobDeath', x: mobVictim.x, y: mobVictim.y, sourceTeam: p.teamId });
             this.loot.push({ id: ++this.lootId, x: mobVictim.x, y: mobVictim.y - 12, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
           }
           this.events.push({ type: 'impact', x: nx, y: ny });

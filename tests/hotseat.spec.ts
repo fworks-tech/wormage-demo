@@ -26,8 +26,16 @@ test('hotseat mode makes team 1 human and shows the handoff overlay', async ({ p
   // End team 0's turn to trigger a handoff to team 1.
   await page.evaluate(() => (window as never as { __WORMAGE__: { engine: { endTurn: () => void } } }).__WORMAGE__.engine.endTurn());
   await expect(page.getByTestId('handoff-overlay')).toBeVisible();
+  // The outgoing team's bubbles are cleared behind the overlay...
+  const cleared = await page.evaluate(() => (window as never as { __WORMAGE__: { speech: () => unknown[] } }).__WORMAGE__.speech());
+  expect(cleared).toEqual([]);
   await page.getByTestId('btn-handoff-ready').click();
   await expect(page.getByTestId('handoff-overlay')).toHaveCount(0);
+  // ...and the incoming worm's pending turn line replays after Ready.
+  await page.waitForFunction(
+    () => (window as never as { __WORMAGE__: { speech: () => Array<{ kind: string; wormId: string }> } }).__WORMAGE__.speech()
+      .some((b) => b.kind === 'turn' && b.wormId.startsWith('t1-')),
+  );
 });
 
 test('hotseat match reaches the compact result screen', async ({ page }) => {

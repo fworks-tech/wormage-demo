@@ -1,5 +1,5 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { AIM, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { AIM, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -378,7 +378,7 @@ export class ArenaRenderer {
       }
     }
 
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < SPEECH.maxActive; i += 1) {
       const bubble = new SpeechBubble(readPixiColor(GAMEPLAY_COLOR_TOKENS.bone));
       this.speechBubbles.push(bubble);
       this.speechLayer.addChild(bubble.root);
@@ -423,9 +423,15 @@ export class ArenaRenderer {
   }
 
   speak(event: GameEvent, ctx: SpeechContext): void {
-    // Resolve the speaker's team color and anchor from the engine; the queue
+    if (
+      event.type !== 'turn' && event.type !== 'hurt' && event.type !== 'death'
+      && event.type !== 'gameover' && event.type !== 'mobDeath' && event.type !== 'fire'
+      && event.type !== 'nearMiss' && event.type !== 'loot'
+    ) {
+      return;
+    }
+    // Resolve each speaker's team color and anchor from the engine; the queue
     // owns cooldowns, line picks and capacity.
-    const findTeam = (wormId: string) => this.engine.teams.find((t) => t.worms.some((w) => w.id === wormId));
     const anchorOf = (wormId: string): { x: number; y: number } | undefined => {
       for (const t of this.engine.teams) {
         const worm = t.worms.find((w) => w.id === wormId);
@@ -433,27 +439,15 @@ export class ArenaRenderer {
       }
       return undefined;
     };
-    let color = 'var(--bone)';
-    let anchor: { x: number; y: number } | undefined;
-    if (event.type === 'turn') {
-      const team = this.engine.teams[event.teamId];
-      if (team) color = team.color;
-      anchor = anchorOf(event.wormId);
-    } else if (event.type === 'hurt' || event.type === 'death') {
-      const team = findTeam(event.wormId);
-      if (team) color = team.color;
-      anchor = event.type === 'death' ? { x: event.x, y: event.y } : anchorOf(event.wormId);
-    } else if (event.type === 'gameover') {
-      const team = event.winnerTeamId !== null ? this.engine.teams[event.winnerTeamId] : undefined;
-      if (team) {
-        color = team.color;
-        anchor = anchorOf(ctx.winnerWormId ?? '');
-      }
-    } else {
-      return;
-    }
-    const u = this.speechQueue.speak(event, ctx, color, anchor);
-    if (u) this.speechQueue.push(u);
+    const utterances = this.speechQueue.speakAll(event, ctx, (wormId) => {
+      const team = this.engine.teams.find((t) => t.worms.some((w) => w.id === wormId));
+      const anchor =
+        event.type === 'death' && wormId === event.wormId
+          ? { x: event.x, y: event.y }
+          : anchorOf(wormId);
+      return { color: team?.color ?? 'var(--bone)', anchor };
+    });
+    for (const u of utterances) this.speechQueue.push(u);
   }
 
   clearSpeech(): void {
@@ -735,7 +729,7 @@ export class ArenaRenderer {
     const blips = this.speechQueue.update(paused ? 0 : dt);
     // Live worms carry their bubble; the dead stay where they fell.
     for (const u of this.speechQueue.active) {
-      if (u.kind === 'death' || u.kind === 'victory') continue;
+      if (u.kind === 'death' || u.kind === 'victory' || u.kind === 'drown' || u.kind === 'selfkill' || u.kind === 'falldeath') continue;
       for (const team of this.engine.teams) {
         const worm = team.worms.find((w) => w.id === u.wormId);
         if (worm) {

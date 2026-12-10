@@ -107,7 +107,7 @@ export const WIND_ACCEL: Record<WindSetting, number> = {
   strong: 105,
 };
 
-/** Speech bubble timing, capacity and layout. Durations are seconds; the queue advances only on engine ticks. */
+/** Speech bubble timing, capacity and layout. Durations are seconds; the queue advances on render frames unless paused. */
 export const SPEECH = {
   enterSeconds: 0.14,
   exitSeconds: 0.2,
@@ -116,6 +116,9 @@ export const SPEECH = {
   maxTypeSeconds: 0.6,
   maxActive: 3,
   hurtCooldownSeconds: 1.2,
+  lowHpFraction: 0.25,
+  nearMissBandPx: 36,
+  ambientChance: 0.35,
   blipEveryChars: 3,
   fontPx: 15,
   wrapPx: 168,

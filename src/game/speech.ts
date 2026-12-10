@@ -1,7 +1,10 @@
-import { SPEECH } from './config';
-import type { GameEvent } from './types';
+import { SPEECH, type WindTier } from './config';
+import type { GameEvent, WeaponId } from './types';
 
-export type SpeechKind = 'turn' | 'hurt' | 'mob' | 'death' | 'victory';
+export type SpeechKind =
+  | 'turn' | 'hurt' | 'mob' | 'death' | 'victory'
+  | 'hit' | 'lowhp' | 'drown' | 'selfkill' | 'mobdeath' | 'firstblood' | 'hattrick' | 'taunt' | 'gale'
+  | 'friendlyfire' | 'fall' | 'falldeath' | 'mock' | 'loot' | 'revenge' | 'chat' | 'shout';
 
 export interface Utterance {
   wormId: string;
@@ -35,17 +38,54 @@ export interface SpeechContext {
   isHuman: boolean;
   wormTeam: number;
   winnerWormId: string | null;
+  /** Credited-attacker resolution for reactions; null when no living worm of the source team exists. */
+  attackerWormId?: string | null;
+  attackerIsHuman?: boolean;
+  /** First living teammate of the victim (other than the victim), for ally reactions. */
+  allyWormId?: string | null;
+  windTier?: WindTier;
+  victimMaxHp?: number;
 }
 
-const LINES: Record<SpeechKind, string[]> = {
+const LINES: Record<Exclude<SpeechKind, 'shout'>, string[]> = {
   turn: ['Worm away!', 'Watch this arc.', 'My turn, baby.', 'Hold my beer.'],
   hurt: ['Rude!', 'Ow.', 'My other half!', 'That stung.'],
   mob: ['Ew, zombie!', 'Get off me!', 'Back, creep!'],
   death: ['Tell my helm…', 'Goodnight, crater.', 'Worms forever…'],
   victory: ['Island secured.', 'Mic dropped.'],
+  hit: ['Direct hit!', 'Boom, baby.', 'Gotcha.'],
+  lowhp: ['Not dying today.', 'Patch me up, quick!'],
+  drown: ['Glug.', 'Ahh, the sea!'],
+  selfkill: ['Oops, my bad.', 'Own goal…'],
+  mobdeath: ['Not today, zombie.', 'Brains? Back off.'],
+  firstblood: ['First blood!'],
+  hattrick: ['Hat-trick!', 'Three down!'],
+  taunt: ['Easy.', 'Too easy.'],
+  gale: ['Hold onto your helmet!', 'This wind bites!'],
+  friendlyfire: ['Watch it, teammate!', 'Friendly fire?!', "Hey, that's me!"],
+  fall: ['Oof, that landing.', 'Totally planned.'],
+  falldeath: ['Down we go…', 'Gravity wins…'],
+  mock: ['Nice aim… not.', 'Close, worm!', 'Too slow!'],
+  loot: ['Ammo, nice.', 'Score!', 'Mine now.'],
+  revenge: ['You hurt ours?!', 'Payback time.', 'Nobody touches them.'],
+  chat: ["I've got this.", 'Thanks, buddy.'],
 };
 
-const PRIORITY: Record<SpeechKind, number> = { victory: 4, death: 3, mob: 2, hurt: 2, turn: 1 };
+/** Per-weapon shouts; the wormId hits counter rotates the variations on every use. */
+export const SHOUT_LINES: Record<WeaponId, string[]> = {
+  bazooka: ['Rocket away, incoming!', 'Heads up, duck!', 'Sending that one out!', 'Away it goes!'],
+  grenade: ['Fire in the hole!', 'Grenade out, run!', 'Catch, three seconds!', 'Think fast, incoming!'],
+  shotgun: ['Say hello to this!', 'Double barrel, bye!', 'Eat lead, point blank!'],
+  dynamite: ['Fuse lit, run away!', 'Clear out, blast incoming!', 'Dynamite down, scatter!'],
+  medkit: ['Patching myself up!', 'Good as new!', 'Medic patching up!'],
+  shield: ['Shield up, stay back!', 'Armor on, good luck!', 'Not today, thanks!'],
+};
+
+const PRIORITY: Record<SpeechKind, number> = {
+  victory: 4, death: 3, drown: 3, selfkill: 3, firstblood: 3, hattrick: 3, falldeath: 3,
+  mob: 2, hurt: 2, hit: 2, lowhp: 2, mobdeath: 2, taunt: 2, friendlyfire: 2, fall: 2, shout: 2,
+  turn: 1, gale: 1, mock: 1, loot: 1, revenge: 1, chat: 1,
+};
 
 /** FNV-1a over the pick key; deterministic with no RNG dependency. */
 function pickIndex(key: string, count: number): number {
@@ -57,8 +97,8 @@ function pickIndex(key: string, count: number): number {
   return Math.abs(hash) % count;
 }
 
-export function pickLine(kind: SpeechKind, key: string): string {
-  const lines = LINES[kind];
+export function pickLine(kind: SpeechKind, key: string, weapon?: WeaponId): string {
+  const lines = kind === 'shout' ? SHOUT_LINES[weapon ?? 'bazooka'] : LINES[kind];
   return lines[pickIndex(key, lines.length)];
 }
 
@@ -69,11 +109,29 @@ export function speechFor(
 ): { kind: SpeechKind; wormId: string } | null {
   switch (event.type) {
     case 'turn':
-      return ctx.isHuman ? { kind: 'turn', wormId: event.wormId } : null;
-    case 'hurt':
-      return { kind: event.source === 'mob' ? 'mob' : 'hurt', wormId: event.wormId };
-    case 'death':
-      return { kind: 'death', wormId: event.wormId };
+      if (!ctx.isHuman) return null;
+      return { kind: ctx.windTier === 'gale' ? 'gale' : 'turn', wormId: event.wormId };
+    case 'hurt': {
+      if (event.source === 'mob') return { kind: 'mob', wormId: event.wormId };
+      if (event.source === 'fall') return { kind: 'fall', wormId: event.wormId };
+      const friendly = event.source === 'weapon' && event.sourceTeam !== null && event.sourceTeam === ctx.wormTeam;
+      return { kind: friendly ? 'friendlyfire' : 'hurt', wormId: event.wormId };
+    }
+    case 'death': {
+      // The victim's last words name the cause; a credited own-team kill is self-inflicted.
+      if (event.cause === 'drown') return { kind: 'drown', wormId: event.wormId };
+      if (event.cause === 'fall') return { kind: 'falldeath', wormId: event.wormId };
+      const selfInflicted = event.cause === 'weapon' && event.sourceTeam !== null && event.sourceTeam === ctx.wormTeam;
+      return { kind: selfInflicted ? 'selfkill' : 'death', wormId: event.wormId };
+    }
+    case 'nearMiss':
+      return { kind: 'mock', wormId: event.wormId };
+    case 'loot':
+      return { kind: 'loot', wormId: event.wormId };
+    case 'fire':
+      return { kind: 'shout', wormId: event.wormId };
+    case 'mobDeath':
+      return event.sourceTeam !== null && ctx.attackerWormId ? { kind: 'mobdeath', wormId: ctx.attackerWormId } : null;
     case 'gameover':
       if (event.winnerTeamId === null || event.winnerTeamId !== ctx.wormTeam || !ctx.isHuman) return null;
       return { kind: 'victory', wormId: ctx.winnerWormId ?? 'winner' };
@@ -86,6 +144,20 @@ export class SpeechQueue {
   private readonly items: Utterance[] = [];
   private readonly hits = new Map<string, number>();
   private readonly hurtCooldown = new Map<string, number>();
+  private readonly lastHp = new Map<string, number>();
+  private readonly killCounts = new Map<number, number>();
+  private readonly lowHpSpoken = new Set<string>();
+  private readonly ambientSeen = new Map<string, number>();
+  private readonly pendingReplies: Array<{
+    wormId: string;
+    dueAt: number;
+    event: GameEvent;
+    ctx: SpeechContext;
+    color: string;
+    anchor?: { x: number; y: number };
+  }> = [];
+  private taunted = false;
+  private firstKillDone = false;
   private clock = 0;
 
   get active(): readonly Utterance[] {
@@ -130,11 +202,20 @@ export class SpeechQueue {
       u.shown = Math.max(u.shown, Math.min(target, u.text.length));
       if (u.elapsed >= total) this.items.splice(i, 1);
     }
+    // Due conversation replies land after expiries; update(0) froze the clock above.
+    for (let i = this.pendingReplies.length - 1; i >= 0; i -= 1) {
+      const pending = this.pendingReplies[i];
+      if (pending.dueAt > this.clock) continue;
+      this.pendingReplies.splice(i, 1);
+      const u = this.buildUtterance(pending.event, pending.ctx, 'chat', pending.wormId, pending.color, pending.anchor);
+      if (u) this.push(u);
+    }
     return blips;
   }
 
   clear(): void {
     this.items.length = 0;
+    this.pendingReplies.length = 0;
   }
 
   snapshot(): SpeechView[] {
@@ -168,45 +249,154 @@ export class SpeechQueue {
     });
   }
 
-  /** Map an engine event to an utterance, or null when silent. Caller supplies anchor color. */
+  /** Deterministic ambient gate: hash of seed + per-trigger opportunity counter, never RNG. */
+  private ambientGate(trigger: string, seed: number): boolean {
+    const seen = (this.ambientSeen.get(trigger) ?? 0) + 1;
+    this.ambientSeen.set(trigger, seen);
+    return pickIndex(`${seed}:ambient:${trigger}:${seen}`, 100) < SPEECH.ambientChance * 100;
+  }
+
+  /** Primary victim/speaker mapping plus attacker reactions; the queue owns per-match counters. */
+  private mappingsFor(
+    event: GameEvent,
+    ctx: SpeechContext,
+    reactions: boolean,
+  ): Array<{ kind: SpeechKind; wormId: string }> {
+    const mappings: Array<{ kind: SpeechKind; wormId: string }> = [];
+    const primary = speechFor(event, ctx);
+    if (primary) mappings.push(primary);
+
+    if (event.type === 'hurt') {
+      const maxHp = ctx.victimMaxHp ?? 100;
+      const threshold = maxHp * SPEECH.lowHpFraction;
+      const previous = this.lastHp.get(event.wormId) ?? maxHp;
+      this.lastHp.set(event.wormId, event.hp);
+      const crossed = event.hp > 0 && event.hp <= threshold && previous > threshold;
+      if (crossed && (primary?.kind === 'hurt' || primary?.kind === 'friendlyfire') && !this.lowHpSpoken.has(event.wormId)) {
+        mappings[0] = { kind: 'lowhp', wormId: event.wormId };
+      }
+      if (
+        reactions && event.sourceTeam !== null && event.sourceTeam !== ctx.wormTeam
+        && ctx.attackerWormId && ctx.attackerIsHuman
+      ) {
+        mappings.push({ kind: 'hit', wormId: ctx.attackerWormId });
+      }
+      // A CPU victim's ally may vow revenge; the victim answers in chat (scheduled in speakAll).
+      if (
+        reactions && event.sourceTeam !== null && event.sourceTeam !== ctx.wormTeam
+        && !ctx.isHuman && ctx.allyWormId && this.ambientGate('revenge', ctx.seed)
+      ) {
+        mappings.push({ kind: 'revenge', wormId: ctx.allyWormId });
+      }
+    }
+
+    // Loot chatter is occasional by design; the gate counts every pickup opportunity.
+    if (reactions && event.type === 'loot' && !this.ambientGate('loot', ctx.seed)) {
+      return [];
+    }
+    // Humans always shout their weapon; CPU shooters only sometimes (ambient gate).
+    if (reactions && event.type === 'fire' && !ctx.isHuman && !this.ambientGate('shout', ctx.seed)) {
+      return [];
+    }
+
+    if (reactions && event.type === 'death' && event.cause === 'weapon' && event.sourceTeam !== null && event.sourceTeam !== ctx.wormTeam) {
+      const kills = (this.killCounts.get(event.sourceTeam) ?? 0) + 1;
+      this.killCounts.set(event.sourceTeam, kills);
+      if (ctx.attackerWormId) {
+        let milestone = false;
+        if (kills === 1 && !this.firstKillDone) { mappings.push({ kind: 'firstblood', wormId: ctx.attackerWormId }); milestone = true; }
+        else if (kills === 3) { mappings.push({ kind: 'hattrick', wormId: ctx.attackerWormId }); milestone = true; }
+        if (!milestone && !this.taunted) {
+          mappings.push({ kind: 'taunt', wormId: ctx.attackerWormId });
+          this.taunted = true;
+        }
+      }
+      if (kills === 1) this.firstKillDone = true;
+    }
+    return mappings;
+  }
+
+  private buildUtterance(
+    event: GameEvent,
+    ctx: SpeechContext,
+    kind: SpeechKind,
+    wormId: string,
+    color: string,
+    anchor?: { x: number; y: number },
+  ): Utterance | null {
+    // Rapid damage chatter collapses to one bubble per cooldown window.
+    if (kind === 'hurt' || kind === 'mob' || kind === 'hit' || kind === 'lowhp' || kind === 'friendlyfire' || kind === 'fall' || kind === 'mock' || kind === 'loot' || kind === 'revenge') {
+      const last = this.hurtCooldown.get(wormId) ?? -Infinity;
+      // The low-HP crossing is once per worm: losing it to the cooldown loses it forever.
+      if (kind !== 'lowhp' && this.clock - last < SPEECH.hurtCooldownSeconds) return null;
+      this.hurtCooldown.set(wormId, this.clock);
+    }
+    if (kind === 'lowhp') this.lowHpSpoken.add(wormId);
+    const hits = (this.hits.get(wormId) ?? 0) + 1;
+    this.hits.set(wormId, hits);
+    const weapon = event.type === 'fire' ? event.weapon : undefined;
+    const key = `${ctx.seed}:${ctx.turn}:${kind}:${weapon ?? ''}:${wormId}:${hits}`;
+    const text = pickLine(kind, key, weapon);
+    const pos =
+      anchor ??
+      (event.type === 'hurt' || event.type === 'death' ? { x: event.x, y: event.y } : { x: 0, y: 0 });
+    const u: Utterance = {
+      wormId,
+      kind,
+      text,
+      x: pos.x,
+      y: pos.y,
+      color,
+      priority: PRIORITY[kind],
+      elapsed: 0,
+      shown: 0,
+      blips: 0,
+    };
+    // Death stays anchored where the worm fell; the renderer re-anchors the living each frame.
+    if (event.type === 'death' && wormId === event.wormId) {
+      u.x = event.x;
+      u.y = event.y;
+    }
+    return u;
+  }
+
+  /** Map an engine event to its primary utterance, or null when silent. Caller supplies anchor color. */
   speak(
     event: GameEvent,
     ctx: SpeechContext,
     color: string,
     anchor?: { x: number; y: number },
   ): Utterance | null {
-    const mapped = speechFor(event, ctx);
-    if (!mapped) return null;
-    // Rapid hurt chatter collapses to one bubble per cooldown window.
-    if (mapped.kind === 'hurt' || mapped.kind === 'mob') {
-      const last = this.hurtCooldown.get(mapped.wormId) ?? -Infinity;
-      if (this.clock - last < SPEECH.hurtCooldownSeconds) return null;
-      this.hurtCooldown.set(mapped.wormId, this.clock);
-    }
-    const hits = (this.hits.get(mapped.wormId) ?? 0) + 1;
-    this.hits.set(mapped.wormId, hits);
-    const key = `${ctx.seed}:${ctx.turn}:${mapped.kind}:${mapped.wormId}:${hits}`;
-    const text = pickLine(mapped.kind, key);
-    const pos =
-      anchor ??
-      (event.type === 'hurt' || event.type === 'death' ? { x: event.x, y: event.y } : { x: 0, y: 0 });
-    const u: Utterance = {
-      wormId: mapped.wormId,
-      kind: mapped.kind,
-      text,
-      x: pos.x,
-      y: pos.y,
-      color,
-      priority: PRIORITY[mapped.kind],
-      elapsed: 0,
-      shown: 0,
-      blips: 0,
-    };
-    // Death stays anchored where the worm fell; the renderer re-anchors the living each frame.
+    const [mapping] = this.mappingsFor(event, ctx, false);
+    return mapping ? this.buildUtterance(event, ctx, mapping.kind, mapping.wormId, color, anchor) : null;
+  }
+
+  /** All utterances for an event: the primary line plus attacker reactions. */
+  speakAll(
+    event: GameEvent,
+    ctx: SpeechContext,
+    resolve: (wormId: string, kind: SpeechKind) => { color: string; anchor?: { x: number; y: number } },
+  ): Utterance[] {
+    // A worm that dies stops owing anyone a delayed reply.
     if (event.type === 'death') {
-      u.x = event.x;
-      u.y = event.y;
+      for (let i = this.pendingReplies.length - 1; i >= 0; i -= 1) {
+        if (this.pendingReplies[i].wormId === event.wormId) this.pendingReplies.splice(i, 1);
+      }
     }
-    return u;
+    const utterances: Utterance[] = [];
+    for (const mapping of this.mappingsFor(event, ctx, true)) {
+      const { color, anchor } = resolve(mapping.wormId, mapping.kind);
+      const u = this.buildUtterance(event, ctx, mapping.kind, mapping.wormId, color, anchor);
+      if (u) utterances.push(u);
+    }
+    // A spoken revenge vow earns a delayed thank-you from the victim worm.
+    if (event.type === 'hurt' && utterances.some((u) => u.kind === 'revenge') && this.pendingReplies.length < 2) {
+      const { color, anchor } = resolve(event.wormId, 'chat');
+      const delay = 1.4 + pickIndex(`${ctx.seed}:chat:${event.wormId}:${this.ambientSeen.get('revenge') ?? 0}`, 120) / 100;
+      this.pendingReplies.push({
+        wormId: event.wormId, dueAt: this.clock + delay, event, ctx: { ...ctx }, color, anchor,
+      });
+    }
+    return utterances;
   }
 }

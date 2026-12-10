@@ -40,7 +40,8 @@ export class SpeechBubble {
   render(view: SpeechView, baseScale: number, time: number, bounds: { left: number; right: number; top: number }, style: SpeechStyle): void {
     const reduced = style.reducedMotion;
     this.root.visible = true;
-    this.label.text = view.shown;
+    // Reduced motion skips the typewriter, pop and fade: the line is simply there.
+    this.label.text = reduced ? view.text : view.shown;
     // Bounds arrive in world units while the bubble keeps screen-size text via
     // inverse scale: convert local px footprints to world before clamping.
     const inv = 1 / baseScale;
@@ -64,7 +65,7 @@ export class SpeechBubble {
     const scale = reduced ? 1 : view.phase === 'enter' ? 1 + 2.2 * (view.t - 1) ** 3 + 1.2 * (view.t - 1) ** 2 + view.t * 0 : 1;
     this.root.position.set(cx, by + bob);
     this.root.scale.set(Math.max(0.01, reduced ? 1 : view.phase === 'enter' ? Math.max(0.01, scale) : 1) / baseScale);
-    this.root.alpha = view.phase === 'exit' ? view.t : 1;
+    this.root.alpha = reduced ? 1 : view.phase === 'exit' ? view.t : 1;
 
     this.body.clear();
     // Tail points back at the worm.

@@ -3,7 +3,7 @@ import { GameEngine } from '../game/engine';
 import { ArenaRenderer } from '../game/renderer';
 import { flushDebugLog } from '../api/debugLog';
 import { SoundKit } from '../game/audio';
-import { AIM, FIXED_DT, HUD_DENSITIES, WEAPONS, sanitizeSettings } from '../game/config';
+import { AIM, FIXED_DT, HUD_DENSITIES, WEAPONS, sanitizeSettings, windTier } from '../game/config';
 import { ENGINE_VERSION } from '../game/engineVersion';
 import type { GameSettings, GameSnapshot, WeaponId } from '../game/types';
 import type { GameEvent } from '../game/types';
@@ -469,13 +469,54 @@ export function GameView({
 
     // Speech context per event: human-only turns/victories, worm-anchored hurt/death.
     const speechCtxFor = (event: GameEvent): SpeechContext | null => {
+      // The credited attacker speaks reactions: the active worm when it fired,
+      // else the first living worm of its team (the shooter may be gone, e.g. dynamite).
+      const attackerFor = (sourceTeam: number | null) => {
+        if (sourceTeam === null) return { attackerWormId: null, attackerIsHuman: false };
+        const team = engine.teams[sourceTeam];
+        const active = team?.worms.find((w) => w.id === engine.activeWormId && w.alive);
+        const wormId = active?.id ?? team?.worms.find((w) => w.alive)?.id ?? null;
+        return { attackerWormId: wormId, attackerIsHuman: team ? !team.isAi : false };
+      };
       if (event.type === 'turn') {
         const team = engine.teams[event.teamId];
-        return { seed: seedRef.current, turn: engine.turn, isHuman: !team?.isAi, wormTeam: event.teamId, winnerWormId: null };
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: !team?.isAi, wormTeam: event.teamId,
+          winnerWormId: null, windTier: windTier(engine.wind),
+        };
       }
       if (event.type === 'hurt' || event.type === 'death') {
         const team = engine.teams.find((t) => t.worms.some((w) => w.id === event.wormId));
-        return { seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false, wormTeam: team?.id ?? -1, winnerWormId: null };
+        const victim = team?.worms.find((w) => w.id === event.wormId);
+        const allyWormId = team?.worms.find((w) => w.alive && w.id !== event.wormId)?.id ?? null;
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
+          wormTeam: team?.id ?? -1, winnerWormId: null, victimMaxHp: victim?.maxHp, allyWormId,
+          ...attackerFor(event.sourceTeam),
+        };
+      }
+      if (event.type === 'fire') {
+        // Stamped at fire time: utility weapons end the turn before this drain runs.
+        const team = engine.teams[event.teamId];
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
+          wormTeam: event.teamId, winnerWormId: null,
+        };
+      }
+      if (event.type === 'nearMiss' || event.type === 'loot') {
+        const team = engine.teams.find((t) => t.worms.some((w) => w.id === event.wormId));
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: team ? !team.isAi : false,
+          wormTeam: team?.id ?? -1, winnerWormId: null,
+          ...(event.type === 'nearMiss' ? attackerFor(event.sourceTeam) : {}),
+        };
+      }
+      if (event.type === 'mobDeath') {
+        const attacker = attackerFor(event.sourceTeam);
+        return {
+          seed: seedRef.current, turn: engine.turn, isHuman: attacker.attackerIsHuman,
+          wormTeam: event.sourceTeam ?? -1, winnerWormId: null, ...attacker,
+        };
       }
       if (event.type === 'gameover') {
         const winner = event.winnerTeamId !== null ? engine.teams[event.winnerTeamId] : undefined;
@@ -566,7 +607,7 @@ export function GameView({
         if (engine.phase === 'gameover') onResult();
       }
 
-      const blips = renderer.render(dt, isPaused);
+      const blips = renderer.render(dt, isPaused || awaitingOpponent);
       if (blips > 0) sound.play('blip');
 
       const next = engine.snapshot();
