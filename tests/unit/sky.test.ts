@@ -1,3 +1,5 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sunCenter } from '../../src/game/sky';
 import { WATER_BY_MAP, WORLD_W } from '../../src/game/config';
@@ -24,5 +26,18 @@ describe('sun placement', () => {
         expect(y + 46, `${theme} seed ${seed}`).toBeLessThan(waterY - 102);
       }
     }
+  });
+});
+
+describe('backdrop composition', () => {
+  it('is painted through the shared painter only', () => {
+    // The menu and the match must never assemble the backdrop themselves:
+    // that is how their horizons drifted apart before. Everything goes
+    // through paintBackdrop in sky.ts.
+    const offenders = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter((file) => /\.(ts|tsx)$/.test(file))
+      .filter((file) => file !== join('game', 'sky.ts'))
+      .filter((file) => /\bpaint(Sky|SubsoilBackdrop)\s*\(/.test(readFileSync(join('src', file), 'utf8')));
+    expect(offenders).toEqual([]);
   });
 });

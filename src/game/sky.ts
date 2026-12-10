@@ -11,9 +11,9 @@ export function sunCenter(seed: number, waterY: number): { x: number; y: number 
 
 /**
  * Thin bands for the static sky. The match animates its own clouds in the
- * renderer, so only the menu backdrop calls this.
+ * renderer, so only the menu backdrop asks for them.
  */
-export function paintCloudBands(ctx: CanvasRenderingContext2D): void {
+function paintCloudBands(ctx: CanvasRenderingContext2D): void {
   ctx.fillStyle = readCssColor('--cloud-band');
   for (let i = 0; i < 6; i += 1) {
     const x = 90 + i * 213;
@@ -115,11 +115,23 @@ export function paintSky(ctx: CanvasRenderingContext2D, terrain: Terrain): void 
 }
 
 /**
+ * The world backdrop for one terrain: sky, sun, hills, water and the rock
+ * under the surface. The menu and the match both paint through here, so the
+ * two views cannot drift apart; only the clouds differ (the menu draws static
+ * bands, the match animates screen-space ones).
+ */
+export function paintBackdrop(ctx: CanvasRenderingContext2D, terrain: Terrain, { clouds = false } = {}): void {
+  paintSky(ctx, terrain);
+  if (clouds) paintCloudBands(ctx);
+  paintSubsoilBackdrop(ctx, terrain);
+}
+
+/**
  * Dark rock painted on the sky canvas under the surface. Carved holes then read
  * as depth instead of showing the sky, and a blast that opens the ground
  * reveals rock. Cosmetic only: it never touches collision.
  */
-export function paintSubsoilBackdrop(ctx: CanvasRenderingContext2D, terrain: Terrain): void {
+function paintSubsoilBackdrop(ctx: CanvasRenderingContext2D, terrain: Terrain): void {
   const palette = MAP_SCENE_TOKENS[terrain.theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
   const waterY = terrain.waterY;
   const surface = (x: number): number => terrain.surfaceY(x);
