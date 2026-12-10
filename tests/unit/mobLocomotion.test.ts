@@ -154,6 +154,33 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.x).toBeGreaterThan(700);
   });
 
+  test('a bite order mid-flight also keeps the scripted jump target (#482 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+    const jumpTargets = (
+      engine as unknown as { mobJumpTargets: Map<number, { cx: number; floor: number }> }
+    ).mobJumpTargets;
+
+    engine.endTurn();
+    for (let i = 0; i < 120 && (mob.jumpAttempts === 0 || mob.onGround); i += 1) engine.update(DT);
+    expect(mob.onGround).toBe(false);
+
+    // Put the target worm in bite range of the airborne mob, then let the
+    // turn change issue the order: the bite lands, but the in-flight
+    // landing target must survive (only knockback cancels it).
+    const target = engine.teams[0].worms[0];
+    target.x = mob.x + 20;
+    target.y = mob.y;
+    const hpBefore = target.hp;
+    engine.endTurn();
+
+    expect(target.hp).toBe(hpBefore - MOB.damage);
+    expect(jumpTargets.has(mob.id)).toBe(true);
+  });
+
   test('a pathed mob does not snap into a wall face it cannot stand beside (#482 review)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 600 : 400));

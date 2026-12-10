@@ -1416,7 +1416,6 @@ export class GameEngine {
     // target mid-air) — zombies press on.
     if (attacked) {
       this.mobPaths.delete(mob.id);
-      this.mobJumpTargets.delete(mob.id);
       mob.moveDir = 0;
     } else {
       const path = mobPath(this.terrain, mob, target.w, mobFloorCache);
