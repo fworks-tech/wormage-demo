@@ -27,6 +27,7 @@ const GAME_UNIT = [
   'tests/unit/humanCount.test.ts',
   'tests/unit/menuCamera.test.ts',
   'tests/unit/mines.test.ts',
+  'tests/unit/mobLocomotion.test.ts',
   'tests/unit/mobThreat.test.ts',
   'tests/unit/onlineResult.test.ts',
   'tests/unit/ragdoll.test.ts',

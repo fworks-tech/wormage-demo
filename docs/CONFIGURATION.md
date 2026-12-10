@@ -29,10 +29,11 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `CAVE_MOB_GAP` | 200 | px | spawn clearance between a cavern mob and an underground worm; mobs also do not target a cave team before its first turn |
 | `GRAVITY` | 780 | px/s² | worms and mobs |
 | `PROJECTILE_GRAVITY` | 520 | px/s² | multiplied by the weapon's `gravityScale` |
-| `MOB.speed` | 160 | px/s | engine-owned walking speed |
+| `MOB.speed` | 120 | px/s | engine-owned walking speed |
 | `MOB.maxHp` / `damage` / `attackRange` | 60 / 5 / 60 | HP / HP / px | mob health, melee damage and reach |
 | `MOB.orderSeconds` | 2 | s | movement budget issued by each hostile phase |
 | `MOB.radius` / `maxGroundStep` | 18 / 40 | px | body radius and maximum supported ground-height change |
+| `MOB.jumpAttemptsPerOrder` | 2 | jumps | blocked-step jump attempts per hostile order before giving up (#477) |
 | `MOB.collisionStep` / `groundProbe` | 4 / 6 | px | collision substep and ground probe above the feet |
 | `MOB.groundTolerance` / `supportRange` / `landingRange` | 1 / 80 / 18 | px | settling tolerance and terrain search ranges |
 | `MOB.senseRange` / `alertMemory` | 420 / 8 | px / s | radius in which a mob notices worms, shots and blasts, and how long it remembers the source |

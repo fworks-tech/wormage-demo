@@ -74,11 +74,21 @@ interface LootItem {
   ammoGrant: number;
 }
 
-interface Mob {
+export interface Mob {
   id: number;
   x: number;
   y: number;
+  vx: number;
   vy: number;
+  /** Standing on ground vs. in any fall or jump (worm-style physics, #477). */
+  onGround: boolean;
+  fallDistance: number;
+  /** Ragdoll state while knocked through the air; rotation/spin drive the view. */
+  launched: boolean;
+  rotation: number;
+  spin: number;
+  /** Blocked-jump attempts spent on the current order. */
+  jumpAttempts: number;
   hp: number;
   maxHp: number;
   damage: number;
@@ -1042,7 +1052,14 @@ export class GameEngine {
       id: ++this.mobId,
       x,
       y,
+      vx: 0,
       vy: 0,
+      onGround: true,
+      fallDistance: 0,
+      launched: false,
+      rotation: 0,
+      spin: 0,
+      jumpAttempts: 0,
       hp: MOB.maxHp,
       maxHp: MOB.maxHp,
       damage: MOB.damage,
@@ -1091,9 +1108,11 @@ export class GameEngine {
       this.mobs.push(this.newMob(x, ground(x) - MOB.radius));
     }
 
-    // Cavern mobs stay away from teams that spawned underground (#425): a mob
-    // at the team's feet would attack on turn 1.
-    let caveMobs = Math.min(2, Math.max(0, this.teams.length - 2));
+    // Cavern mobs are underground creatures that climb toward the surface
+    // over turns (#477); two per match where chambers exist (island: none).
+    // They stay away from teams that spawned underground (#425): a mob at the
+    // team's feet would attack on turn 1.
+    let caveMobs = 2;
     const caveChambers = new Set(this.caveTeams.values());
     for (const chamber of this.terrain.chambers) {
       if (caveMobs <= 0) break;
@@ -1194,6 +1213,7 @@ export class GameEngine {
     mob.fleeing = true;
     mob.moveDir = mob.x >= mob.alertX ? 1 : -1;
     mob.moveLeft = mob.speed * MOB.orderSeconds;
+    mob.jumpAttempts = 0;
     if (!wasFleeing && mob.alertTeam !== null) {
       this.events.push({ type: 'mobFear', x: mob.x, y: mob.y, alertTeam: mob.alertTeam });
     }
@@ -1231,6 +1251,7 @@ export class GameEngine {
     const attacked = target.canAttack;
     mob.moveDir = attacked ? 0 : dx >= 0 ? 1 : -1;
     mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
+    mob.jumpAttempts = 0;
     if (attacked) this.biteWorm(mob, target.w);
     this.logDebug('mob.order', 'Mob movement ordered', {
       mobId: mob.id,
@@ -1503,13 +1524,14 @@ export class GameEngine {
           eventType,
         }, 'system', `mob-${mob.id}`);
         if (mob.hp <= 0) {
-          mob.alive = false;
           this.logDebug('combat.mobDeath', 'Mob killed by blast', {
             mobId: mob.id,
             eventType,
           }, 'system', `mob-${mob.id}`);
-          this.events.push({ type: 'mobDeath', x: mob.x, y: mob.y, sourceTeam });
-          this.loot.push({ id: ++this.lootId, x: mob.x, y: mob.y - 12, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
+          this.killMob(mob, sourceTeam);
+        } else {
+          // Ragdoll impulse along the blast vector, same scale as worms (#477).
+          this.knockMob(mob, mob.x - x, mob.y - y, amount);
         }
       } else {
         this.alertMob(mob, x, y, MOB.blastNoiseThreat, sourceTeam);
@@ -1626,6 +1648,133 @@ export class GameEngine {
     worm.fallDistance = 0;
   }
 
+  /** Shared mob death: event plus the ammo drop violent deaths leave behind. */
+  private killMob(mob: Mob, sourceTeam: number | null): void {
+    mob.alive = false;
+    this.events.push({ type: 'mobDeath', x: mob.x, y: mob.y, sourceTeam });
+    this.loot.push({ id: ++this.lootId, x: mob.x, y: mob.y - 12, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
+  }
+
+  /** Ragdoll impulse along a direction, same scale as worm knockback (#477). */
+  private knockMob(mob: Mob, dirX: number, dirY: number, amount: number): void {
+    const dist = Math.hypot(dirX, dirY) || 1;
+    const bx = dirX / dist;
+    const by = dirY / dist;
+    const impulse = Math.min(WORM.knockbackMax, (amount / 100) * WORM.knockbackScale);
+    mob.vx += bx * impulse;
+    mob.vy += by * impulse;
+    mob.onGround = false;
+    mob.launched = true;
+    mob.fallDistance = 0;
+    mob.spin = bx * WORM.spinScale;
+  }
+
+  /** Worm fall formula on a mob landing; zombies do not look where they walk (#477). */
+  private damageMobFall(mob: Mob): void {
+    const drop = mob.fallDistance;
+    mob.fallDistance = 0;
+    if (drop <= WORM.fallSafePx) return;
+    const amount = (drop - WORM.fallSafePx) * WORM.fallDamagePerPx;
+    if (amount < 1) return;
+    mob.hp = Math.max(0, mob.hp - amount);
+    this.logDebug('mob.fall', 'Mob hurt by falling', {
+      mobId: mob.id,
+      amount: Math.round(amount),
+      remainingHp: Math.round(mob.hp),
+      drop: Math.round(drop),
+    }, 'system', `mob-${mob.id}`);
+    if (mob.hp <= 0 && mob.alive) this.killMob(mob, null);
+  }
+
+  /**
+   * Airborne mob integration (#477): gravity, horizontal carry (jump, ledge
+   * walk-off, knockback), ceiling bonks, ground bounce while launched, and a
+   * grounded settle that re-arms walking. Substepped like the old fall code.
+   */
+  private stepMobAirborne(mob: Mob, dt: number): void {
+    mob.vy += GRAVITY * dt;
+    if (mob.launched) {
+      mob.rotation += mob.spin * dt;
+      mob.spin *= 0.985;
+    }
+    const travel = Math.max(Math.abs(mob.vx * dt), Math.abs(mob.vy * dt));
+    const steps = Math.max(1, Math.ceil(travel / MOB.collisionStep));
+    const h = dt / steps;
+    for (let i = 0; i < steps && mob.alive; i += 1) {
+      if (mob.vx !== 0) {
+        // Cap voluntary air travel at the remaining order budget before
+        // moving, so the final substep cannot overshoot it (#479 review);
+        // launched knockback travel is uncapped and excluded from the budget.
+        const stepX = mob.launched ? mob.vx * h : Math.sign(mob.vx) * Math.min(Math.abs(mob.vx * h), mob.moveLeft);
+        if (stepX === 0) mob.vx = 0;
+        const nx = worldClamp(mob.x + stepX, 0, WORLD_W);
+        const dir = Math.sign(mob.vx);
+        const edgeX = nx + dir * mob.radius;
+        const blocked =
+          this.terrain.isSolid(edgeX, mob.y) ||
+          this.terrain.isSolid(edgeX, mob.y - mob.radius * 0.6) ||
+          this.terrain.isSolid(edgeX, mob.y + mob.radius * 0.6);
+        if (!blocked) {
+          const travelled = Math.abs(nx - mob.x);
+          mob.x = nx;
+          // Voluntary air travel (jump, ledge walk-off) spends the same order
+          // budget as walking; knockback is free. Budget spent mid-air stops
+          // the carry and landing finishes on gravity alone (#479 review).
+          if (!mob.launched && travelled > 0) {
+            mob.moveLeft = Math.max(0, mob.moveLeft - travelled);
+            if (mob.moveLeft === 0) mob.vx = 0;
+          }
+        } else if (mob.launched && Math.abs(mob.vx) > WORM.landingStopSpeed) {
+          mob.vx = -mob.vx * WORM.wallRestitution;
+        } else if (mob.launched) {
+          mob.vx = 0;
+        }
+        // Not launched: keep vx and press — rising along a wall clears the
+        // ledge top within a few substeps, which is how the jump mounts it.
+      }
+      const dy = mob.vy * h;
+      const nextY = mob.y + dy;
+      if (mob.vy > 0) {
+        mob.fallDistance += dy;
+        if (this.terrain.isSolid(mob.x, nextY + mob.radius)) {
+          const landing = this.terrain.groundY(
+            mob.x,
+            Math.max(0, mob.y + mob.radius - MOB.groundProbe),
+            MOB.landingRange + Math.abs(dy) + MOB.collisionStep,
+          );
+          mob.y = (landing ?? nextY + mob.radius) - mob.radius;
+          if (mob.launched && Math.hypot(mob.vx, mob.vy) > WORM.landingStopSpeed) {
+            mob.vy = -mob.vy * WORM.restitution;
+            mob.vx *= 0.55;
+            mob.fallDistance = 0;
+            break;
+          }
+          mob.vy = 0;
+          mob.vx = 0;
+          mob.launched = false;
+          mob.rotation = 0;
+          mob.spin = 0;
+          mob.onGround = true;
+          this.damageMobFall(mob);
+          break;
+        }
+        mob.y = nextY;
+        if (mob.y + mob.radius >= this.terrain.waterY) {
+          mob.alive = false;
+          this.logDebug('mob.death', 'Mob drowned', { mobId: mob.id }, 'mob', `mob-${mob.id}`);
+          this.events.push({ type: 'mobDeath', x: mob.x, y: mob.y, sourceTeam: null });
+          break;
+        }
+      } else if (mob.vy < 0) {
+        // Ceiling bonk (low tunnel roofs): kill the rise, keep the drift.
+        if (!this.terrain.isSolid(mob.x, nextY - mob.radius)) mob.y = nextY;
+        else mob.vy = 0;
+      } else {
+        mob.y = nextY;
+      }
+    }
+  }
+
   private stepMobs(dt: number): void {
     for (const mob of this.mobs) {
       if (!mob.alive) continue;
@@ -1633,43 +1782,30 @@ export class GameEngine {
       mob.alertAge += dt;
       if (mob.alertAge >= MOB.alertMemory) mob.alertTeam = null;
       mob.threat = Math.max(0, mob.threat - MOB.threatDecay * dt);
-      const feet = mob.y + mob.radius;
-      const ground = this.terrain.groundY(
-        mob.x,
-        Math.max(0, feet - MOB.groundProbe),
-        Math.max(0, this.terrain.waterY - feet + MOB.groundProbe),
-      );
-      if (ground !== null && feet >= ground - MOB.groundTolerance) {
-        mob.y = ground - mob.radius;
-        mob.vy = 0;
+      if (mob.launched || !mob.onGround) {
+        this.stepMobAirborne(mob, dt);
       } else {
-        mob.vy += GRAVITY * dt;
-        const distance = mob.vy * dt;
-        const steps = Math.max(1, Math.ceil(Math.abs(distance) / MOB.collisionStep));
-        for (let i = 0; i < steps; i += 1) {
-          const stepDistance = distance / steps;
-          const nextY = mob.y + stepDistance;
-          const nextFeet = nextY + mob.radius;
-          if (this.terrain.isSolid(mob.x, nextFeet)) {
-            const landing = this.terrain.groundY(
-              mob.x,
-              Math.max(0, nextFeet - Math.abs(stepDistance) - MOB.groundProbe),
-              MOB.landingRange,
-            );
-            mob.y = (landing ?? nextFeet) - mob.radius;
-            mob.vy = 0;
-            break;
-          }
-          mob.y = nextY;
-          if (nextFeet >= this.terrain.waterY) {
-            mob.alive = false;
-            this.logDebug('mob.death', 'Mob drowned', { mobId: mob.id }, 'mob', `mob-${mob.id}`);
-            this.events.push({ type: 'mobDeath', x: mob.x, y: mob.y, sourceTeam: null });
-            break;
-          }
+        // Grounded: glue to the floor underfoot, or start falling when the
+        // terrain was carved away (#477).
+        const feet = mob.y + mob.radius;
+        const ground = this.terrain.groundY(
+          mob.x,
+          Math.max(0, feet - MOB.groundProbe),
+          Math.max(0, this.terrain.waterY - feet + MOB.groundProbe),
+        );
+        if (ground !== null && feet >= ground - MOB.groundTolerance) {
+          mob.y = ground - mob.radius;
+          mob.vy = 0;
+        } else {
+          mob.onGround = false;
+          mob.vy = 0;
+          mob.fallDistance = 0;
+          this.stepMobAirborne(mob, dt);
         }
       }
-      if (mob.alive && mob.moveDir !== 0 && mob.moveLeft > 0) this.walkMob(mob, dt);
+      if (mob.alive && mob.onGround && !mob.launched && mob.moveDir !== 0 && mob.moveLeft > 0) {
+        this.walkMob(mob, dt);
+      }
     }
   }
 
@@ -1698,16 +1834,56 @@ export class GameEngine {
       // Include the allowed upward step so groundY finds the ledge top, not a point inside its wall.
       const scanStart = Math.max(0, mob.y - MOB.groundProbe - MOB.maxGroundStep);
       let nextGround: number | null;
+      let rescanned = false;
       if (this.terrain.isSolid(nx, scanStart)) {
         // The scan would start inside a tunnel roof and mistake ceiling rock
         // for the floor: rescan from the mob's own (open) level instead.
+        rescanned = true;
         const below = this.terrain.groundY(nx, mob.y, MOB.supportRange + MOB.maxGroundStep);
         nextGround = below !== null && this.mobFits(nx, below) ? below : null;
       } else {
         nextGround = this.terrain.groundY(nx, scanStart, MOB.supportRange + MOB.maxGroundStep);
       }
-      if (currentGround === null || nextGround === null || Math.abs(nextGround - currentGround) > MOB.maxGroundStep) {
+      if (currentGround === null) {
         mob.moveLeft = 0;
+        break;
+      }
+      if (nextGround === null) {
+        // Open-air scan found no floor in reach: a cliff edge. Step off and
+        // fall with the order intact (#477). The rescan branch means rock
+        // with no fittable floor ahead: truly blocked.
+        if (rescanned) {
+          mob.moveLeft = 0;
+        } else {
+          mob.onGround = false;
+          mob.vx = mob.moveDir * mob.speed;
+          mob.vy = 0;
+          mob.fallDistance = 0;
+        }
+        break;
+      }
+      if (currentGround - nextGround > MOB.maxGroundStep) {
+        // Too tall to walk: jump it only within jump reach, else give up
+        // until the next order (#479 review: a rise over JUMP_REACH cannot
+        // be mounted, so attempts there would only waste the order).
+        const rise = currentGround - nextGround;
+        if (rise <= JUMP_REACH && mob.jumpAttempts < MOB.jumpAttemptsPerOrder) {
+          mob.jumpAttempts += 1;
+          mob.onGround = false;
+          mob.vx = mob.moveDir * mob.speed;
+          mob.vy = -WORM.jumpVelocity;
+          mob.fallDistance = 0;
+        } else {
+          mob.moveLeft = 0;
+        }
+        break;
+      }
+      if (nextGround - currentGround > MOB.maxGroundStep) {
+        // Steep drop within scan reach: walk off and fall (#477).
+        mob.onGround = false;
+        mob.vx = mob.moveDir * mob.speed;
+        mob.vy = 0;
+        mob.fallDistance = 0;
         break;
       }
       mob.x = nx;
@@ -1947,10 +2123,10 @@ export class GameEngine {
             eventType: 'shotgun',
           }, 'system', `mob-${mobVictim.id}`);
           if (mobVictim.hp <= 0) {
-            mobVictim.alive = false;
             this.logDebug('combat.mobDeath', 'Mob killed by shotgun', { mobId: mobVictim.id, eventType: 'shotgun' }, 'system', `mob-${mobVictim.id}`);
-            this.events.push({ type: 'mobDeath', x: mobVictim.x, y: mobVictim.y, sourceTeam: p.teamId });
-            this.loot.push({ id: ++this.lootId, x: mobVictim.x, y: mobVictim.y - 12, vx: 0, vy: 0, kind: 'ammo', armed: false, fuse: 0, ammoGrant: 1 });
+            this.killMob(mobVictim, p.teamId);
+          } else {
+            this.knockMob(mobVictim, p.vx, p.vy, def.damage);
           }
           this.events.push({ type: 'impact', x: nx, y: ny });
           consumed = true;

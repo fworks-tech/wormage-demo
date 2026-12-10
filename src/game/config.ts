@@ -265,7 +265,7 @@ export const WORM = {
 /** Hostile mob rules. Falling uses the shared GRAVITY constant. */
 export const MOB = {
   radius: 18,
-  speed: 160,
+  speed: 120,
   maxHp: 60,
   damage: 5,
   attackRange: 60,
@@ -278,6 +278,8 @@ export const MOB = {
   supportRange: 80,
   landingRange: 18,
   maxGroundStep: 40,
+  /** Jumps at a too-tall step before giving up until the next order (#477). */
+  jumpAttemptsPerOrder: 2,
   /** Radius in which a mob notices worms, shots and blasts. */
   senseRange: 420,
   /** Alarm cap and the fraction lost per second with nothing new. */

@@ -1,0 +1,230 @@
+import { describe, expect, test } from 'vitest';
+import { GameEngine } from '../../src/game/engine';
+import { mobReachable } from '../../src/game/ai';
+import { MOB, WORLD_W } from '../../src/game/config';
+import { COLS } from '../../src/game/terrain';
+import type { MatchConfig } from '../../src/game/types';
+
+/**
+ * Mob locomotion (#477): mobs walk off ledges (and fall), jump when a step is
+ * too tall to walk, take worm-style fall damage, and ragdoll when blasted.
+ * Terrain is synthetic two-level ground over a solid base, like the 40 px
+ * ledge test in engine.test.ts.
+ */
+const DT = 1 / 60;
+
+const config = (overrides: Partial<MatchConfig> = {}): MatchConfig => ({
+  turnSeconds: 45,
+  wind: 'off',
+  difficulty: 'veteran',
+  seed: 4242,
+  wormsPerTeam: 2,
+  teamCount: 2,
+  hotseat: true,
+  ...overrides,
+});
+
+const step = (engine: GameEngine, seconds: number) => {
+  for (let i = 0; i < Math.round(seconds / DT); i += 1) engine.update(DT);
+};
+
+/** Solid ground whose top follows `groundAt(x)` down to the water line. */
+function buildTerrain(engine: GameEngine, groundAt: (x: number) => number): void {
+  const cell = WORLD_W / COLS;
+  const waterRow = Math.floor(engine.terrain.waterY / cell);
+  engine.terrain.mask.fill(0);
+  for (let cx = 0; cx < COLS; cx += 1) {
+    const ground = groundAt(cx * cell);
+    for (let cy = Math.floor(ground / cell); cy < waterRow; cy += 1) {
+      engine.terrain.mask[cy * COLS + cx] = 1;
+    }
+  }
+}
+
+/** Keep only the first mob and one live target worm where the test puts it. */
+function isolate(engine: GameEngine, targetX: number, targetY: number) {
+  engine.mobs.splice(1);
+  const mob = engine.mobs[0];
+  for (const team of engine.teams) {
+    for (const worm of team.worms) worm.alive = false;
+  }
+  const target = engine.teams[0].worms[0];
+  target.alive = true;
+  target.x = targetX;
+  target.y = targetY;
+  // One worm on the other team must stay alive or the match ends and the
+  // mob phase stops stepping (same trick as the 40 px ledge test).
+  const distant = engine.teams[1].worms[0];
+  distant.alive = true;
+  distant.x = 3000;
+  distant.y = targetY;
+  return mob;
+}
+
+describe('mob locomotion in caves and on ledges (#477)', () => {
+  test('walks off a cliff, lands below, and takes fall damage over 150 px', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 620));
+    const mob = isolate(engine, 1100, 620);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.alive).toBe(true);
+    expect(mob.y + mob.radius).toBe(620);
+    expect(mob.x).toBeGreaterThan(700);
+    // 220 px drop: (220-150) * 0.16 = 11.2 damage, survived.
+    expect(mob.hp).toBeLessThan(MOB.maxHp);
+    expect(mob.hp).toBeGreaterThan(MOB.maxHp - 15);
+    // Air travel spends the same order budget as walking (#479 review).
+    expect(mob.x).toBeLessThanOrEqual(600 + mob.speed * MOB.orderSeconds + 0.01);
+  });
+
+  test('a drop within the safe height deals no fall damage', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 500));
+    const mob = isolate(engine, 1100, 500);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.y + mob.radius).toBe(500);
+    expect(mob.hp).toBe(MOB.maxHp);
+  });
+
+  test('jumps a 50 px step it cannot walk up', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.x).toBeGreaterThan(700);
+    expect(mob.y + mob.radius).toBe(352);
+  });
+
+  test('an 80 px face is beyond jump reach and cancels the order (#479 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 320));
+    const mob = isolate(engine, 1000, 320);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    // Jump apex is ~58 px: an 80 px rise can never be mounted, so the mob
+    // gives up below the face instead of spending jump attempts.
+    expect(mob.x).toBeLessThan(700);
+    expect(mob.y + mob.radius).toBe(400);
+    expect(mob.moveLeft).toBe(0);
+    expect(mob.jumpAttempts).toBe(0);
+  });
+
+  test('mobReachable mirrors the jump-reach bound (#479 review)', () => {
+    const low = new GameEngine(config());
+    buildTerrain(low, (x) => (x < 700 ? 400 : 352));
+    expect(mobReachable(low.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 352 - MOB.radius })).toBe(true);
+
+    const tall = new GameEngine(config());
+    buildTerrain(tall, (x) => (x < 700 ? 400 : 320));
+    expect(mobReachable(tall.terrain, { x: 600, y: 400 - MOB.radius }, { x: 900, y: 320 - MOB.radius })).toBe(false);
+  });
+
+  test('mobReachable rejects a ledge jump under a low ceiling (#479 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    // Ceiling band at y328-344 over the approach, open sky over the ledge:
+    // the destination fits, but the jump bonks before it can mount.
+    const cell = WORLD_W / COLS;
+    for (let cx = 0; cx < COLS && cx * cell < 700; cx += 1) {
+      for (let cy = Math.floor(328 / cell); cy <= Math.floor(344 / cell); cy += 1) {
+        engine.terrain.mask[cy * COLS + cx] = 1;
+      }
+    }
+    expect(
+      mobReachable(engine.terrain, { x: 600, y: 400 - MOB.radius }, { x: 720, y: 352 - MOB.radius }),
+    ).toBe(false);
+  });
+
+  test('air travel stops exactly at a fractional remaining budget (#479 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, () => 400);
+    const mob = isolate(engine, 3000, 400);
+    mob.x = 600;
+    mob.y = 400 - mob.radius - 100;
+    mob.onGround = false;
+    mob.vx = mob.speed;
+    mob.vy = 0;
+    mob.moveDir = 0;
+    mob.moveLeft = 0.5;
+
+    engine.update(DT);
+
+    expect(mob.x).toBeCloseTo(600.5);
+    expect(mob.moveLeft).toBe(0);
+    expect(mob.vx).toBe(0);
+  });
+
+  test('gives up after its jump attempts against a tall wall', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 200));
+    const mob = isolate(engine, 1000, 200);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    step(engine, 4);
+
+    expect(mob.x).toBeLessThan(700);
+    expect(mob.y + mob.radius).toBe(400);
+    expect(mob.moveLeft).toBe(0);
+  });
+
+  test('a blast launches the mob ragdolling and it settles on its feet', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, () => 400);
+    const mob = isolate(engine, 3000, 400);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+    // Beef the mob up so the launch charge does not kill it outright.
+    mob.maxHp = 500;
+    mob.hp = 500;
+    const blast = (
+      engine as unknown as {
+        blast(x: number, y: number, damage: number, radius: number, terrainRadius: number, source: number | null, kind: 'explosion'): void;
+      }
+    ).blast.bind(engine);
+
+    blast(575, 400, 100, 90, 0, 0, 'explosion');
+    expect(mob.launched).toBe(true);
+    expect(mob.alive).toBe(true);
+
+    step(engine, 0.1);
+    expect(mob.rotation).not.toBe(0);
+
+    step(engine, 3);
+    expect(mob.launched).toBe(false);
+    expect(mob.rotation).toBe(0);
+    expect(mob.y + mob.radius).toBe(400);
+    expect(mob.x).toBeGreaterThan(630);
+  });
+
+  test('cavern mobs spawn underground in a two-team cave match', () => {
+    const engine = new GameEngine(config({ map: 'desert', wormsPerTeam: 3 }));
+    const surfaceMobs = 3 * 4;
+    expect(engine.mobs.length).toBeGreaterThan(surfaceMobs);
+    const underground = engine.mobs.some((mob) => {
+      const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+      return surface !== null && mob.y + mob.radius > surface + 48;
+    });
+    expect(underground).toBe(true);
+  });
+});
