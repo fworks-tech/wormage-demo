@@ -31,7 +31,7 @@ import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
 import { Terrain, COLS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
-import { clampAngle, isUsefulAiShot, mirrorAngle, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, planAiShot, planAiTurn, planRopeClimb } from './ai';
+import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
 import type {
@@ -1345,7 +1345,7 @@ export class GameEngine {
       }
       if (launchFeet === null) continue;
       for (const candidate of mobJumpCarries(Math.abs(landX - x))) {
-        if (mobJumpArcClear(this.terrain, x, launchFeet, edgeDir as -1 | 1, candidate, landX, landFloor)) {
+        if (mobJumpArcClear(this.terrain, x, launchFeet, edgeDir as -1 | 1, candidate, landX, landFloor) !== null) {
           const d = Math.abs(x - fromX);
           if (d < bestDist) {
             best = x;
@@ -1477,17 +1477,17 @@ export class GameEngine {
         let flightNeed = 0;
         const feetAtTakeoff = Math.abs(feet - prev.floor) <= 8;
         for (const candidate of feetAtTakeoff ? mobJumpCarries(Math.abs(distX)) : []) {
-          // Fund the flight only within the hard per-order allowance
-          // (#486 review): distance already spent this order stays spent,
-          // so a launch that cannot fit the remaining allowance defers
-          // to the next order instead of restoring spent budget.
-          const need = (() => {
-            const disc = MOB.jumpVelocity * MOB.jumpVelocity - 2 * GRAVITY * rise;
-            const tLand = disc >= 0 ? (MOB.jumpVelocity + Math.sqrt(disc)) / GRAVITY : MOB.jumpVelocity / GRAVITY + 0.2;
-            return candidate * tLand + 16;
-          })();
+          // Fund the flight to the seat this exact arc validated (#487
+          // review): the validator may accept a floor below the planned
+          // node, farther than the planned-rise estimate reaches, so the
+          // budget is the validated travel distance (+16 slack), checked
+          // against the hard per-order allowance — distance already spent
+          // this order stays spent (#486 review), and a launch that
+          // cannot fit defers instead of restoring spent budget.
+          const seatDist = mobJumpArcClear(this.terrain, mob.x, feet, edgeDir as -1 | 1, candidate, node.cx * 4 + 2, node.floor);
+          if (seatDist === null) continue;
+          const need = seatDist + 16;
           if (allowanceLeft < need) continue;
-          if (!mobJumpArcClear(this.terrain, mob.x, feet, edgeDir as -1 | 1, candidate, node.cx * 4 + 2, node.floor)) continue;
           carry = candidate;
           flightNeed = need;
           break;
@@ -1564,7 +1564,10 @@ export class GameEngine {
       mob.moveDir = 0;
     } else {
       let path = mobPath(this.terrain, mob, target.w, mobFloorCache);
-      if (path.length === 0 && seen) {
+      // An empty path also means "already at the graph goal" (same floor
+      // within attackRange columns, but outside 2D bite range): keep the
+      // local approach to that worm instead of routing around it.
+      if (path.length === 0 && seen && !mobAtGraphGoal(this.terrain, mob, target.w)) {
         const alternatives = seen
           .filter((v) => v.w !== target.w && !v.canAttack)
           .sort((a, b) => a.d - b.d);
@@ -2047,6 +2050,11 @@ export class GameEngine {
         // charge the distance flown; gravity and the landing check below
         // keep running after the budget is exhausted.
         const prevX = mob.x;
+        const prevY = mob.y;
+        const prevMoveLeft = mob.moveLeft;
+        const prevMoveSpent = mob.moveSpent;
+        const prevVx = mob.vx;
+        const prevFallDistance = mob.fallDistance;
         const stepX = Math.sign(mob.vx) * Math.min(Math.abs(mob.vx * h), mob.moveLeft);
         mob.x = worldClamp(mob.x + stepX, MOB.radius, WORLD_W - MOB.radius);
         const travelled = Math.abs(mob.x - prevX);
@@ -2055,7 +2063,6 @@ export class GameEngine {
           mob.moveLeft = Math.max(0, mob.moveLeft - travelled);
           if (mob.moveLeft === 0) mob.vx = 0;
         }
-        const prevY = mob.y;
         const dy = mob.vy * h;
         mob.y += dy;
         if (mob.vy > 0) mob.fallDistance += dy;
@@ -2081,7 +2088,8 @@ export class GameEngine {
             actual <= jumpTarget.floor + 60 &&
             feet >= actual &&
             feet - actual <= MOB.seatSnapMax &&
-            mobBodyClear(this.terrain, mob.x, actual - mob.radius)
+            mobBodyClear(this.terrain, mob.x, actual - mob.radius) &&
+            (actual >= jumpTarget.floor - MOB.maxGroundStep || !mobSeatCrossesRock(this.terrain, mob.x, mob.y, actual))
           ) {
             mob.y = actual - mob.radius;
             mob.vx = 0;
@@ -2119,8 +2127,15 @@ export class GameEngine {
         // ordinary airborne physics (bonk/land) take over next tick
         // instead of crossing the rock the arc now points into.
         if (!mobBodyClear(this.terrain, mob.x, mob.y)) {
+          // Rejected substep: restore position AND accounting — the mob
+          // never travelled this substep, so it must not spend budget,
+          // record fall distance, or lose its carry into the handoff.
           mob.x = prevX;
           mob.y = prevY;
+          mob.moveLeft = prevMoveLeft;
+          mob.moveSpent = prevMoveSpent;
+          mob.vx = prevVx;
+          mob.fallDistance = prevFallDistance;
           this.mobJumpTargets.delete(mob.id);
           return;
         }
@@ -2373,7 +2388,19 @@ export class GameEngine {
           Math.max(0, feet - MOB.maxGroundStep - MOB.groundProbe),
           MOB.supportRange + MOB.maxGroundStep + MOB.maxGroundStep + MOB.groundProbe,
         );
-        if (high !== null && high >= feet - MOB.maxGroundStep && high < feet - MOB.groundTolerance && high < ground - 20) {
+        // Only snap up onto the floor the route is actually heading for
+        // (#487 review): a shelf above a straight same-floor route must
+        // not divert the mob when the route continues underneath it.
+        const routeState = this.mobPaths.get(mob.id);
+        const upcoming = routeState && routeState.idx < routeState.nodes.length ? routeState.nodes[routeState.idx] : null;
+        if (
+          high !== null &&
+          upcoming !== null &&
+          Math.abs(high - upcoming.floor) <= MOB.collisionStep &&
+          high >= feet - MOB.maxGroundStep &&
+          high < feet - MOB.groundTolerance &&
+          high < ground - 20
+        ) {
           let snapClear = !this.terrain.isSolid(nx, high - MOB.radius);
           for (let dy = 4; snapClear && dy <= MOB.radius; dy += 4) {
             if (this.terrain.isSolid(nx, high - dy)) snapClear = false;

@@ -1131,12 +1131,42 @@ export function mobBodyClear(terrain: ShotTerrain, x: number, y: number): boolea
 }
 
 /**
+ * True when seating from center-fromY up onto floor-actual would move the
+ * mob through overhead rock (#487 review): samples the vertical segment
+ * to the seated center; an air → solid → air pattern means the mob was in
+ * open air below a slab and the snap would teleport it through the slab
+ * onto its top, even though both endpoints are clear. Ordinary landings
+ * (snap ≤ 8px, just penetration) always pass, as do junction mounts that
+ * start embedded in the face solid (no air below the segment start) and
+ * side entries whose segment never enters rock. Shared by the planner
+ * validator and the executor seat so both reject the same transitions.
+ */
+export function mobSeatCrossesRock(terrain: ShotTerrain, x: number, fromY: number, actual: number): boolean {
+  const toY = actual - MOB.radius;
+  if (fromY - toY <= 8) return false;
+  let seenAir = false;
+  let crossed = false;
+  for (let y = fromY; y >= toY; y -= 4) {
+    if (mobBodyClear(terrain, x, y)) {
+      if (crossed) return true;
+      seenAir = true;
+    } else if (seenAir) {
+      crossed = true;
+    }
+  }
+  return crossed && mobBodyClear(terrain, x, toY);
+}
+
+/**
  * Exact simulation of a scripted mob jump arc (#487): integrates with the
  * same 60 Hz Euler tick and MOB.collisionStep substeps as the executor's
  * scripted flight in stepMobAirborne, checking mobBodyClear at every
  * substep pose until the arc descends onto the landing floor level near
- * the landing column with its seated pose clear. The continuous-time
- * simulation this replaces drifted up to ~7px from the flown arc, and the
+ * the landing column with its seated pose clear. Returns the horizontal
+ * distance travelled to the accepted seat (so the executor can fund the
+ * flight to the seat it validated, not a planned-rise estimate), or null
+ * when the arc hits rock or never lands. The continuous-time simulation
+ * this replaces drifted up to ~7px from the flown arc, and the
  * center-only check let heads/feet embed in slabs the center had cleared.
  */
 export function mobJumpArcClear(
@@ -1147,7 +1177,7 @@ export function mobJumpArcClear(
   carry: number,
   landX: number,
   landFloor: number,
-): boolean {
+): number | null {
   const dt = 1 / 60;
   let x = launchX;
   let y = launchFeet - MOB.radius;
@@ -1177,15 +1207,19 @@ export function mobJumpArcClear(
           feet >= actual &&
           actual <= landFloor + 60 &&
           feet - actual <= MOB.seatSnapMax &&
-          mobBodyClear(terrain, x, actual - MOB.radius)
+          mobBodyClear(terrain, x, actual - MOB.radius) &&
+          // Crossing an overhead slab only blocks seats well above the
+          // planned floor (unrelated upper slabs); tread mounts near the
+          // planned height enter from the side/below by design.
+          (actual >= landFloor - MOB.maxGroundStep || !mobSeatCrossesRock(terrain, x, y, actual))
         ) {
-          return true;
+          return Math.abs(x - launchX);
         }
       }
-      if (!mobBodyClear(terrain, x, y)) return false;
+      if (!mobBodyClear(terrain, x, y)) return null;
     }
   }
-  return false;
+  return null;
 }
 
 /**
@@ -1295,7 +1329,7 @@ export function mobPath(
       );
       if (launchFeet === null || Math.abs(launchFeet - fromFloor) > 8) continue;
       for (const carry of mobJumpCarries(dist)) {
-        if (mobJumpArcClear(terrain, launchX, launchFeet, dir as -1 | 1, carry, landX, landFloor)) return true;
+        if (mobJumpArcClear(terrain, launchX, launchFeet, dir as -1 | 1, carry, landX, landFloor) !== null) return true;
       }
     }
     return false;
@@ -1360,6 +1394,39 @@ export function mobPath(
   keys.push(startKey);
   keys.reverse();
   return keys.map((key) => ({ cx: Math.floor(key / 4096), floor: (key % 4096) * 4 }));
+}
+
+/**
+ * True when `from` already satisfies mobPath's goal test for `to` (same
+ * nearest floor, within attackRange columns) — the case where mobPath
+ * returns [] meaning "already here", as opposed to "unreachable"
+ * (#487 review). Callers that fall back to alternate targets on an empty
+ * path must not treat the already-here case as unreachable: the local
+ * approach (walk the last px into bite range) is still correct there.
+ */
+export function mobAtGraphGoal(
+  terrain: AiTerrain,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+): boolean {
+  const maxCx = Math.ceil(WORLD_W / 4) - 1;
+  const columnOf = (x: number) => Math.max(0, Math.min(maxCx, Math.floor(x / 4)));
+  const nearestFloor = (cx: number, feetY: number): number | null => {
+    const x = cx * 4 + 2;
+    let prevAir = false;
+    let best: number | null = null;
+    for (let y = 0; y < terrain.waterY; y += 4) {
+      const solid = terrain.isSolid(x, y);
+      if (solid && prevAir && (best === null || Math.abs(y - feetY) < Math.abs(best - feetY))) best = y;
+      prevAir = !solid;
+    }
+    return best;
+  };
+  const startCx = columnOf(from.x);
+  const startFloor = nearestFloor(startCx, from.y + MOB.radius);
+  const goalFloor = nearestFloor(columnOf(to.x), to.y);
+  if (startFloor === null || goalFloor === null) return false;
+  return startFloor === goalFloor && Math.abs(startCx * 4 + 2 - to.x) <= MOB.attackRange;
 }
 
 /**
