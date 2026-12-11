@@ -241,6 +241,44 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.x).toBeGreaterThan(700);
   });
 
+  test('a planned jump defers when the hard order allowance cannot fund it (#486 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 668;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    mob.x = 668;
+    mob.y = 400 - mob.radius;
+    mob.vx = 0;
+    mob.vy = 0;
+    mob.onGround = true;
+    mob.jumpAttempts = 0;
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 174, floor: 400 },
+        { cx: 175, floor: 352 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 352,
+    });
+    // 208px already spent this order: only 32px of the hard 240px
+    // allowance remains, less than the flight needs — defer, don't
+    // restore spent budget.
+    mob.moveLeft = 32;
+    mob.moveSpent = 208;
+
+    step(engine, 0.5);
+    expect(mob.jumpAttempts).toBe(0);
+  });
+
   test('a bite order mid-flight also keeps the scripted jump target (#482 review)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
