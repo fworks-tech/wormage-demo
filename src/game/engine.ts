@@ -1392,7 +1392,11 @@ export class GameEngine {
         // fly it (a starved arc stops horizontally and rises through the
         // rock above the takeoff column). Blocked launches retry next
         // order from the takeoff floor with a fresh budget.
-        const flightNeed = carry * ((2 * MOB.jumpVelocity) / GRAVITY) + 16;
+        const flightNeed = (() => {
+          const disc = MOB.jumpVelocity * MOB.jumpVelocity - 2 * GRAVITY * rise;
+          const tLand = disc >= 0 ? (MOB.jumpVelocity + Math.sqrt(disc)) / GRAVITY : MOB.jumpVelocity / GRAVITY + 0.2;
+          return carry * tLand + 16;
+        })();
         if ((!inWindow && !atTakeoff) || Math.abs(feet - prev.floor) > 8 || mob.moveLeft < flightNeed) continue;
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
@@ -1418,6 +1422,12 @@ export class GameEngine {
     if (mob.onGround) this.mobJumpTargets.delete(mob.id);
     const dx = target.w.x - mob.x;
     const attacked = target.canAttack;
+    // Assign the new order budget BEFORE steering (#486 review): the
+    // planned-launch gate must check this order's budget, not the
+    // previous order's remainder. The 128px floor lets a takeoff retry
+    // fund a full flight even when the worm is closer than the flight
+    // distance (the distance cap alone would starve every retry).
+    mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, Math.max(target.d, 128));
     // Route from the floor graph (#480), followed waypoint by waypoint in
     // stepMobs; greedy sign(dx) only when no path exists (sealed pocket,
     // target mid-air) — zombies press on.
@@ -1431,7 +1441,6 @@ export class GameEngine {
       mob.moveDir = dx >= 0 ? 1 : -1;
       this.steerMobByPath(mob);
     }
-    mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
     if (attacked) this.biteWorm(mob, target.w);
     this.logDebug('mob.order', 'Mob movement ordered', {
       mobId: mob.id,
