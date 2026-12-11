@@ -1384,9 +1384,16 @@ export class GameEngine {
         if (edgeDir === 0) continue;
         const inWindow = Math.abs(distX) >= 20 && Math.abs(distX) <= 64 && Math.sign(distX) === edgeDir;
         const atTakeoff = Math.abs(cx - prev.cx) <= 3 && Math.abs(distX) <= 64;
-        if (!inWindow && !atTakeoff) continue;
         const timeToApex = MOB.jumpVelocity / GRAVITY;
         const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, Math.abs(distX) / timeToApex));
+        // Launch only the validated arc (#485): from the edge's own
+        // takeoff floor (not an approach slope below it, whose arc crosses
+        // the roof band above a cave tunnel), with enough order budget to
+        // fly it (a starved arc stops horizontally and rises through the
+        // rock above the takeoff column). Blocked launches retry next
+        // order from the takeoff floor with a fresh budget.
+        const flightNeed = carry * ((2 * MOB.jumpVelocity) / GRAVITY) + 16;
+        if ((!inWindow && !atTakeoff) || Math.abs(feet - prev.floor) > 8 || mob.moveLeft < flightNeed) continue;
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
         mob.vx = mob.moveDir * carry;

@@ -168,6 +168,75 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.x).toBeGreaterThan(700);
   });
 
+  test('a planned jump does not launch from below the takeoff floor (#485)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 650 ? 520 : x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 640;
+    mob.y = 520 - mob.radius;
+
+    engine.endTurn();
+    // Stored route whose takeoff floor (400) is 120px above the mob's
+    // actual floor (520): launching from here would fly an arc through
+    // the rock band between them, like the cave-roof jumps in #485.
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 166, floor: 400 },
+        { cx: 175, floor: 352 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 352,
+    });
+    mob.moveLeft = MOB.speed * MOB.orderSeconds;
+    mob.onGround = true;
+
+    step(engine, 1);
+    expect(mob.jumpAttempts).toBe(0);
+  });
+
+  test('a planned jump does not launch without the budget to fly it (#485)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 650;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    // Reset to a grounded takeoff-floor pose inside the launch window
+    // with only 10px of order budget left: a starved arc would rise
+    // vertically through the rock above the takeoff column.
+    mob.x = 650;
+    mob.y = 400 - mob.radius;
+    mob.vx = 0;
+    mob.vy = 0;
+    mob.onGround = true;
+    mob.jumpAttempts = 0;
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 174, floor: 400 },
+        { cx: 175, floor: 352 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 352,
+    });
+    mob.moveLeft = 10;
+
+    step(engine, 0.5);
+    expect(mob.jumpAttempts).toBe(0);
+  });
+
   test('a bite order mid-flight also keeps the scripted jump target (#482 review)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
