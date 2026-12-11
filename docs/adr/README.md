@@ -18,6 +18,7 @@ Status values: **Proposed** (under discussion), **Accepted** (the direction), **
 | [0010](0010-cloud-profile-identity.md) | Cloud profile sync reuses the anonymous player identity | Accepted |
 | [0011](0011-github-bug-report-issues.md) | Best-effort GitHub issues from stored bug reports | Accepted |
 | [0012](0012-per-map-sea-level-caverns.md) | Per-map sea level with a drained cavern band | Accepted |
+| [0013](0013-real-time-action-mode.md) | Real-time action mode alongside the turn-based duel | Accepted |
 
 ## Template
 
