@@ -376,6 +376,81 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(path[path.length - 1].floor).toBe(480);
   });
 
+  test('a jump whose head clips a ceiling is not planned even when its center clears (#487)', () => {
+    const engine = new GameEngine(config());
+    // West face of the 480 island (x=700): the arc apex center (~462) stays
+    // below the 360-458 ceiling over x700-800, but the head body sample at
+    // center-8 reaches ~454, inside it, and the only center-clear arc would
+    // seat on the ceiling top (an ~81px snap through the band). The honest
+    // route walks east under the island and climbs its east tread (520)
+    // and face (480) on foot instead.
+    buildBands(engine, (x) => {
+      const bands: Array<readonly [number, number]> = [[560, 896]];
+      if (x >= 700 && x < 900) bands.push([480, 520]);
+      if (x >= 900 && x < 940) bands.push([520, 560]);
+      if (x >= 700 && x < 800) bands.push([360, 458]);
+      return bands;
+    });
+    const mob = isolate(engine, 850, 466);
+    mob.x = 450;
+    mob.y = 560 - mob.radius;
+
+    const path = mobPath(engine.terrain, { x: 450, y: 560 - mob.radius }, { x: 850, y: 466 });
+    expect(path.length).toBeGreaterThan(0);
+    // No west-face jump (landing column ~175): the route goes east under
+    // the island (past column 225) and climbs the tread/face on foot.
+    for (let i = 1; i < path.length; i += 1) {
+      if (path[i - 1].floor - path[i].floor > MOB.maxGroundStep) {
+        expect(path[i].cx).toBeGreaterThanOrEqual(220);
+      }
+    }
+    expect(Math.max(...path.map((n) => n.cx))).toBeGreaterThanOrEqual(220);
+    expect(path[path.length - 1].floor).toBe(480);
+  });
+
+  test('a planned jump never launches into a ceiling its body would cross (#487)', () => {
+    const engine = new GameEngine(config());
+    buildBands(engine, (x) => {
+      const bands: Array<readonly [number, number]> = [x < 700 ? [400, 896] : [352, 896]];
+      if (x >= 660) bands.push([280, 312]);
+      return bands;
+    });
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 650;
+    mob.y = 400 - mob.radius;
+
+    engine.endTurn();
+    // Stored route into the ceiling band: every launch from the takeoff
+    // floor puts the head (center-16, apex ~283) inside the 280-312 band,
+    // so no launch may fire and no airborne tick may embed the body.
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 174, floor: 400 },
+        { cx: 175, floor: 352 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 352,
+    });
+    mob.moveLeft = MOB.speed * MOB.orderSeconds;
+    mob.moveSpent = 0;
+    mob.onGround = true;
+
+    const bodyDy = [-16, -9, 0, 9, 16];
+    for (let i = 0; i < 90; i += 1) {
+      engine.update(DT);
+      if (!mob.onGround) {
+        for (const dy of bodyDy) expect(engine.terrain.isSolid(mob.x, mob.y + dy)).toBe(false);
+      }
+    }
+    expect(mob.jumpAttempts).toBe(0);
+  });
+
   test('a 130 px face is beyond mob jump reach and cancels the order (#479 review)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 400 : 270));
