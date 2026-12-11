@@ -1106,6 +1106,105 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
 }
 
 /**
+ * Body samples for a mob in flight (#487): the head sample (center minus
+ * radius-10) and the center. Side samples are deliberately excluded — a
+ * mob legitimately stands or rises beside a face with its sprite edge over
+ * the rock (trench pinches), and tunnel traversal is judged by the center
+ * corridor. A feet sample is likewise excluded: arcs legitimately skim
+ * slope floors on descent (the landing check, not a mid-flight sample,
+ * governs floor contact), and a center-crossing of any slab is still
+ * caught by the center sample a few substeps later. The 10px penetration
+ * allowance past the head sample is the pinch squeeze the walking skim
+ * already accepts (worm-sized corridors narrower than the mob sprite);
+ * what must never happen is the head or center crossing solid terrain
+ * deeper than that allowance — which is how planned jumps flew through
+ * cave roofs when only the center point was validated, and how
+ * head-first arcs clipped ceilings the center had cleared by less than
+ * the sprite radius. (Measured: stricter head/feet samples disconnect
+ * generated pinch routes in the every-map soak.)
+ */
+export function mobBodyClear(terrain: ShotTerrain, x: number, y: number): boolean {
+  for (const dy of [-MOB.radius + 10, 0]) {
+    if (terrain.isSolid(x, y + dy)) return false;
+  }
+  return true;
+}
+
+/**
+ * Exact simulation of a scripted mob jump arc (#487): integrates with the
+ * same 60 Hz Euler tick and MOB.collisionStep substeps as the executor's
+ * scripted flight in stepMobAirborne, checking mobBodyClear at every
+ * substep pose until the arc descends onto the landing floor level near
+ * the landing column with its seated pose clear. The continuous-time
+ * simulation this replaces drifted up to ~7px from the flown arc, and the
+ * center-only check let heads/feet embed in slabs the center had cleared.
+ */
+export function mobJumpArcClear(
+  terrain: AiTerrain,
+  launchX: number,
+  launchFeet: number,
+  dir: -1 | 1,
+  carry: number,
+  landX: number,
+  landFloor: number,
+): boolean {
+  const dt = 1 / 60;
+  let x = launchX;
+  let y = launchFeet - MOB.radius;
+  let vy = -MOB.jumpVelocity;
+  for (let tick = 0; tick < 180; tick += 1) {
+    vy += GRAVITY * dt;
+    const vx = dir * carry;
+    const travel = Math.max(Math.abs(vx * dt), Math.abs(vy * dt));
+    const steps = Math.max(1, Math.ceil(travel / MOB.collisionStep));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i += 1) {
+      x += vx * h;
+      y += vy * h;
+      const feet = y + MOB.radius;
+      // Landing (#487): the arc succeeds when it reaches a real floor
+      // near the planned height with the seated pose body-clear and the
+      // snap bounded — mirroring the executor's seat scan exactly (the
+      // nearest top at-or-above the feet within the snap window; a slope
+      // floor up to 60px below the planned floor counts). Crossing the
+      // landing *level* beside a face does not count: the simulation
+      // keeps flying (body checks still running) until a real floor is
+      // reached or the arc hits rock.
+      if (vy > 0 && feet >= landFloor && Math.abs(x - landX) <= 80) {
+        const actual = terrain.groundY(x, feet - MOB.seatSnapMax, MOB.seatSnapMax + MOB.collisionStep + 6);
+        if (
+          actual !== null &&
+          feet >= actual &&
+          actual <= landFloor + 60 &&
+          feet - actual <= MOB.seatSnapMax &&
+          mobBodyClear(terrain, x, actual - MOB.radius)
+        ) {
+          return true;
+        }
+      }
+      if (!mobBodyClear(terrain, x, y)) return false;
+    }
+  }
+  return false;
+}
+
+/**
+ * Horizontal carries a planned jump may launch with (#487): the
+ * apex-timed formula first (preserving the arcs routes were planned
+ * around), then a fixed grid between the minimum carry and the worm jump
+ * push, closest-to-formula first. Tight junctions (a ledge 80px up under
+ * a slab edge) often admit only an off-formula carry; searching the grid
+ * at both planning and execution time finds those launches instead of
+ * threading the straight formula arc through rock or giving up at the
+ * face. Deterministic order, shared by planner and executor.
+ */
+export function mobJumpCarries(dist: number): number[] {
+  const formula = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, dist / (MOB.jumpVelocity / GRAVITY)));
+  const grid = [0, 1, 2, 3, 4].map((i) => MOB.jumpCarryMin + (i * (WORM.jumpPush - MOB.jumpCarryMin)) / 4);
+  return [formula, ...grid.filter((c) => Math.abs(c - formula) > 0.01).sort((a, b) => Math.abs(a - formula) - Math.abs(b - formula))];
+}
+
+/**
  * Floor-graph BFS route for a mob (#480): nodes are standable floors per 4px
  * column (mob-height air above), edges mirror walkMob transitions (walk
  * steps, jump rises within mount reach with takeoff clearance, drops of any
@@ -1160,13 +1259,17 @@ export function mobPath(
   if (isGoal(startCx, startFloor)) return [];
 
   const keyOf = (cx: number, floor: number) => cx * 4096 + floor / 4;
-  // Jump-edge validation (#483): simulate the ballistic arcs the executor
-  // can launch (steerMobByPath fires 20–64px before the landing column
-  // with carry timed to apex there, from the edge's takeoff floor) and
-  // require the CENTER point to stay out of solid terrain until descending
-  // onto the landing floor for at least one launch in the window. Edges
-  // no launch can fly clear never enter the graph, so BFS routes around
-  // through ramps and merges instead of through rock.
+  const startKey = keyOf(startCx, startFloor);
+  const parent = new Map<number, number>([[startKey, -1]]);
+  const queue: Array<{ cx: number; floor: number }> = [{ cx: startCx, floor: startFloor }];
+  // Jump-edge validation (#483, #487): simulate the exact discrete arcs
+  // the executor can launch (steerMobByPath fires 20–64px before the
+  // landing column, revalidating the precise launch before firing) and
+  // require the mob BODY (head/center samples, see mobBodyClear) to stay
+  // out of solid terrain until descending onto the landing floor for at
+  // least one launch in the window. Edges no launch can fly clear never
+  // enter the graph, so BFS routes around through ramps and merges
+  // instead of through rock.
   const jumpArcClear = (fromCx: number, fromFloor: number, landCx: number, landFloor: number): boolean => {
     const dir = Math.sign(landCx - fromCx);
     if (dir === 0) return true;
@@ -1178,35 +1281,25 @@ export function mobPath(
     // miss when their window starts inside a wall west of a pocket.
     for (const dist of [64, 52, 40, 28, 20, 16, 12, 8, 4]) {
       const launchX = landX - dir * dist;
-      // Launches are simulated from the edge's own takeoff floor (#483
-      // review): picking the nearest floor at the launch column can
-      // validate an arc from an upper floor the approaching mob (still on
-      // the takeoff floor's walk-connected approach) cannot reach yet.
-      const launchFloor = fromFloor;
-      const timeToApex = MOB.jumpVelocity / GRAVITY;
-      const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, dist / timeToApex));
-      let clear = true;
-      let landed = false;
-      for (let t = 0; t <= 2; t += 1 / 240) {
-        const x = launchX + dir * carry * t;
-        const vy = -MOB.jumpVelocity + GRAVITY * t;
-        const feet = launchFloor - MOB.jumpVelocity * t + 0.5 * GRAVITY * t * t;
-        if (terrain.isSolid(x, feet - MOB.radius)) {
-          clear = false;
-          break;
-        }
-        if (t > 0 && vy > 0 && feet >= landFloor) {
-          landed = true;
-          break;
-        }
+      // Launches are simulated from the floor at the launch column
+      // nearest the takeoff floor, but only within the executor's ±8px
+      // takeoff gate (#487): the executor walks to a validated launch
+      // point in the window when its current position does not validate
+      // (steerMobByPath), so existence over the window is the planner's
+      // contract. (Simulating from the takeoff floor itself validated
+      // arcs the flown launch, starting a few px lower on the approach
+      // slope, could not fly.)
+      const launchFeet = floorsAt(columnOf(launchX)).reduce<number | null>(
+        (best, f) => (best === null || Math.abs(f - fromFloor) < Math.abs(best - fromFloor) ? f : best),
+        null,
+      );
+      if (launchFeet === null || Math.abs(launchFeet - fromFloor) > 8) continue;
+      for (const carry of mobJumpCarries(dist)) {
+        if (mobJumpArcClear(terrain, launchX, launchFeet, dir as -1 | 1, carry, landX, landFloor)) return true;
       }
-      if (clear && landed) return true;
     }
     return false;
   };
-  const startKey = keyOf(startCx, startFloor);
-  const parent = new Map<number, number>([[startKey, -1]]);
-  const queue: Array<{ cx: number; floor: number }> = [{ cx: startCx, floor: startFloor }];
   let goalKey: number | null = null;
   for (let head = 0; head < queue.length && goalKey === null; head += 1) {
     const cur = queue[head];
@@ -1223,8 +1316,24 @@ export function mobPath(
         // column (#480): a floor far below beside continuous rock is not a
         // ledge to walk off, it is a wall.
         if (nf > cur.floor && terrain.isSolid(centerOf(ncx), cur.floor)) continue;
+        // Walk-up edges must be traversable the way followMobPath walks
+        // them (#487): either the snapped pose on the new floor has a
+        // clear center, or the pinch skim can slide at the incoming
+        // height. A floor whose snapped center is inside an overhead
+        // band and whose incoming-height center is inside the face slab
+        // (a diagonal-slope tread the executor refuses) never enters
+        // the graph, so BFS routes around it instead of dead-ending
+        // the mob at the face turn after turn.
+        if (rise > 0 && rise <= MOB.maxGroundStep) {
+          const nx = centerOf(ncx);
+          let snapClear = !terrain.isSolid(nx, nf - MOB.radius);
+          for (let dy = 4; snapClear && dy <= MOB.radius; dy += 4) {
+            if (terrain.isSolid(nx, nf - dy)) snapClear = false;
+          }
+          if (!snapClear && terrain.isSolid(nx, cur.floor - MOB.radius)) continue;
+        }
         // Jump edges must be flyable by their own arc (#483): if every
-        // sampled launch passes its center through rock, the edge never
+        // sampled launch passes its body through rock, the edge never
         // enters the graph and BFS routes around it.
         if (rise > MOB.maxGroundStep && !jumpArcClear(cur.cx, cur.floor, ncx, nf)) continue;
         const nk = keyOf(ncx, nf);

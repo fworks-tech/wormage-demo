@@ -31,7 +31,7 @@ import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
 import { Terrain, COLS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
-import { clampAngle, isUsefulAiShot, mirrorAngle, mobPath, mobReachable, planAiShot, planAiTurn, planRopeClimb } from './ai';
+import { clampAngle, isUsefulAiShot, mirrorAngle, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
 import type {
@@ -189,8 +189,10 @@ export class GameEngine {
   private readonly mobPaths = new Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>();
   /** Stall tracker for mid-turn replans (#480): position sampled while pathed. */
   private readonly mobStall = new Map<number, { x: number; y: number; ticks: number }>();
-  /** Scripted jump-arc targets: planned jumps ignore bonk/block until they seat on the target floor (#480). */
+  /** Scripted jump-arc targets: validated planned arcs fly until they seat (#480, #487 failsafe). */
   private readonly mobJumpTargets = new Map<number, { cx: number; floor: number }>();
+  /** Walk-to-launch hints (#487): validated launch x per jump edge, cached per order. */
+  private readonly mobLaunchHints = new Map<number, { key: string; x: number | null; failed: number[] }>();
   /** Teams that start in the caverns, mapped to their chamber (#425). */
   readonly caveTeams: ReadonlyMap<number, TerrainChamber>;
   private mobId = 0;
@@ -1223,7 +1225,7 @@ export class GameEngine {
         }, 'mob', `mob-${mob.id}`);
         continue;
       }
-      this.orderMob(mob, target, mobFloorCache);
+      this.orderMob(mob, target, mobFloorCache, seen);
     }
     this.captureDebugSnapshot('mob.phase');
     this.checkWipeout();
@@ -1314,6 +1316,49 @@ export class GameEngine {
   }
 
   /**
+   * Nearest launch point in a jump edge's window whose exact arc
+   * validates from the floor there (#487, walk-to-launch): scans the
+   * 64px window from the landing column, taking the floor top nearest
+   * the takeoff floor at each column within the ±8px gate, and returns
+   * the passing position closest to the mob (excluding spots that
+   * already failed from the mob's actual feet).
+   */
+  private findJumpLaunch(
+    fromX: number,
+    edgeDir: number,
+    landX: number,
+    landFloor: number,
+    takeoffFloor: number,
+    failed: number[],
+  ): number | null {
+    let best: number | null = null;
+    let bestDist = Infinity;
+    for (let x = landX - edgeDir * 64; edgeDir > 0 ? x <= landX : x >= landX; x += edgeDir * 2) {
+      if (failed.some((f) => Math.abs(f - x) <= 1)) continue;
+      let launchFeet: number | null = null;
+      for (const off of [0, -4, 4, -8, 8]) {
+        const top = takeoffFloor + off;
+        if (this.terrain.isSolid(x, top) && !this.terrain.isSolid(x, top - 4)) {
+          launchFeet = top;
+          break;
+        }
+      }
+      if (launchFeet === null) continue;
+      for (const candidate of mobJumpCarries(Math.abs(landX - x))) {
+        if (mobJumpArcClear(this.terrain, x, launchFeet, edgeDir as -1 | 1, candidate, landX, landFloor)) {
+          const d = Math.abs(x - fromX);
+          if (d < bestDist) {
+            best = x;
+            bestDist = d;
+          }
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
+  /**
    * Steer a grounded mob along its planned route (#480): drop reached nodes
    * (same column, feet within a supported step of the node floor) and head
    * for the next — including turning back for a junction it overshot within
@@ -1341,8 +1386,25 @@ export class GameEngine {
       const passed =
         Math.abs(feet - node.floor) <= MOB.maxGroundStep &&
         ((travelDir > 0 && cx > node.cx) || (travelDir < 0 && cx < node.cx));
-      if (atNode || passed) state.idx += 1;
-      else break;
+      if (atNode || passed) {
+        // Overshoot node (#487): this node reverses the route direction
+        // and the edge after the reversal is a jump that has not fired
+        // yet — its validated launch point can lie a few px past this
+        // node's column in the incoming direction (the via-east route
+        // to a westward shaft jump). Dropping the node here would turn
+        // the mob back before it ever reaches that launch point, so
+        // keep walking the incoming direction; the jump loop below
+        // fires as soon as the exact arc validates, and the seat
+        // advance then skips past the spent nodes.
+        const after = nodes[state.idx + 1];
+        const jumpNode = nodes[state.idx + 2];
+        if (after && jumpNode && state.idx > 0) {
+          const inDir = Math.sign(node.cx - nodes[state.idx - 1].cx);
+          const outDir = Math.sign(after.cx - node.cx);
+          if (inDir !== 0 && outDir === -inDir && after.floor - jumpNode.floor > MOB.maxGroundStep) break;
+        }
+        state.idx += 1;
+      } else break;
     }
     const next = nodes[state.idx];
     if (!next) return;
@@ -1378,7 +1440,10 @@ export class GameEngine {
     // carry timed to reach the landing column near apex — face probes at
     // trench junctions trigger too late or never.
     if (mob.onGround && !mob.launched && mob.jumpAttempts < MOB.jumpAttemptsPerOrder) {
-      for (let j = Math.max(1, state.idx); j < Math.min(nodes.length, state.idx + 8); j += 1) {
+      // Look ahead 20 nodes (80px): the launch window reaches 64px before
+      // the landing column, so a jump edge must enter the sweep before
+      // the mob walks past its validated launch points (#487).
+      for (let j = Math.max(1, state.idx); j < Math.min(nodes.length, state.idx + 20); j += 1) {
         const prev = nodes[j - 1];
         const node = nodes[j];
         const rise = prev.floor - node.floor;
@@ -1388,31 +1453,78 @@ export class GameEngine {
         if (edgeDir === 0) continue;
         const inWindow = Math.abs(distX) >= 20 && Math.abs(distX) <= 64 && Math.sign(distX) === edgeDir;
         const atTakeoff = Math.abs(cx - prev.cx) <= 3 && Math.abs(distX) <= 64;
-        const timeToApex = MOB.jumpVelocity / GRAVITY;
-        const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, Math.abs(distX) / timeToApex));
-        // Launch only the validated arc (#485): from the edge's own
-        // takeoff floor (not an approach slope below it, whose arc crosses
-        // the roof band above a cave tunnel). The launch funds its own
-        // flight (#486 review): if the distance-capped order budget is
-        // short, raise it to flightNeed at launch only, so ordinary
-        // grounded approaches still stop at the worm instead of
-        // overshooting it on a floored budget.
-        const flightNeed = (() => {
-          const disc = MOB.jumpVelocity * MOB.jumpVelocity - 2 * GRAVITY * rise;
-          const tLand = disc >= 0 ? (MOB.jumpVelocity + Math.sqrt(disc)) / GRAVITY : MOB.jumpVelocity / GRAVITY + 0.2;
-          return carry * tLand + 16;
-        })();
-        if (!inWindow && !atTakeoff) continue;
-        if (Math.abs(feet - prev.floor) > 8) continue;
-        // Fund the flight only within the hard per-order allowance
-        // (#486 review): distance already spent this order stays spent,
-        // so a launch that cannot fit the remaining allowance defers to
-        // the next order instead of restoring spent budget.
+        const edgeKey = `${prev.cx},${prev.floor}->${node.cx},${node.floor}`;
+        const hint = this.mobLaunchHints.get(mob.id);
+        const hasHint = hint?.key === edgeKey && hint.x !== null;
+        // A known launch point keeps the mob heading there even outside
+        // the launch window/gate (walking a slope approach); firing
+        // itself still requires the window and the ±8px takeoff gate.
+        if (!inWindow && !atTakeoff && !hasHint) continue;
+        if (Math.abs(feet - prev.floor) > 8 && !hasHint) continue;
+        // Launch only a validated exact arc (#485/#487): from the edge's
+        // own takeoff floor (not an approach slope below it, whose arc
+        // crosses the roof band above a cave tunnel), with the precise
+        // position/carry about to be flown body-clear. The planner proves
+        // some candidate in the window can fly; the executor sweeps the
+        // window tick by tick and tries the carry grid
+        // (mobJumpCarries), deferring — keep walking toward the takeoff —
+        // until a launch clears. The launch funds its own flight
+        // (#486 review): if the distance-capped order budget is short,
+        // raise it to flightNeed at launch only, so ordinary grounded
+        // approaches still stop at the worm instead of overshooting it.
         const allowanceLeft = MOB.speed * MOB.orderSeconds - mob.moveSpent;
-        if (allowanceLeft < flightNeed) continue;
+        let carry = 0;
+        let flightNeed = 0;
+        const feetAtTakeoff = Math.abs(feet - prev.floor) <= 8;
+        for (const candidate of feetAtTakeoff ? mobJumpCarries(Math.abs(distX)) : []) {
+          // Fund the flight only within the hard per-order allowance
+          // (#486 review): distance already spent this order stays spent,
+          // so a launch that cannot fit the remaining allowance defers
+          // to the next order instead of restoring spent budget.
+          const need = (() => {
+            const disc = MOB.jumpVelocity * MOB.jumpVelocity - 2 * GRAVITY * rise;
+            const tLand = disc >= 0 ? (MOB.jumpVelocity + Math.sqrt(disc)) / GRAVITY : MOB.jumpVelocity / GRAVITY + 0.2;
+            return candidate * tLand + 16;
+          })();
+          if (allowanceLeft < need) continue;
+          if (!mobJumpArcClear(this.terrain, mob.x, feet, edgeDir as -1 | 1, candidate, node.cx * 4 + 2, node.floor)) continue;
+          carry = candidate;
+          flightNeed = need;
+          break;
+        }
+        if (carry === 0) {
+          // Walk to a validated launch (#487): no launch clears from
+          // here, but the planner proved one exists in the window from
+          // the approach floors. Walk toward the nearest such point
+          // (even backtracking past the takeoff node); the sweep above
+          // fires on arrival. Without this, reversal jumps and
+          // slope-approach jumps whose only valid launch sits behind
+          // the mob press the face forever.
+          const landX = node.cx * 4 + 2;
+          let launchHint = this.mobLaunchHints.get(mob.id);
+          if (!launchHint || launchHint.key !== edgeKey) {
+            launchHint = { key: edgeKey, x: null, failed: [] };
+            this.mobLaunchHints.set(mob.id, launchHint);
+          }
+          if (launchHint.x !== null && Math.abs(launchHint.x - mob.x) <= 1) {
+            // Arrived but the exact arc from the mob's actual feet did
+            // not validate (feet a few px off the searched floor):
+            // exclude this spot and search again.
+            launchHint.failed.push(launchHint.x);
+            launchHint.x = null;
+          }
+          if (launchHint.x === null) {
+            launchHint.x = this.findJumpLaunch(mob.x, edgeDir, landX, node.floor, prev.floor, launchHint.failed);
+          }
+          if (launchHint.x !== null && Math.abs(launchHint.x - mob.x) > 1) {
+            mob.moveDir = Math.sign(launchHint.x - mob.x) as -1 | 1;
+          }
+          continue;
+        }
         if (mob.moveLeft < flightNeed) mob.moveLeft = flightNeed;
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
+        this.mobLaunchHints.delete(mob.id);
         mob.vx = mob.moveDir * carry;
         mob.vy = -MOB.jumpVelocity;
         mob.onGround = false;
@@ -1424,7 +1536,7 @@ export class GameEngine {
   }
 
   /** Walk toward the target, or bite it when in range, and log the order. */
-  private orderMob(mob: Mob, target: MobSenses, mobFloorCache?: Map<number, number[]>): void {
+  private orderMob(mob: Mob, target: MobSenses, mobFloorCache?: Map<number, number[]>, seen?: MobSenses[]): void {
     // Only reached when fleeIfScared declined, so any order replaces a flee in progress.
     mob.fleeing = false;
     mob.jumpAttempts = 0;
@@ -1432,35 +1544,56 @@ export class GameEngine {
     // A turn change can order an airborne mob mid-scripted-flight (#482
     // review): keep the jump target so the arc still seats on its planned
     // landing. Knockback still cancels unconditionally in knockMob.
-    if (mob.onGround) this.mobJumpTargets.delete(mob.id);
-    const dx = target.w.x - mob.x;
+    if (mob.onGround) {
+      this.mobJumpTargets.delete(mob.id);
+      this.mobLaunchHints.delete(mob.id);
+    }
     const attacked = target.canAttack;
-    // Assign the new order budget BEFORE steering (#486 review): the
-    // planned-launch gate must check this order's budget, not the
-    // previous order's remainder. A launch that needs more than the
-    // distance-capped budget funds its own flight in steerMobByPath.
-    mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
     mob.moveSpent = 0;
     // Route from the floor graph (#480), followed waypoint by waypoint in
     // stepMobs; greedy sign(dx) only when no path exists (sealed pocket,
-    // target mid-air) — zombies press on.
+    // target mid-air) — zombies press on. When the chosen worm has no
+    // graph route at all (its shaft faces now require body-clear arcs,
+    // #487), fall back to the nearest worm that does have one instead of
+    // pressing greedily toward an unreachable face forever; bite-range
+    // worms are never routed around.
+    let routed = target;
     if (attacked) {
+      mob.moveLeft = 0;
       this.mobPaths.delete(mob.id);
       mob.moveDir = 0;
     } else {
-      const path = mobPath(this.terrain, mob, target.w, mobFloorCache);
-      if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0, tx: target.w.x, ty: target.w.y });
+      let path = mobPath(this.terrain, mob, target.w, mobFloorCache);
+      if (path.length === 0 && seen) {
+        const alternatives = seen
+          .filter((v) => v.w !== target.w && !v.canAttack)
+          .sort((a, b) => a.d - b.d);
+        for (const alt of alternatives) {
+          const altPath = mobPath(this.terrain, mob, alt.w, mobFloorCache);
+          if (altPath.length > 0) {
+            path = altPath;
+            routed = alt;
+            break;
+          }
+        }
+      }
+      // Assign the new order budget BEFORE steering (#486 review): the
+      // planned-launch gate must check this order's budget, not the
+      // previous order's remainder. A launch that needs more than the
+      // distance-capped budget funds its own flight in steerMobByPath.
+      mob.moveLeft = Math.min(mob.speed * MOB.orderSeconds, routed.d);
+      if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0, tx: routed.w.x, ty: routed.w.y });
       else this.mobPaths.delete(mob.id);
-      mob.moveDir = dx >= 0 ? 1 : -1;
+      mob.moveDir = routed.w.x >= mob.x ? 1 : -1;
       this.steerMobByPath(mob);
     }
     if (attacked) this.biteWorm(mob, target.w);
     this.logDebug('mob.order', 'Mob movement ordered', {
       mobId: mob.id,
       from: { x: Math.round(mob.x), y: Math.round(mob.y) },
-      targetId: target.w.id,
-      targetTeam: target.w.teamId,
-      distance: Math.round(target.d),
+      targetId: routed.w.id,
+      targetTeam: routed.w.teamId,
+      distance: Math.round(routed.d),
       direction: mob.moveDir,
       budget: Math.round(mob.moveLeft),
       attacked,
@@ -1468,7 +1601,7 @@ export class GameEngine {
       killed: attacked && target.w.hp <= 0,
       threat: Math.round(mob.threat * 100) / 100,
       fear: Math.round(mob.fear * 100) / 100,
-      retaliating: target.w.teamId === mob.alertTeam,
+      retaliating: routed.w.teamId === mob.alertTeam,
     }, 'mob', `mob-${mob.id}`);
     if (attacked && target.w.hp <= 0) {
       this.logDebug('mob.kill', 'Mob killed worm', { mobId: mob.id, wormId: target.w.id }, 'mob', `mob-${mob.id}`);
@@ -1922,21 +2055,34 @@ export class GameEngine {
           mob.moveLeft = Math.max(0, mob.moveLeft - travelled);
           if (mob.moveLeft === 0) mob.vx = 0;
         }
+        const prevY = mob.y;
         const dy = mob.vy * h;
         mob.y += dy;
         if (mob.vy > 0) mob.fallDistance += dy;
         const feet = mob.y + mob.radius;
         if (mob.vy > 0 && Math.abs(mob.x - (jumpTarget.cx * 4 + 2)) <= 80) {
-          const actual = this.terrain.groundY(mob.x, jumpTarget.floor - 96, 192);
-          // Seat on the real floor near the planned height (#480): the
-          // scan finds ramp tops beside the flight at trench junctions,
-          // where the arc can legitimately stay below the ramp top while
-          // already past its face. shortcut: no apex tracking — apex
-          // guards (pure, and with a 64px allowance) stranded mobs at
-          // the mesa4242/desert777 junctions in the every-map soak, so
-          // the planned-height window is the only guard; revisit if a
-          // junction case ever seats on the wrong slab.
-          if (actual !== null && actual <= jumpTarget.floor + 8 && feet >= actual) {
+          // Seat on the nearest real top under the feet (#487): scanning
+          // down from seatSnapMax above the feet finds the slope/ramp top
+          // the arc actually descends onto (including tops up to 60px
+          // below the planned floor, where the ordinary landing would
+          // catch the mob anyway), instead of the unrelated upper bands
+          // a scan from the planned height finds in layered cave columns.
+          // The snap stays bounded (MOB.seatSnapMax) and the seated pose
+          // must be body-clear, so seating is a landing, never a
+          // teleport through a slab. shortcut: no apex tracking — apex
+          // guards stranded mobs at the mesa4242/desert777 junctions.
+          const actual = this.terrain.groundY(
+            mob.x,
+            feet - MOB.seatSnapMax,
+            MOB.seatSnapMax + MOB.collisionStep + 6,
+          );
+          if (
+            actual !== null &&
+            actual <= jumpTarget.floor + 60 &&
+            feet >= actual &&
+            feet - actual <= MOB.seatSnapMax &&
+            mobBodyClear(this.terrain, mob.x, actual - mob.radius)
+          ) {
             mob.y = actual - mob.radius;
             mob.vx = 0;
             mob.vy = 0;
@@ -1965,6 +2111,18 @@ export class GameEngine {
             this.damageMobFall(mob);
             return;
           }
+        }
+        // Failsafe (#487): a validated arc never reaches a solid pose, but
+        // an order change can freeze the carry mid-flight (bite orders),
+        // the budget can run out, or terrain can change under the arc.
+        // Cancel the scripted flight at the last clear pose and let the
+        // ordinary airborne physics (bonk/land) take over next tick
+        // instead of crossing the rock the arc now points into.
+        if (!mobBodyClear(this.terrain, mob.x, mob.y)) {
+          mob.x = prevX;
+          mob.y = prevY;
+          this.mobJumpTargets.delete(mob.id);
+          return;
         }
         if (feet >= this.terrain.waterY) {
           mob.alive = false;
@@ -2199,6 +2357,33 @@ export class GameEngine {
           }
           mob.moveLeft = 0;
           break;
+        }
+      }
+      // Face top missed by the low probe (#487): when the low probe found
+      // a floor at/below the feet, scanning from feet-6 starts under a
+      // ledge top a walk-step above and misses it entirely (the tread
+      // slab sits in the corridor above the feet, not at body level), so
+      // the mob walked under the tread and oscillated at its face. Probe
+      // the top from a step above; snap up only when it is within a walk
+      // step, well above the low floor, and the snapped center is clear —
+      // otherwise fall through to the normal ground snap below.
+      if (ground !== null && ground >= feet - MOB.groundTolerance) {
+        const high = this.terrain.groundY(
+          nx,
+          Math.max(0, feet - MOB.maxGroundStep - MOB.groundProbe),
+          MOB.supportRange + MOB.maxGroundStep + MOB.maxGroundStep + MOB.groundProbe,
+        );
+        if (high !== null && high >= feet - MOB.maxGroundStep && high < feet - MOB.groundTolerance && high < ground - 20) {
+          let snapClear = !this.terrain.isSolid(nx, high - MOB.radius);
+          for (let dy = 4; snapClear && dy <= MOB.radius; dy += 4) {
+            if (this.terrain.isSolid(nx, high - dy)) snapClear = false;
+          }
+          if (snapClear) {
+            mob.x = nx;
+            mob.y = high - mob.radius;
+            moved += Math.abs(nx - previousX);
+            continue;
+          }
         }
       }
       if (ground !== null && ground > feet + MOB.maxGroundStep && ground <= feet + 72) {
