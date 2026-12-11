@@ -9,8 +9,8 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 ### Core match
 - **Camera (A1-a):** follows the player's worm with smoothing.
 - **Arena (A2-b):** medium, 2-3 screens.
-- **Lives (A3-b):** respawn with lives. Respawn descends by parachute from the sky, Brawlhalla-style with a battle-royale flavour (Warzone).
-- **Victory (A4-a):** last worm standing (with the respawn/lives economy).
+- **Lives (A3-b):** one life plus one respawn, no rounds - a match is a single continuous game (Brawlhalla/Warzone style). On death the player respawns by parachute from the sky a few seconds later, then is out when that life ends.
+- **Victory (A4-a):** last player standing once lives are spent.
 - **Length (A5-b):** about 5 minutes per match.
 
 ### Movement
@@ -21,8 +21,8 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - **Surfaces (B5-b):** keep ramps but add more surface types. Future releases: floating platforms that move and rotate through angles, and indestructible surfaces.
 
 ### Combat
-- **Aim (C1-a):** mouse aim for every weapon - the game becomes a shooter; aim, move and act freely like an FPS/TPS in 2D.
-- **Ammo (C2-c):** cooldown *and* ammo both exist. Map loot supplies weapons and ammo; the player must manage when to shoot and what to pick up.
+- **Aim (C1-a):** mouse aim for every weapon - the game becomes a shooter; aim, move and act freely like an FPS/TPS in 2D. The bazooka launches at a fixed speed (no charge, no cursor-distance power); the mouse only sets the angle.
+- **Ammo (C2-c):** cooldown *and* ammo both exist. Random crates (battle-royale rarity) supply weapons, ammo and health; the player must manage when to shoot and what to pick up.
 - **Prototype weapons (C3-b):** shotgun, bazooka and grenade.
 - **Self-damage (C4-a):** keep it.
 - **Base health/damage (C5-a):** 100 hp; bazooka ~50; shotgun ~10 per pellet at close range.
@@ -67,9 +67,8 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - XP, unlocks and cosmetic editing UI (progression after the prototype).
 
 ## Open questions
-- Bazooka launch: mouse sets the angle, but is power fixed, charged by holding, or set by cursor distance? The shooter direction suggests mouse angle with a weapon-specific fixed/charged speed; decide with the first playable.
-- Number of lives per respawn economy and respawn delay.
-- Loot table shape (weapon pickups, ammo crates) and spawn policy.
+- Loot table shape: crate rarity weights, which weapons/ammo/health each tier can roll, and spawn policy.
+- Respawn delay and parachute descent speed.
 
 ## Implementation tasks
 1. `MatchConfig.mode` in types, validation, settings and the menu selector; `duel` default.
