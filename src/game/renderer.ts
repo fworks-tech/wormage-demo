@@ -1,11 +1,11 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { AIM, MOB, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { MOB, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine, Mob } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
 import { previewFlight } from './ai';
 import { TerrainPainter } from './terrain-painter';
-import { mulberry32 } from './terrain';
+import { CELL, COLS, mulberry32 } from './terrain';
 import { paintBackdrop } from './sky';
 import { readPixiColor } from './canvasPalette';
 import { GAMEPLAY_COLOR_TOKENS, MAP_SCENE_TOKENS } from './palette';
@@ -399,7 +399,6 @@ export class ArenaRenderer {
   private readonly caveLayer = new Container();
   private readonly caveMotes: CaveMote[] = [];
   private glowTexture: Texture | null = null;
-  private shaftTexture: Texture | null = null;
   private readonly wormViews = new Map<string, WormView>();
   private readonly mobViews = new Map<number, MobView>();
   private readonly particles: Particle[] = [];
@@ -440,7 +439,6 @@ export class ArenaRenderer {
     this.terrainLayer.addChild(this.caveLayer);
     this.terrainLayer.addChild(this.terrainSprite);
     this.buildCaveAmbience();
-    this.buildLightShafts();
     engine.terrain.onCarve = (x, y, radius) => {
       this.terrainPainter.carve(x, y, radius);
       this.terrainSprite.texture.source.update();
@@ -1128,11 +1126,6 @@ export class ArenaRenderer {
       this.aim.circle(point.x, point.y, 1.6).fill({ color: 0xffe08a, alpha: 0.32 + t * 0.4 });
     }
 
-    // The aim bound: every reticle sits on or inside this circle.
-    this.aim
-      .circle(activeWorm.x, activeWorm.y - 14, AIM.radius)
-      .stroke({ width: 1, color: 0xffe08a, alpha: 0.14 });
-
     const point = aimPoint(this.engine.terrain, activeWorm.x, activeWorm.y, angle);
     this.aim.circle(point.x, point.y, 9 + Math.sin(this.time * 5) * 1.2).stroke({
       width: 2,
@@ -1215,7 +1208,7 @@ export class ArenaRenderer {
     return readPixiColor(palette.mote);
   }
 
-  /** Soft round glow shared by cave motes and light shafts. */
+  /** Soft round glow shared by cave motes and entrance lights. */
   private caveGlowTexture(): Texture {
     if (this.glowTexture) return this.glowTexture;
     const canvas = document.createElement('canvas');
@@ -1234,35 +1227,7 @@ export class ArenaRenderer {
     return this.glowTexture;
   }
 
-  /** Light falling from a trench mouth: bright at the top, fading into the tunnel. */
-  private caveShaftTexture(): Texture {
-    if (this.shaftTexture) return this.shaftTexture;
-    const canvas = document.createElement('canvas');
-    canvas.width = 32;
-    canvas.height = 128;
-    const ctx = canvas.getContext('2d');
-    if (ctx) {
-      const fall = ctx.createLinearGradient(0, 0, 0, 128);
-      fall.addColorStop(0, 'rgba(255,255,255,0.85)');
-      fall.addColorStop(0.4, 'rgba(255,255,255,0.4)');
-      fall.addColorStop(1, 'rgba(255,255,255,0)');
-      ctx.fillStyle = fall;
-      ctx.fillRect(0, 0, 32, 128);
-      // Erase the hard side edges so the beam has no rectangle border.
-      const sides = ctx.createLinearGradient(0, 0, 32, 0);
-      sides.addColorStop(0, 'rgba(0,0,0,1)');
-      sides.addColorStop(0.3, 'rgba(0,0,0,0)');
-      sides.addColorStop(0.7, 'rgba(0,0,0,0)');
-      sides.addColorStop(1, 'rgba(0,0,0,1)');
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = sides;
-      ctx.fillRect(0, 0, 32, 128);
-    }
-    this.shaftTexture = Texture.from(canvas);
-    return this.shaftTexture;
-  }
-
-  /** Additive motes seeded inside the carved tunnels, drawn under the terrain. */
+  /** Additive motes and entrance-driven light inside the carved tunnels, drawn under the terrain. */
   private buildCaveAmbience(): void {
     const terrain = this.engine.terrain;
     // Only circles fully underground: a ramp-mouth cut is open to the sky and
@@ -1274,7 +1239,17 @@ export class ArenaRenderer {
     );
     if (cuts.length === 0) return;
     const texture = this.caveGlowTexture();
-    for (const cut of cuts) this.addCaveLight(cut.x, cut.y, cut.radius);
+
+    // Entrance light: a reached cut glows with its distance from the nearest
+    // trench mouth, so the ramp and the tunnels it feeds read as lit from the
+    // opening (following the ramp) instead of every cut glowing equally.
+    const distances = terrain.entranceDistances();
+    for (const cut of terrain.generationCuts) {
+      if (cut.radius < 10) continue;
+      const d = distances[((cut.y / CELL) | 0) * COLS + ((cut.x / CELL) | 0)];
+      if (d < 0) continue;
+      this.addCaveLight(cut.x, cut.y, cut.radius, 0.1 + 0.26 * Math.exp(-(d * CELL) / 380));
+    }
 
     const rng = mulberry32((this.engine.terrain.seed ^ 0x7ea51) >>> 0);
     const tint = this.caveMoteTint();
@@ -1330,34 +1305,15 @@ export class ArenaRenderer {
   }
 
   /** Additive interior light for one carved circle; runtime craters call it too. */
-  private addCaveLight(x: number, y: number, radius: number): void {
+  private addCaveLight(x: number, y: number, radius: number, alpha = 0.14): void {
     const view = new Sprite(this.caveGlowTexture());
     view.anchor.set(0.5);
     view.position.set(x, y);
     view.tint = this.caveMoteTint();
     view.blendMode = 'add';
     view.width = view.height = Math.max(18, radius * 3.4);
-    view.alpha = 0.14;
+    view.alpha = alpha;
     this.caveLayer.addChild(view);
-  }
-
-  /** Light beams from the trench mouths, blurred and drawn under the terrain. */
-  private buildLightShafts(): void {
-    const terrain = this.engine.terrain;
-    if (terrain.shafts.length === 0) return;
-    const texture = this.caveShaftTexture();
-    const tint = this.caveMoteTint();
-    for (const shaftX of terrain.shafts) {
-      const view = new Sprite(texture);
-      view.anchor.set(0.5, 0);
-      view.position.set(shaftX, terrain.surfaceY(shaftX) + 2);
-      view.width = 46;
-      view.height = 220;
-      view.tint = tint;
-      view.alpha = 0.35;
-      view.blendMode = 'add';
-      this.caveLayer.addChild(view);
-    }
   }
 
   private drawWater(): void {
