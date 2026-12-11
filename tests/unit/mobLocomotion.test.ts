@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { GameEngine } from '../../src/game/engine';
-import { mobPath, mobReachable } from '../../src/game/ai';
+import { mobBodyClear, mobJumpArcClear, mobPath, mobReachable } from '../../src/game/ai';
 import { MOB, WORLD_W } from '../../src/game/config';
 import { COLS } from '../../src/game/terrain';
 import type { MatchConfig } from '../../src/game/types';
@@ -451,6 +451,189 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.jumpAttempts).toBe(0);
   });
 
+  test('mobJumpArcClear reports the distance to the accepted seat (#487 review)', () => {
+    const engine = new GameEngine(config());
+    // Narrow 352 ledge x700-720, then the 400 floor continues east: an arc
+    // from 640 descends past the ledge level and only seats on the 400
+    // floor around x750 — farther than the planned-rise estimate
+    // (carry 120 * tLand(rise 48) + 16 ≈ 107px).
+    buildBands(engine, (x) => {
+      if (x < 700) return [[400, 896]];
+      if (x < 720) return [[352, 400]];
+      return [[400, 896]];
+    });
+    const dist = mobJumpArcClear(engine.terrain, 640, 400, 1, 120, 702, 352);
+    expect(dist).not.toBeNull();
+    expect(dist!).toBeGreaterThan(107);
+    expect(dist!).toBeLessThan(125);
+  });
+
+  test('a planned launch is funded to the accepted seat, not the planned-rise estimate (#487 review)', () => {
+    const engine = new GameEngine(config());
+    buildBands(engine, (x) => {
+      if (x < 700) return [[400, 896]];
+      if (x < 720) return [[352, 400]];
+      return [[400, 896]];
+    });
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 640;
+    mob.y = 400 - mob.radius;
+    engine.endTurn();
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 174, floor: 400 },
+        { cx: 175, floor: 352 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 352,
+    });
+    // 120px of the hard allowance left: enough for the planned-rise
+    // estimate (~107px) but not for the accepted seat (~110px + slack).
+    mob.moveLeft = 120;
+    mob.moveSpent = 120;
+    mob.onGround = true;
+    mob.jumpAttempts = 0;
+    step(engine, 0.5);
+    expect(mob.jumpAttempts).toBe(0);
+  });
+
+  test('a worm already at the graph goal is not routed around to a farther worm (#487 review)', () => {
+    const engine = new GameEngine(config());
+    buildTerrain(engine, () => 400);
+    // 59px ahead, 18px below center: outside 2D bite range (d≈62 > 60) but
+    // already at the graph goal (same floor, within attackRange columns),
+    // so mobPath returns [] meaning "here" — not "unreachable".
+    const mob = isolate(engine, 659, 400);
+    mob.x = 600;
+    mob.y = 400 - mob.radius;
+    engine.endTurn();
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    // No fallback route to the distant worm at x3000; the local approach
+    // to the close worm is kept.
+    expect(paths.get(mob.id)).toBeUndefined();
+    expect(mob.moveDir).toBe(1);
+  });
+
+  test('a landing snap never crosses an overhead slab (#487 review)', () => {
+    const engine = new GameEngine(config());
+    buildBands(engine, (x) => {
+      const bands: Array<readonly [number, number]> = [x < 700 ? [400, 896] : [352, 896]];
+      if (x >= 740) bands.push([288, 312]);
+      return bands;
+    });
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 650;
+    mob.y = 400 - mob.radius;
+    engine.endTurn();
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 174, floor: 400 },
+        { cx: 175, floor: 352 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 352,
+    });
+    mob.moveLeft = MOB.speed * MOB.orderSeconds;
+    mob.moveSpent = 0;
+    mob.onGround = true;
+    for (let i = 0; i < 240; i += 1) {
+      engine.update(DT);
+      // East of the slab edge the mob must never be on/above its top (288)
+      // or inside it: seating through the slab would put feet at 288.
+      if (mob.x >= 740) expect(mob.y + mob.radius).toBeGreaterThan(340);
+    }
+    expect(mob.y + mob.radius).toBe(352);
+  });
+
+  test('a rejected scripted substep does not spend budget or fall distance (#487 review)', () => {
+    const engine = new GameEngine(config());
+    buildBands(engine, (x) => {
+      const bands: Array<readonly [number, number]> = [[400, 896]];
+      if (x >= 740) bands.push([288, 312]);
+      return bands;
+    });
+    const mob = isolate(engine, 1000, 352);
+    mob.x = 738;
+    mob.y = 302;
+    mob.vx = 120;
+    mob.vy = -360;
+    mob.onGround = false;
+    mob.launched = false;
+    mob.moveLeft = 2;
+    mob.moveSpent = 0;
+    mob.fallDistance = 7;
+    const jumpTargets = (
+      engine as unknown as { mobJumpTargets: Map<number, { cx: number; floor: number }> }
+    ).mobJumpTargets;
+    jumpTargets.set(mob.id, { cx: 185, floor: 352 });
+    const stepMobAirborne = (
+      engine as unknown as { stepMobAirborne: (m: typeof mob, dt: number) => void }
+    ).stepMobAirborne.bind(engine);
+
+    stepMobAirborne(mob, DT);
+
+    // The second substep (x=740, head inside the slab) is rejected and
+    // reverted; only the first accepted substep (1px) may be charged.
+    expect(jumpTargets.has(mob.id)).toBe(false);
+    expect(mob.x).toBe(739);
+    expect(mob.moveLeft).toBe(1);
+    expect(mob.moveSpent).toBe(1);
+    expect(mob.vx).toBe(120);
+    expect(mob.fallDistance).toBe(7);
+  });
+
+  test('followMobPath does not snap onto a shelf above a straight same-floor route (#487 review)', () => {
+    const engine = new GameEngine(config());
+    buildBands(engine, (x) => {
+      const bands: Array<readonly [number, number]> = [[560, 896]];
+      if (x >= 700 && x < 704) bands.push([532, 536]);
+      return bands;
+    });
+    const mob = isolate(engine, 1000, 560);
+    mob.x = 600;
+    mob.y = 560 - mob.radius;
+    engine.endTurn();
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 150, floor: 560 },
+        { cx: 250, floor: 560 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 560,
+    });
+    mob.moveLeft = MOB.speed * MOB.orderSeconds;
+    mob.moveSpent = 0;
+    mob.onGround = true;
+    for (let i = 0; i < 120; i += 1) {
+      engine.update(DT);
+      if (mob.x >= 700) expect(mob.y + mob.radius).toBe(560);
+    }
+    expect(mob.x).toBeGreaterThan(704);
+    expect(mob.y + mob.radius).toBe(560);
+  });
+
   test('a 130 px face is beyond mob jump reach and cancels the order (#479 review)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 400 : 270));
@@ -570,6 +753,7 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
   });
 
   test('subsoil mobs reach a surface target on every cave map (#480)', () => {
+    const flightsByMap = new Map<string, number>();
     for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
       for (const seed of [4242, 777]) {
         const engine = new GameEngine(config({ map, seed, wormsPerTeam: 2, hotseat: true }));
@@ -589,19 +773,45 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
         distant.y = skyGround(3600) ?? 400;
         const starts = new Map(engine.mobs.map((m) => [m.id, { x: Math.round(m.x), y: Math.round(m.y) }]));
         const arrived = new Set<number>();
+        const jumpTargets = (
+          engine as unknown as { mobJumpTargets: Map<number, { cx: number; floor: number }> }
+        ).mobJumpTargets;
+        const violations: string[] = [];
+        let flightTicks = 0;
+        let wasTarget = new Set<number>();
         for (let turn = 0; turn < 60 && arrived.size < engine.mobs.length; turn += 1) {
           engine.endTurn();
-          step(engine, 2.5);
+          for (let tick = 0; tick < Math.round(2.5 / DT); tick += 1) {
+            engine.update(DT);
+            const nowTarget = new Set<number>();
+            for (const mob of engine.mobs) {
+              if (!mob.alive) continue;
+              if (jumpTargets.has(mob.id)) {
+                nowTarget.add(mob.id);
+                flightTicks += 1;
+                if (engine.terrain.isSolid(mob.x, mob.y) || !mobBodyClear(engine.terrain, mob.x, mob.y)) {
+                  violations.push(`#${mob.id} t${turn}.${tick} flight (${Math.round(mob.x)},${Math.round(mob.y)})`);
+                }
+              } else if (wasTarget.has(mob.id) && mob.onGround && !mobBodyClear(engine.terrain, mob.x, mob.y)) {
+                // Seated this tick: the snapped pose must be body-clear too.
+                violations.push(`#${mob.id} t${turn}.${tick} seat (${Math.round(mob.x)},${Math.round(mob.y)})`);
+              }
+            }
+            wasTarget = nowTarget;
+          }
           for (const mob of engine.mobs) {
             const surface = skyGround(mob.x);
             if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1) arrived.add(mob.id);
           }
         }
+        expect(violations, `${map} seed ${seed} planned-flight violations: ${violations.slice(0, 5).join('; ')}`).toEqual([]);
+        flightsByMap.set(map, (flightsByMap.get(map) ?? 0) + flightTicks);
         const stuck = engine.mobs
           .filter((m) => !arrived.has(m.id))
           .map((m) => `#${m.id} start=${JSON.stringify(starts.get(m.id))} end=(${Math.round(m.x)},${Math.round(m.y)}) alive=${m.alive}`);
         expect(stuck, `${map} seed ${seed} mobs that never surfaced: ${stuck.join('; ')}`).toEqual([]);
       }
+      expect(flightsByMap.get(map) ?? 0, `${map} produced no scripted jump flights in the soak`).toBeGreaterThan(0);
     }
   }, 180000);
 
