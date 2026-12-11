@@ -281,6 +281,8 @@ export const MOB = {
   groundTolerance: 1,
   supportRange: 80,
   landingRange: 18,
+  /** Max upward snap when a scripted jump seats on its landing floor (#487). */
+  seatSnapMax: 80,
   maxGroundStep: 40,
   /** Jumps at a too-tall step before giving up until the next order (#477). */
   jumpAttemptsPerOrder: 2,
