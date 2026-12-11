@@ -99,6 +99,8 @@ export interface Mob {
   alive: boolean;
   moveDir: -1 | 0 | 1;
   moveLeft: number;
+  /** Movement already spent this order, for the hard 240px allowance (#486 review). */
+  moveSpent: number;
   /** Stored alarm 0..maxThreat from proximity, noise and retaliation. */
   threat: number;
   /** Strongest known disturbance, used to retaliate or flee. */
@@ -1076,6 +1078,7 @@ export class GameEngine {
       alive: true,
       moveDir: 0,
       moveLeft: 0,
+      moveSpent: 0,
       threat: 0,
       alertX: x,
       alertTeam: null,
@@ -1279,6 +1282,7 @@ export class GameEngine {
     mob.moveDir = mob.x >= mob.alertX ? 1 : -1;
     this.mobPaths.delete(mob.id);
     mob.moveLeft = mob.speed * MOB.orderSeconds;
+    mob.moveSpent = 0;
     mob.jumpAttempts = 0;
     if (!wasFleeing && mob.alertTeam !== null) {
       this.events.push({ type: 'mobFear', x: mob.x, y: mob.y, alertTeam: mob.alertTeam });
@@ -1384,9 +1388,29 @@ export class GameEngine {
         if (edgeDir === 0) continue;
         const inWindow = Math.abs(distX) >= 20 && Math.abs(distX) <= 64 && Math.sign(distX) === edgeDir;
         const atTakeoff = Math.abs(cx - prev.cx) <= 3 && Math.abs(distX) <= 64;
-        if (!inWindow && !atTakeoff) continue;
         const timeToApex = MOB.jumpVelocity / GRAVITY;
         const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, Math.abs(distX) / timeToApex));
+        // Launch only the validated arc (#485): from the edge's own
+        // takeoff floor (not an approach slope below it, whose arc crosses
+        // the roof band above a cave tunnel). The launch funds its own
+        // flight (#486 review): if the distance-capped order budget is
+        // short, raise it to flightNeed at launch only, so ordinary
+        // grounded approaches still stop at the worm instead of
+        // overshooting it on a floored budget.
+        const flightNeed = (() => {
+          const disc = MOB.jumpVelocity * MOB.jumpVelocity - 2 * GRAVITY * rise;
+          const tLand = disc >= 0 ? (MOB.jumpVelocity + Math.sqrt(disc)) / GRAVITY : MOB.jumpVelocity / GRAVITY + 0.2;
+          return carry * tLand + 16;
+        })();
+        if (!inWindow && !atTakeoff) continue;
+        if (Math.abs(feet - prev.floor) > 8) continue;
+        // Fund the flight only within the hard per-order allowance
+        // (#486 review): distance already spent this order stays spent,
+        // so a launch that cannot fit the remaining allowance defers to
+        // the next order instead of restoring spent budget.
+        const allowanceLeft = MOB.speed * MOB.orderSeconds - mob.moveSpent;
+        if (allowanceLeft < flightNeed) continue;
+        if (mob.moveLeft < flightNeed) mob.moveLeft = flightNeed;
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
         mob.vx = mob.moveDir * carry;
@@ -1411,6 +1435,12 @@ export class GameEngine {
     if (mob.onGround) this.mobJumpTargets.delete(mob.id);
     const dx = target.w.x - mob.x;
     const attacked = target.canAttack;
+    // Assign the new order budget BEFORE steering (#486 review): the
+    // planned-launch gate must check this order's budget, not the
+    // previous order's remainder. A launch that needs more than the
+    // distance-capped budget funds its own flight in steerMobByPath.
+    mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
+    mob.moveSpent = 0;
     // Route from the floor graph (#480), followed waypoint by waypoint in
     // stepMobs; greedy sign(dx) only when no path exists (sealed pocket,
     // target mid-air) — zombies press on.
@@ -1424,7 +1454,6 @@ export class GameEngine {
       mob.moveDir = dx >= 0 ? 1 : -1;
       this.steerMobByPath(mob);
     }
-    mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
     if (attacked) this.biteWorm(mob, target.w);
     this.logDebug('mob.order', 'Mob movement ordered', {
       mobId: mob.id,
@@ -1889,6 +1918,7 @@ export class GameEngine {
         mob.x = worldClamp(mob.x + stepX, MOB.radius, WORLD_W - MOB.radius);
         const travelled = Math.abs(mob.x - prevX);
         if (travelled > 0) {
+          mob.moveSpent += travelled;
           mob.moveLeft = Math.max(0, mob.moveLeft - travelled);
           if (mob.moveLeft === 0) mob.vx = 0;
         }
@@ -1980,6 +2010,7 @@ export class GameEngine {
           // budget as walking; knockback is free. Budget spent mid-air stops
           // the carry and landing finishes on gravity alone (#479 review).
           if (!mob.launched && travelled > 0) {
+            mob.moveSpent += travelled;
             mob.moveLeft = Math.max(0, mob.moveLeft - travelled);
             if (mob.moveLeft === 0) mob.vx = 0;
           }
@@ -2199,6 +2230,7 @@ export class GameEngine {
       mob.y = ground - mob.radius;
       moved += Math.abs(nx - previousX);
     }
+    mob.moveSpent += moved;
     mob.moveLeft = Math.max(0, mob.moveLeft - moved);
     if (mob.moveLeft === 0) { mob.moveDir = 0; mob.fleeing = false; }
   }
@@ -2305,6 +2337,7 @@ export class GameEngine {
       mob.y = nextGround - mob.radius;
       moved += Math.abs(nx - previousX);
     }
+    mob.moveSpent += moved;
     mob.moveLeft = Math.max(0, mob.moveLeft - moved);
     if (mob.moveLeft === 0) { mob.moveDir = 0; mob.fleeing = false; }
   }

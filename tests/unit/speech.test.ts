@@ -805,7 +805,7 @@ describe('engine speech events', () => {
     const anchor = engine.teams[0].worms[0];
     engine.mobs.push({
       id: 99, x: anchor.x + 400, y: anchor.y, vy: 0, vx: 0, onGround: true, fallDistance: 0, launched: false, rotation: 0, spin: 0, jumpAttempts: 0, hp: 10, maxHp: 60, damage: 5, speed: 160,
-      radius: 18, alive: true, moveDir: 0, moveLeft: 0, threat: 0, alertX: 0, alertTeam: null, alertAge: 0, fear: 0,
+      radius: 18, alive: true, moveDir: 0, moveLeft: 0, moveSpent: 0, threat: 0, alertX: 0, alertTeam: null, alertAge: 0, fear: 0,
     });
     (engine as unknown as { blast: (x: number, y: number, d: number, r: number, t: number, s: number | null, e: 'explosion') => void })
       .blast(anchor.x + 400, anchor.y, 999, 60, 10, 0, 'explosion');
@@ -891,7 +891,7 @@ describe('engine speech events', () => {
     const anchor = engine.teams[0].worms[0];
     const mob = {
       id: 55, x: anchor.x + 200, y: anchor.y, vy: 0, vx: 0, onGround: true, fallDistance: 0, launched: false, rotation: 0, spin: 0, jumpAttempts: 0, hp: 10, maxHp: 60, damage: 5, speed: 160,
-      radius: 18, alive: true, moveDir: 0 as -1 | 0 | 1, moveLeft: 0, threat: 1, alertX: anchor.x, alertTeam: 0, alertAge: 0, fear: 0,
+      radius: 18, alive: true, moveDir: 0 as -1 | 0 | 1, moveLeft: 0, moveSpent: 0, threat: 1, alertX: anchor.x, alertTeam: 0, alertAge: 0, fear: 0,
     };
     engine.mobs.push(mob);
     const flee = (engine as unknown as { fleeIfScared: (m: typeof mob) => boolean }).fleeIfScared;
@@ -907,7 +907,7 @@ describe('engine speech events', () => {
     const anchor = engine.teams[0].worms[0];
     const mob = {
       id: 56, x: anchor.x + 30, y: anchor.y, vy: 0, vx: 0, onGround: true, fallDistance: 0, launched: false, rotation: 0, spin: 0, jumpAttempts: 0, hp: 10, maxHp: 60, damage: 5, speed: 160,
-      radius: 18, alive: true, moveDir: 0 as -1 | 0 | 1, moveLeft: 0, threat: 1, alertX: anchor.x, alertTeam: 0, alertAge: 0, fear: 0, fleeing: false,
+      radius: 18, alive: true, moveDir: 0 as -1 | 0 | 1, moveLeft: 0, moveSpent: 0, threat: 1, alertX: anchor.x, alertTeam: 0, alertAge: 0, fear: 0, fleeing: false,
     };
     engine.mobs.push(mob);
     const flee = (engine as unknown as { fleeIfScared: (m: typeof mob) => boolean }).fleeIfScared;
