@@ -200,7 +200,7 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     expect(mob.jumpAttempts).toBe(0);
   });
 
-  test('a planned jump does not launch without the budget to fly it (#485)', () => {
+  test('a planned jump funds its own flight when the order budget is short (#485)', () => {
     const engine = new GameEngine(config());
     buildTerrain(engine, (x) => (x < 700 ? 400 : 352));
     const mob = isolate(engine, 1000, 352);
@@ -209,8 +209,9 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
 
     engine.endTurn();
     // Reset to a grounded takeoff-floor pose inside the launch window
-    // with only 10px of order budget left: a starved arc would rise
-    // vertically through the rock above the takeoff column.
+    // with only 10px of order budget left: the launch must fund its own
+    // flight instead of starving into a vertical rise through the rock
+    // above the takeoff column (#486 review).
     mob.x = 650;
     mob.y = 400 - mob.radius;
     mob.vx = 0;
@@ -234,7 +235,10 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     mob.moveLeft = 10;
 
     step(engine, 0.5);
-    expect(mob.jumpAttempts).toBe(0);
+    expect(mob.jumpAttempts).toBeGreaterThan(0);
+    step(engine, 3.5);
+    expect(mob.y + mob.radius).toBe(352);
+    expect(mob.x).toBeGreaterThan(700);
   });
 
   test('a bite order mid-flight also keeps the scripted jump target (#482 review)', () => {

@@ -1388,16 +1388,19 @@ export class GameEngine {
         const carry = Math.min(WORM.jumpPush, Math.max(MOB.jumpCarryMin, Math.abs(distX) / timeToApex));
         // Launch only the validated arc (#485): from the edge's own
         // takeoff floor (not an approach slope below it, whose arc crosses
-        // the roof band above a cave tunnel), with enough order budget to
-        // fly it (a starved arc stops horizontally and rises through the
-        // rock above the takeoff column). Blocked launches retry next
-        // order from the takeoff floor with a fresh budget.
+        // the roof band above a cave tunnel). The launch funds its own
+        // flight (#486 review): if the distance-capped order budget is
+        // short, raise it to flightNeed at launch only, so ordinary
+        // grounded approaches still stop at the worm instead of
+        // overshooting it on a floored budget.
         const flightNeed = (() => {
           const disc = MOB.jumpVelocity * MOB.jumpVelocity - 2 * GRAVITY * rise;
           const tLand = disc >= 0 ? (MOB.jumpVelocity + Math.sqrt(disc)) / GRAVITY : MOB.jumpVelocity / GRAVITY + 0.2;
           return carry * tLand + 16;
         })();
-        if ((!inWindow && !atTakeoff) || Math.abs(feet - prev.floor) > 8 || mob.moveLeft < flightNeed) continue;
+        if (!inWindow && !atTakeoff) continue;
+        if (Math.abs(feet - prev.floor) > 8) continue;
+        if (mob.moveLeft < flightNeed) mob.moveLeft = flightNeed;
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
         mob.vx = mob.moveDir * carry;
@@ -1424,10 +1427,9 @@ export class GameEngine {
     const attacked = target.canAttack;
     // Assign the new order budget BEFORE steering (#486 review): the
     // planned-launch gate must check this order's budget, not the
-    // previous order's remainder. The 128px floor lets a takeoff retry
-    // fund a full flight even when the worm is closer than the flight
-    // distance (the distance cap alone would starve every retry).
-    mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, Math.max(target.d, 128));
+    // previous order's remainder. A launch that needs more than the
+    // distance-capped budget funds its own flight in steerMobByPath.
+    mob.moveLeft = attacked ? 0 : Math.min(mob.speed * MOB.orderSeconds, target.d);
     // Route from the floor graph (#480), followed waypoint by waypoint in
     // stepMobs; greedy sign(dx) only when no path exists (sealed pocket,
     // target mid-air) — zombies press on.
