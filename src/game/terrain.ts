@@ -1,7 +1,7 @@
 import { CRUST_MIN, MOB, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
 import type { MapId } from './types';
 
-const CELL = 4;
+export const CELL = 4;
 export const COLS = Math.ceil(WORLD_W / CELL);
 export const ROWS = Math.ceil(WORLD_H / CELL);
 
@@ -512,6 +512,54 @@ export class Terrain {
 
   surfaceY(x: number): number {
     return this.surfaceAt(x);
+  }
+
+  /**
+   * Cell distance from the trench mouths through connected cave air
+   * (-1 = not reached). The renderer fades the cave glow with it so light
+   * enters at a mouth, follows the ramp and fills the tunnel it feeds,
+   * instead of every generation cut glowing equally. Island has no shafts
+   * and returns all -1.
+   */
+  entranceDistances(): Int32Array {
+    const dist = new Int32Array(COLS * ROWS).fill(-1);
+    if (this.shafts.length === 0) return dist;
+    const queue = new Int32Array(COLS * ROWS);
+    let head = 0;
+    let tail = 0;
+    for (const shaftX of this.shafts) {
+      const cx = Math.max(0, Math.min(COLS - 1, (shaftX / CELL) | 0));
+      const surfaceRow = Math.max(0, Math.floor(this.surfaceAt(cx * CELL + CELL / 2) / CELL));
+      // First air below the surface line is the mouth itself.
+      for (let cy = surfaceRow; cy < ROWS; cy += 1) {
+        const i = cy * COLS + cx;
+        if (this.mask[i] !== 0) continue;
+        if (dist[i] === -1) {
+          dist[i] = 0;
+          queue[tail++] = i;
+        }
+        break;
+      }
+    }
+    while (head < tail) {
+      const i = queue[head++];
+      const cx = i % COLS;
+      const cy = (i / COLS) | 0;
+      const next = dist[i] + 1;
+      for (const [nx, ny] of [[cx - 1, cy], [cx + 1, cy], [cx, cy - 1], [cx, cy + 1]]) {
+        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) continue;
+        const j = ny * COLS + nx;
+        if (dist[j] !== -1 || this.mask[j] !== 0) continue;
+        // Stay in the subsoil: the mouth opens to the sky and flooding it
+        // would light the whole map from above. A cell straddling the
+        // surface line is allowed so the ramp mouth itself stays connected.
+        if (ny * CELL + CELL <= this.surfaceAt(nx * CELL + CELL / 2)) continue;
+        if (ny * CELL >= this.waterY) continue;
+        dist[j] = next;
+        queue[tail++] = j;
+      }
+    }
+    return dist;
   }
 
   isSolid(px: number, py: number): boolean {

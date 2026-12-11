@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { CAVE_CLEARANCE, CRUST_MIN, WATER_BY_MAP, WATER_Y, WORLD_H, WORLD_W, clampWaterY, waterYFor } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
-import { Terrain } from '../../src/game/terrain';
+import { CELL, COLS, ROWS, Terrain } from '../../src/game/terrain';
 import type { MatchConfig, Phase, Projectile } from '../../src/game/types';
 
 const SEED = 424242;
@@ -34,6 +34,30 @@ test('cave layout is per map: arctic and mesa are one wide level', () => {
   expect(new Terrain(SEED, 'mesa').caveLevels).toHaveLength(1);
   expect(new Terrain(SEED, 'canyon').caveLevels).toHaveLength(2);
 });
+
+test('entrance light seeds at the trench mouths and reaches the caves', () => {
+  // Island has no shafts: nothing is entrance-lit.
+  expect(new Terrain(SEED, 'island').entranceDistances().every((d) => d === -1)).toBe(true);
+  for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
+    const terrain = new Terrain(SEED, map);
+    const dist = terrain.entranceDistances();
+    for (const shaftX of terrain.shafts) {
+      const cx = Math.floor(shaftX / CELL);
+      let best = Infinity;
+      for (let cy = 0; cy < ROWS; cy += 1) {
+        const d = dist[cy * COLS + cx];
+        if (d >= 0) best = Math.min(best, d);
+      }
+      expect(best, `${map} mouth at ${shaftX} is not a seed`).toBe(0);
+    }
+    // Sealed pockets were repaired at generation, so every wide cut is lit.
+    for (const cut of terrain.generationCuts) {
+      if (cut.radius < 20) continue;
+      const d = dist[((cut.y / CELL) | 0) * COLS + ((cut.x / CELL) | 0)];
+      expect(d, `${map} cut at (${Math.round(cut.x)},${Math.round(cut.y)}) is not entrance-lit`).toBeGreaterThanOrEqual(0);
+    }
+  }
+}, 20000);
 
 test('tunnel and hall cuts keep the crust and stay above the water', () => {
   for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
