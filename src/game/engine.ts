@@ -1207,6 +1207,7 @@ export class GameEngine {
     // One floor-graph cache for every mob path planned this phase (#480);
     // terrain changes between turns, so it never outlives the phase.
     const mobFloorCache = new Map<number, number[]>();
+    const mobArcCache = new Map<string, boolean>();
     for (const mob of this.mobs) {
       if (!mob.alive) continue;
       const seen = this.senseWorms(mob);
@@ -1225,7 +1226,7 @@ export class GameEngine {
         }, 'mob', `mob-${mob.id}`);
         continue;
       }
-      this.orderMob(mob, target, mobFloorCache, seen);
+      this.orderMob(mob, target, mobFloorCache, seen, mobArcCache);
     }
     this.captureDebugSnapshot('mob.phase');
     this.checkWipeout();
@@ -1536,7 +1537,7 @@ export class GameEngine {
   }
 
   /** Walk toward the target, or bite it when in range, and log the order. */
-  private orderMob(mob: Mob, target: MobSenses, mobFloorCache?: Map<number, number[]>, seen?: MobSenses[]): void {
+  private orderMob(mob: Mob, target: MobSenses, mobFloorCache?: Map<number, number[]>, seen?: MobSenses[], mobArcCache?: Map<string, boolean>): void {
     // Only reached when fleeIfScared declined, so any order replaces a flee in progress.
     mob.fleeing = false;
     mob.jumpAttempts = 0;
@@ -1563,7 +1564,7 @@ export class GameEngine {
       this.mobPaths.delete(mob.id);
       mob.moveDir = 0;
     } else {
-      let path = mobPath(this.terrain, mob, target.w, mobFloorCache);
+      let path = mobPath(this.terrain, mob, target.w, mobFloorCache, mobArcCache);
       // An empty path also means "already at the graph goal" (same floor
       // within attackRange columns, but outside 2D bite range): keep the
       // local approach to that worm instead of routing around it.
@@ -1572,7 +1573,7 @@ export class GameEngine {
           .filter((v) => v.w !== target.w && !v.canAttack)
           .sort((a, b) => a.d - b.d);
         for (const alt of alternatives) {
-          const altPath = mobPath(this.terrain, mob, alt.w, mobFloorCache);
+          const altPath = mobPath(this.terrain, mob, alt.w, mobFloorCache, mobArcCache);
           if (altPath.length > 0) {
             path = altPath;
             routed = alt;

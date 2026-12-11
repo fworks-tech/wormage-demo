@@ -1253,6 +1253,7 @@ export function mobPath(
   from: { x: number; y: number },
   to: { x: number; y: number },
   floorCache: Map<number, number[]> = new Map(),
+  arcCache: Map<string, boolean> = new Map(),
 ): Array<{ cx: number; floor: number }> {
   const maxCx = Math.ceil(WORLD_W / 4) - 1;
   const columnOf = (x: number) => Math.max(0, Math.min(maxCx, Math.floor(x / 4)));
@@ -1305,6 +1306,17 @@ export function mobPath(
   // enter the graph, so BFS routes around through ramps and merges
   // instead of through rock.
   const jumpArcClear = (fromCx: number, fromFloor: number, landCx: number, landFloor: number): boolean => {
+    // Shared across one hostile phase (like floorCache): exact-arc
+    // validation is the planner's hot path, and every mob routes over
+    // the same unchanged terrain in the same phase.
+    const cacheKey = `${fromCx},${fromFloor},${landCx},${landFloor}`;
+    const cached = arcCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    const result = jumpArcClearUncached(fromCx, fromFloor, landCx, landFloor);
+    arcCache.set(cacheKey, result);
+    return result;
+  };
+  const jumpArcClearUncached = (fromCx: number, fromFloor: number, landCx: number, landFloor: number): boolean => {
     const dir = Math.sign(landCx - fromCx);
     if (dir === 0) return true;
     const landX = centerOf(landCx);
