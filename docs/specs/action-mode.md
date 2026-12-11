@@ -55,7 +55,7 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - **Entry (H3):** a "Duel | Action" mode selector in the menu.
 
 ### Delivery
-- **Flag (I1-a):** `MatchConfig.mode: 'duel' | 'action'`.
+- **Flag (I1-a):** `MatchConfig.actionMode` (boolean, default false). Named `actionMode` because `MatchConfig.mode` already means the deathmatch ruleset (`deathmatch | assassinate | sudden-death | fort`).
 - **Prototype slice (I2):** hotseat 1v1 on a current map; movement and jump; shotgun, bazooka and grenade with cooldown and ammo; basic CPU; no online.
 - **Engine version (I3):** any simulation change bumps `ENGINE_VERSION` and syncs `infra/lambda/replay.js`.
 
@@ -71,7 +71,7 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - Respawn delay and parachute descent speed.
 
 ## Implementation tasks
-1. `MatchConfig.mode` in types, validation, settings and the menu selector; `duel` default.
+1. `MatchConfig.actionMode` in types, validation, settings and the menu selector; off by default.
 2. Engine action loop: continuous update for all worms, no turn ownership, per-worm cooldown/ammo, concurrent projectiles, wipeout and lives.
 3. Input: mouse aim for all weapons, held movement keys, fire; keep rebindable actions.
 4. Respawn by parachute descent.
