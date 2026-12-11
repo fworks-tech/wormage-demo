@@ -21,7 +21,7 @@ Add a **real-time action mode as a selectable match mode**, behind a flag, while
 - The simulation still runs in fixed 60 Hz steps; input is sampled per step and recorded, so a match remains a deterministic input log.
 - The CPU worm obeys the same continuous rules as the player; per-turn planning becomes per-worm continuous behaviour.
 
-The first slice is this ADR plus a flag-gated prototype: continuous movement, mouse aim, fire with cooldown, hybrid weapons and projectiles resolving while others can move. Turn-based matches must behave exactly as before with the flag off.
+The first slice is this ADR plus a flag-gated prototype: continuous movement, mouse aim, fire with cooldown, hybrid weapons and projectiles resolving while others can move. Turn-based matches must behave exactly as before with the flag off. The detailed product decisions are in [../specs/action-mode.md](../specs/action-mode.md).
 
 ## Alternatives considered
 
