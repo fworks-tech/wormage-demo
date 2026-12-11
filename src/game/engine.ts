@@ -1870,7 +1870,9 @@ export class GameEngine {
     // without bonk or side blocking (junction channels are pixel-tight
     // against emergent samples), then seats on the real floor near the
     // target node when falling onto it — thin ramp slabs are routinely
-    // missed by a few px under emergent landing checks.
+    // missed by a few px under emergent landing checks. The planner only
+    // creates jump edges whose sampled arc stays center-clear for some
+    // launch in the execution window (#483).
     const jumpTarget = mob.launched ? undefined : this.mobJumpTargets.get(mob.id);
     if (jumpTarget) {
       mob.vy += GRAVITY * dt;
@@ -2135,11 +2137,35 @@ export class GameEngine {
         // is a face to snap onto; on a slope the high probe is barely above
         // the low one and the low snap is right.
         if (high !== null && high < ground - 20 && high >= feet - MOB.maxGroundStep) ground = high;
-        // Wall-side snap guard (#482 review): a floor kept beside a rock
-        // face can have rock where the body would stand, and snapping there
-        // embeds the mob in the wall. Stop the order; the next hostile
-        // phase replans from here. Genuine ledge tops have open air above.
-        if (!this.mobFits(nx, ground)) {
+        // Wall-side snap guard (#482 review, narrowed #483): a floor kept
+        // beside a rock face can have rock where the mob CENTER would
+        // stand, and snapping there embeds the mob in the wall. Stop the
+        // order; the next hostile phase replans from here. Only the center
+        // corridor is judged: low ledges under thin slabs legitimately
+        // give less than a full body of headroom (trench pinches), and the
+        // center staying out of rock is the traversal invariant.
+        const fitFloor = high !== null && ground - high <= 8 ? high : ground;
+        // dy steps of 4 never land on MOB.radius=18, so check the actual
+        // post-snap center (ground - radius) explicitly (#483 review).
+        let centerClear = !this.terrain.isSolid(nx, ground - MOB.radius);
+        for (let dy = 4; dy <= MOB.radius; dy += 4) {
+          if (this.terrain.isSolid(nx, fitFloor - dy)) {
+            centerClear = false;
+            break;
+          }
+        }
+        if (!centerClear) {
+          // Pinch skim (#483): when snapping up to the probed floor would
+          // put the center in an overhead slab but the CURRENT height is
+          // center-clear at nx, slide forward without snapping — the feet
+          // ride a few px inside the bump top until the floor resumes,
+          // instead of deadlocking the order at the pinch. A genuine wall
+          // face blocks the current height too and still stops the order.
+          if (!this.terrain.isSolid(nx, mob.y)) {
+            mob.x = nx;
+            moved += Math.abs(nx - previousX);
+            continue;
+          }
           mob.moveLeft = 0;
           break;
         }
