@@ -59,6 +59,8 @@ export interface GameSettings {
   teamColors?: string[];
   /** HUD density; presentation-only, applies live. Defaults to minimal (#459). */
   hudDensity?: HudDensity;
+  /** Real-time action loop instead of turn-based play. Defaults to false (duel). */
+  actionMode?: boolean;
 }
 
 export interface MatchConfig {
@@ -81,11 +83,15 @@ export interface MatchConfig {
   teamNames?: string[];
   /** Per-team color tokens; invalid entries fall back to the palette default. */
   teamColors?: string[];
+  /** Real-time action loop instead of turn-based play. Defaults to false (duel). */
+  actionMode?: boolean;
 }
 
 /** Stable identifier for a ruleset. Used to compare like-for-like on the board. */
-export function configKey(config: Pick<MatchConfig, 'turnSeconds' | 'wind' | 'difficulty' | 'map' | 'mode' | 'loadout'>): string {
-  return `${config.turnSeconds}s-${config.wind}-${config.difficulty}-${config.map ?? 'island'}-${config.mode ?? 'deathmatch'}-${config.loadout ?? 'default'}`;
+export function configKey(config: Pick<MatchConfig, 'turnSeconds' | 'wind' | 'difficulty' | 'map' | 'mode' | 'loadout' | 'actionMode'>): string {
+  // Appended only for the action loop so every duel key stays byte-identical
+  // and the existing board rows keep matching.
+  return `${config.turnSeconds}s-${config.wind}-${config.difficulty}-${config.map ?? 'island'}-${config.mode ?? 'deathmatch'}-${config.loadout ?? 'default'}${config.actionMode ? '-action' : ''}`;
 }
 
 export interface WeaponDef {

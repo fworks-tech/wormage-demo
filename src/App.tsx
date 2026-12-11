@@ -72,6 +72,7 @@ export default function App() {
       map: fromMatch?.map ?? settings.map,
       mode: fromMatch?.mode ?? settings.mode,
       loadout: fromMatch?.loadout ?? settings.loadout,
+      actionMode: fromMatch?.actionMode ?? settings.actionMode,
       wormsPerTeam: fromMatch?.wormsPerTeam ?? settings.wormsPerTeam ?? 3,
       teamCount: 2,
       teamNames: fromMatch?.teamNames?.slice(0, 2) ?? settings.teamNames?.slice(0, 2),
@@ -116,6 +117,7 @@ export default function App() {
         map: finished.config.map,
         mode: finished.config.mode,
         loadout: finished.config.loadout,
+        actionMode: finished.config.actionMode ?? false,
         kills: finished.kills,
       });
     },

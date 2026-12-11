@@ -16,6 +16,7 @@ export interface SessionConfig {
   teamCount?: number;
   teamNames?: string[];
   teamColors?: string[];
+  actionMode?: boolean;
 }
 
 export interface SessionResult {

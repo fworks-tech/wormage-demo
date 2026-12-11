@@ -350,6 +350,8 @@ export function GameView({
       teamCount: online ? 2 : settings.teamCount ?? 2,
       teamNames: online ? serverSettings?.teamNames ?? settings.teamNames?.slice(0, 2) : settings.teamNames,
       teamColors: online ? undefined : settings.teamColors,
+      // Online action play is a later slice (#492); online matches stay turn-based.
+      actionMode: online ? false : settings.actionMode ?? false,
     });
     engineRef.current = engine;
     if (replayEntries.length > 0) lastServerActionCountRef.current = replayEntries.length;

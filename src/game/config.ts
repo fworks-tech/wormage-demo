@@ -407,6 +407,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   loadout: 'default',
   wormsPerTeam: 3,
   hotseat: false,
+  actionMode: false,
 };
 
 export const HUD_DENSITIES: readonly HudDensity[] = ['full', 'compact', 'minimal'];
@@ -427,6 +428,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     map: (['island','mesa','canyon','desert','arctic','highlands'] as const).includes(merged.map as any) ? merged.map : 'island',
     mode: (['deathmatch','assassinate','sudden-death','fort'] as const).includes(merged.mode as any) ? merged.mode : 'deathmatch',
     loadout: (['default','heavy','scout'] as const).includes(merged.loadout as any) ? merged.loadout : 'default',
+    actionMode: Boolean(merged.actionMode),
     wormsPerTeam: typeof merged.wormsPerTeam === 'number' ? Math.min(8, Math.max(1, Math.round(merged.wormsPerTeam))) : 3,
     // Keep the two human-count flags aligned: humanCount wins when present so a
     // stale hotseat value cannot put a 2-human match on the solo submit path.

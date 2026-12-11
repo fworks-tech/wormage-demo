@@ -110,6 +110,7 @@ export interface MatchBodyLike {
   map?: unknown;
   mode?: unknown;
   loadout?: unknown;
+  actionMode?: unknown;
   endReason?: unknown;
 }
 
@@ -138,6 +139,7 @@ export function validateBody(body: MatchBodyLike | null | undefined): string | n
   if (body.loadout !== undefined && !['default', 'heavy', 'scout'].includes(body.loadout as string)) {
     return 'invalid loadout';
   }
+  if (body.actionMode !== undefined && typeof body.actionMode !== 'boolean') return 'invalid actionMode';
   if (body.endReason !== undefined && !['time', 'wipeout', 'surrender'].includes(body.endReason as string)) {
     return 'invalid endReason';
   }

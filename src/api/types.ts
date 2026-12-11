@@ -35,6 +35,7 @@ export interface NewMatchInput {
   map?: string;
   mode?: string;
   loadout?: string;
+  actionMode?: boolean;
   kills: number;
 }
 
