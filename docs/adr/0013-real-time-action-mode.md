@@ -15,6 +15,8 @@ The turn-based duel is a finished, tested mode and the base for campaign, online
 Add a **real-time action mode as a selectable match mode**, behind a flag, while the turn-based duel remains the default. In the action mode:
 
 - A worm can move, jump, aim and fire at any time; firing starts a weapon cooldown instead of ending a turn.
+- **Each player controls a single worm**: their own avatar, tied to their profile and customization, not a team of 2–4. The existing `LoadoutId` (`default | heavy | scout`) is the first customization axis.
+- **Evasion is jumping** for now; there is no dash or invulnerability window.
 - Combat is **hybrid**: gravity and wind still drive artillery projectiles, and direct-fire shooter weapons are added as data-driven `WeaponDef`s.
 - The simulation still runs in fixed 60 Hz steps; input is sampled per step and recorded, so a match remains a deterministic input log.
 - The CPU worm obeys the same continuous rules as the player; per-turn planning becomes per-worm continuous behaviour.
