@@ -79,8 +79,14 @@ describe('cave awareness: mobs, mines and CPU respect rock', () => {
     worm.vx = 0;
     worm.vy = 0;
     worm.onGround = true;
-    (engine as unknown as { moveDir: number }).moveDir = mouthX < 1920 ? -1 : 1;
-    for (let i = 0; i < 30; i += 1) engine.update(DT);
+    // Ramps now descend inward toward the map centre from mouths near the
+    // spawn bands, so walk toward the centre; the longer diagonal descent
+    // needs more ticks to get below the rim.
+    (engine as unknown as { moveDir: number }).moveDir = mouthX < 1920 ? 1 : -1;
+    for (let i = 0; i < 60; i += 1) {
+      (worm as unknown as { moveLeft: number }).moveLeft = 1;
+      engine.update(DT);
+    }
     (engine as unknown as { moveDir: number }).moveDir = 0;
     const depthBelowRim = worm.y - terrain.surfaceY(worm.x);
     expect(depthBelowRim, 'worm inside the trench').toBeGreaterThan(15);

@@ -1,5 +1,5 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { MOB, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { MOB, SIGHT, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine, Mob } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -388,6 +388,8 @@ export class ArenaRenderer {
   private readonly overlay = new Container();
 
   readonly terrainPainter: TerrainPainter;
+  private readonly caveBackdropPainter: TerrainPainter;
+  private readonly caveBackdropSprite: Sprite;
   private readonly terrainSprite: Sprite;
   private readonly water = new Graphics();
   private readonly waterSurface = new Graphics();
@@ -398,7 +400,18 @@ export class ArenaRenderer {
   private readonly fx = new Graphics();
   private readonly caveLayer = new Container();
   private readonly caveMotes: CaveMote[] = [];
+  /** Dust at the trench mouths: a visible hint that a cave opens there (#491 follow-up). */
+  private readonly entranceMotes: CaveMote[] = [];
+  /** Static cave glows, hidden when the active worm cannot see them (#491). */
+  /** Opaque shade over everything below the surface until the worm enters it. */
+  private readonly subsoilShadow = new Graphics();
   private glowTexture: Texture | null = null;
+  /** Radial darkness around an underground worm: clear near it, opaque far away. */
+  private readonly sightDarkness = new Sprite();
+  private sightArmed = false;
+  private sightDarknessTexture: Texture | null = null;
+  /** Static mouth-distance grid: which cells belong to the generated cave network. */
+  private readonly entranceDistances: Int32Array;
   private readonly wormViews = new Map<string, WormView>();
   private readonly mobViews = new Map<number, MobView>();
   private readonly particles: Particle[] = [];
@@ -434,16 +447,40 @@ export class ArenaRenderer {
 
     this.terrainPainter = new TerrainPainter(engine.terrain);
     this.terrainSprite = new Sprite(Texture.from(this.terrainPainter.canvas));
+    // Solid copy of the same painting behind the tunnels: the front sprite's
+    // holes reveal this texture, and the subsoil shade sits over it like
+    // darkness over a wall — the texture stays, only dimmer.
+    this.caveBackdropPainter = new TerrainPainter(engine.terrain, { solid: true });
+    this.caveBackdropSprite = new Sprite(Texture.from(this.caveBackdropPainter.canvas));
+    // Island has no subsoil: keep its craters showing sky/water as before.
+    if (engine.terrain.theme !== 'island') {
+      this.terrainLayer.addChild(this.caveBackdropSprite);
+      this.terrainLayer.addChild(this.subsoilShadow);
+      this.paintSubsoilShadow();
+    }
     // Ambience sits under the terrain sprite: opaque rock hides motes, cave
     // holes show them, so no mask is needed.
     this.terrainLayer.addChild(this.caveLayer);
     this.terrainLayer.addChild(this.terrainSprite);
+    // Above terrain, mobs, loot and worms, below fx/speech/aim: distant
+    // entities must sink into the same darkness as the terrain around them,
+    // or a mob stays lit inside pitch black. The centre stays transparent,
+    // so the active worm itself is unaffected.
+    this.sightDarkness.anchor.set(0.5);
+    this.sightDarkness.texture = this.sightDarknessTextureGen();
+    // Oversized on purpose: at the world edge the clamped camera can show
+    // past a range-sized sprite and expose its hard rim. The gradient stops
+    // below are fractions of this bigger radius, tuned to the same pixel
+    // distances as before (clear ~270px, full dark by ~594px from centre).
+    this.sightDarkness.width = this.sightDarkness.height = SIGHT.range * 6;
+    this.sightDarkness.visible = false;
+    this.entranceDistances = engine.terrain.entranceDistances();
+    this.world.addChildAt(this.sightDarkness, 5);
     this.buildCaveAmbience();
     engine.terrain.onCarve = (x, y, radius) => {
       this.terrainPainter.carve(x, y, radius);
       this.terrainSprite.texture.source.update();
-      // A fresh crater gets the same interior light as a generated tunnel.
-      if (y > engine.terrain.surfaceY(x) + 8 && y < engine.terrain.waterY) this.addCaveLight(x, y, radius);
+      // No backdrop carve/update: solid carve() is a no-op by design.
     };
 
     this.fxLayer.addChild(this.fx);
@@ -884,6 +921,9 @@ export class ArenaRenderer {
         const canAct = active && snapshot.phase === 'aim' && !team.isAi;
         const heldWeapon = worm.id === snapshot.activeWormId ? snapshot.weapon : null;
         view.sync(worm, readPixiColor(team.color), active, canAct, paused ? 0 : dt, heldWeapon);
+        // Own worm always stays clear; everyone else only while in sight (#491).
+        view.root.visible = worm.alive &&
+          (worm.id === snapshot.activeWormId || this.engine.canActiveSee(worm.x, worm.y - WORM.radius));
       }
     }
 
@@ -895,6 +935,10 @@ export class ArenaRenderer {
       if (!mob.alive) continue;
       const x = mob.x;
       const y = mob.y;
+      const visible = this.engine.canActiveSee(x, y);
+      const view = this.mobViews.get(mob.id);
+      if (view) view.root.visible = visible;
+      if (!visible) continue;
       const r = mob.radius;
       const bw = 28;
       this.mobGfx.rect(x - bw / 2, y - r - 9, bw, 3).fill(0x101a1c);
@@ -915,6 +959,7 @@ export class ArenaRenderer {
       if (item.x < 0) continue;
       const x = item.x;
       const y = item.y;
+      if (!this.engine.canActiveSee(x, y)) continue;
       if (item.kind === 'mine') {
         // Ground shadow.
         this.lootGfx.ellipse(x, y + 10, 9, 3).fill({ color: 0x000000, alpha: 0.3 });
@@ -957,6 +1002,8 @@ export class ArenaRenderer {
       }
       g.position.set(p.x, p.y);
       g.rotation = Math.atan2(p.vy, p.vx);
+      const visible = this.engine.canActiveSee(p.x, p.y);
+      g.visible = visible;
       if (p.fuse !== null) {
         const blink = p.age > p.fuse - 0.9 ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
         g.scale.set(blink);
@@ -971,10 +1018,11 @@ export class ArenaRenderer {
         this.projectileLayer.addChildAt(glow, 0);
       }
       glow.position.set(p.x, p.y);
+      glow.visible = visible;
       glow.tint = trail.color;
       glow.width = glow.height = trail.size * 9;
       glow.alpha = 0.55 + Math.sin(this.time * 14 + p.id) * 0.2;
-      if (Math.random() < 0.55) {
+      if (visible && Math.random() < 0.55) {
         this.particles.push({
           x: p.x,
           y: p.y,
@@ -1053,6 +1101,12 @@ export class ArenaRenderer {
         view.y >= bounds.top &&
         view.y <= bounds.top + viewH;
       if (!inView) {
+        bubble.hide();
+        continue;
+      }
+      // A hidden speaker's bubble would reveal its position (#491).
+      const speaker = this.engine.teams.flatMap((t) => t.worms).find((w) => w.id === view.wormId);
+      if (speaker && speaker.id !== this.engine.activeWorm?.id && !this.engine.canActiveSee(view.x, view.y)) {
         bubble.hide();
         continue;
       }
@@ -1170,6 +1224,9 @@ export class ArenaRenderer {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.size += p.growth * dt;
+        // Out-of-sight particles still age out, just do not draw: an unseen
+        // explosion behind cave rock must not leak through the darkness.
+        if (!this.engine.canActiveSee(p.x, p.y)) continue;
         const alpha = Math.max(0, p.life / p.maxLife);
         if (p.shape === 'ring') {
           g.circle(p.x, p.y, p.size).stroke({ width: 3, color: p.color, alpha: alpha * 0.8 });
@@ -1184,14 +1241,17 @@ export class ArenaRenderer {
         t.view.y += t.vy * dt;
         t.vy *= 0.94;
         t.view.alpha = Math.max(0, Math.min(1, t.life));
+        t.view.visible = this.engine.canActiveSee(t.view.x, t.view.y);
         if (t.life <= 0) {
           t.view.destroy();
           this.texts.splice(i, 1);
         }
       }
     } else {
+      for (const t of this.texts) t.view.visible = this.engine.canActiveSee(t.view.x, t.view.y);
       // keep rendering current particles without integrating
       for (const p of this.particles) {
+        if (!this.engine.canActiveSee(p.x, p.y)) continue;
         const alpha = Math.max(0, p.life / p.maxLife);
         if (p.shape === 'ring') {
           g.circle(p.x, p.y, p.size).stroke({ width: 3, color: p.color, alpha: alpha * 0.8 });
@@ -1240,17 +1300,6 @@ export class ArenaRenderer {
     if (cuts.length === 0) return;
     const texture = this.caveGlowTexture();
 
-    // Entrance light: a reached cut glows with its distance from the nearest
-    // trench mouth, so the ramp and the tunnels it feeds read as lit from the
-    // opening (following the ramp) instead of every cut glowing equally.
-    const distances = terrain.entranceDistances();
-    for (const cut of terrain.generationCuts) {
-      if (cut.radius < 10) continue;
-      const d = distances[((cut.y / CELL) | 0) * COLS + ((cut.x / CELL) | 0)];
-      if (d < 0) continue;
-      this.addCaveLight(cut.x, cut.y, cut.radius, 0.1 + 0.26 * Math.exp(-(d * CELL) / 380));
-    }
-
     const rng = mulberry32((this.engine.terrain.seed ^ 0x7ea51) >>> 0);
     const tint = this.caveMoteTint();
     const style = MOTE_STYLE[this.engine.terrain.theme] ?? MOTE_STYLE.island!;
@@ -1280,40 +1329,156 @@ export class ArenaRenderer {
       this.caveLayer.addChild(view);
       this.caveMotes.push(mote);
     }
+
+    // Entrance dust: the same motes spread along each trench descent, visible
+    // from the surface as a hint that a cave opens there. Unlike cave motes
+    // they may show above the surface line and ignore canActiveSee — the
+    // signal only has a job while the player is looking for the entrance.
+    // Homes sit on the ramp steps themselves near the mouth (within 30px of
+    // the surface line): clustering them at the mouth point leaves a
+    // slope-cut entrance (mouth at the foot of a hill) looking like a pile
+    // at the tip, but deeper steps would glow inside the hidden descent.
+    for (const shaftX of terrain.shafts) {
+      const steps = terrain.entranceCuts.filter(
+        (cut) => Math.abs(cut.x - shaftX) < 700 &&
+          cut.y > terrain.surfaceY(cut.x) - 30 && cut.y <= terrain.surfaceY(cut.x) + 30,
+      );
+      if (steps.length === 0) continue;
+      for (let i = 0; i < 28; i += 1) {
+        const step = steps[Math.floor(rng() * steps.length)];
+        const view = new Sprite(texture);
+        view.anchor.set(0.5);
+        view.tint = tint;
+        view.blendMode = 'add';
+        view.width = view.height = 8 + rng() * 8;
+        const mote: CaveMote = {
+          view,
+          homeX: step.x,
+          homeY: step.y,
+          spread: 16,
+          vx: (rng() - 0.5) * 8,
+          vy: style.rise * 0.5 - rng() * 3,
+          phase: rng() * Math.PI * 2,
+          life: rng() * 5,
+          maxLife: 4 + rng() * 4,
+          alpha: 0.25 + rng() * 0.25,
+          sway: style.sway,
+          twinkle: style.twinkle,
+        };
+        view.x = mote.homeX + (rng() - 0.5) * mote.spread;
+        view.y = mote.homeY + (rng() - 0.5) * mote.spread * 0.6;
+        this.caveLayer.addChild(view);
+        this.entranceMotes.push(mote);
+      }
+    }
+  }
+
+  /**
+   * Shade under the surface, drawn over the solid cave backdrop: tunnels read
+   * as terrain in shadow from outside, not as a flat fill or a black void.
+   */
+  private paintSubsoilShadow(): void {
+    const terrain = this.engine.terrain;
+    const g = this.subsoilShadow;
+    g.clear();
+    g.moveTo(0, terrain.surfaceY(0));
+    for (let x = 4; x <= WORLD_W; x += 4) g.lineTo(x, terrain.surfaceY(x));
+    g.lineTo(WORLD_W, terrain.waterY);
+    g.lineTo(0, terrain.waterY);
+    g.closePath();
+    // Fixed near-black, not a soil tone: deep front rock already reaches the
+    // darkest soil color, so a soil-colored shade merges with it at depth and
+    // the tunnel edge vanishes. Blending toward black keeps a tonal step at
+    // every depth while the texture underneath still shows through.
+    g.fill({ color: 0x0d0906, alpha: 0.7 });
+  }
+
+  /** Inverted glow: transparent at the centre, opaque darkness at the rim. */
+  private sightDarknessTextureGen(): Texture {
+    if (this.sightDarknessTexture) return this.sightDarknessTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const grad = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+      grad.addColorStop(0, 'rgba(8,5,3,0)');
+      grad.addColorStop(0.1, 'rgba(8,5,3,0)');
+      grad.addColorStop(0.13, 'rgba(8,5,3,0.85)');
+      grad.addColorStop(0.22, 'rgba(8,5,3,1)');
+      grad.addColorStop(1, 'rgba(8,5,3,1)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+    }
+    this.sightDarknessTexture = Texture.from(canvas);
+    return this.sightDarknessTexture;
   }
 
   private updateCaveAmbience(dt: number, paused: boolean): void {
+    // Arm in the generated cave network (trench included) or strict subsoil.
+    // The trench is open sky overhead, so activeSubsoil alone misses it; the
+    // mouth-distance grid distinguishes it from a surface crater, which is
+    // not part of the generated network and never arms the darkness.
+    const worm = this.engine.activeWorm;
+    this.updateSightLatch(worm);
+    this.sightDarkness.visible = worm !== null && this.sightArmed;
+    if (worm && this.sightDarkness.visible) this.sightDarkness.position.set(worm.x, worm.y - WORM.radius);
     if (paused) return;
+    this.updateMotes(this.caveMotes, dt, true);
+    // Entrance dust: same drift/lifecycle, but always visible — it marks the
+    // trench mouth from the surface, before any worm gets near it.
+    this.updateMotes(this.entranceMotes, dt, false);
+  }
+
+  /**
+   * Latched sight state: once inside the trench/tunnel air (generated cave
+   * air, more than a body radius below the surface line) the strict
+   * darkness stays armed through jumps and falls — a vertical jump crosses
+   * the surface line at its apex, which must not pop vision off mid-air.
+   * Releases only when grounded back on the surface side: shallow ground
+   * near the mouth, or any grounded spot outside the network with no
+   * rock overhead (a deep surface crater is surface play, not subsoil).
+   * The depth margin keeps a jump over the mouth itself (straddle cells at
+   * the surface line) on the surface side.
+   */
+  private updateSightLatch(worm: Worm | null): void {
+    if (worm === null) {
+      this.sightArmed = false;
+      return;
+    }
+    // Eyes cell: the centre cell can sit in a rock seam between overlapping
+    // ramp circles on a scalloped floor, reading as outside the network.
+    const cell = ((((worm.y - WORM.radius) / CELL) | 0) * COLS) + ((worm.x / CELL) | 0);
+    const depth = worm.y - this.engine.terrain.surfaceY(worm.x);
+    const dist = cell >= 0 && cell < this.entranceDistances.length ? this.entranceDistances[cell] : -1;
+    if (this.engine.activeSubsoil || (depth > WORM.radius && dist >= 0)) {
+      this.sightArmed = true;
+    } else if (worm.onGround && dist < 4 && (depth <= WORM.radius || (dist < 0 && !this.engine.activeSubsoil))) {
+      this.sightArmed = false;
+    }
+  }
+
+  /** Shared mote drift/lifecycle; gated motes also need cave air in sight. */
+  private updateMotes(motes: CaveMote[], dt: number, gated: boolean): void {
     const terrain = this.engine.terrain;
-    for (const mote of this.caveMotes) {
+    for (const mote of motes) {
       mote.life += dt;
       mote.phase += dt * 1.4;
       const view = mote.view;
       view.x += (mote.vx + Math.sin(mote.phase) * mote.sway) * dt;
       view.y += mote.vy * dt;
       view.alpha = Math.sin(Math.min(1, mote.life / mote.maxLife) * Math.PI) * mote.alpha * (0.7 + 0.3 * Math.sin(mote.phase * mote.twinkle));
-      // Motes are drawn above the sky, so they must stay in cave air.
-      const underground = view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4;
-      view.visible = underground;
       const strayed = Math.abs(view.x - mote.homeX) > mote.spread || Math.abs(view.y - mote.homeY) > mote.spread;
-      if (mote.life >= mote.maxLife || strayed || !underground || terrain.isSolid(view.x, view.y)) {
+      // Motes are drawn above the sky, so gated ones must stay in cave air.
+      const underground = view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4;
+      if (mote.life >= mote.maxLife || strayed || (gated && (!underground || terrain.isSolid(view.x, view.y)))) {
         mote.life = 0;
         view.x = mote.homeX + Math.sin(mote.phase) * mote.spread * 0.4;
         view.y = mote.homeY + Math.cos(mote.phase * 1.3) * mote.spread * 0.4;
       }
+      // After the reset, so a mote moved back home is judged where it renders.
+      view.visible = !gated || (underground && view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4 &&
+        this.engine.canActiveSee(view.x, view.y));
     }
-  }
-
-  /** Additive interior light for one carved circle; runtime craters call it too. */
-  private addCaveLight(x: number, y: number, radius: number, alpha = 0.14): void {
-    const view = new Sprite(this.caveGlowTexture());
-    view.anchor.set(0.5);
-    view.position.set(x, y);
-    view.tint = this.caveMoteTint();
-    view.blendMode = 'add';
-    view.width = view.height = Math.max(18, radius * 3.4);
-    view.alpha = alpha;
-    this.caveLayer.addChild(view);
   }
 
   private drawWater(): void {

@@ -39,6 +39,9 @@ test('@smoke a finished match is saved and survives a reload', async ({ page }) 
 
   await expect(page.getByTestId('result-screen')).toBeVisible({ timeout: 10_000 });
   await page.getByTestId('btn-main-menu').click();
+  // Wait for the route change: evaluating localStorage mid-navigation destroys
+  // the execution context.
+  await expect(page).toHaveURL(/\/project$/);
   const savedScore = async () => page.evaluate(() => {
     const db = JSON.parse(localStorage.getItem('wormage.mockdb.v1') ?? '{"matches":[]}') as {
       matches: Array<{ score: number }>;

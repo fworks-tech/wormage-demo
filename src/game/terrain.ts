@@ -62,10 +62,64 @@ export function cosmeticRng(seed: number): () => number {
 }
 
 /**
+ * Voxel line of sight: true when no rock cell lies between two points and the
+ * segment is within maxRange. DDA walks every crossed cell so a corner graze
+ * cannot slip between samples.
+ */
+export function hasLineOfSight(
+  isSolid: (px: number, py: number) => boolean,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  maxRange = Infinity,
+): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (Math.hypot(dx, dy) > maxRange) return false;
+  let cx = Math.floor(ax / CELL);
+  let cy = Math.floor(ay / CELL);
+  const endCx = Math.floor(bx / CELL);
+  const endCy = Math.floor(by / CELL);
+  if (cx === endCx && cy === endCy) return true;
+  const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+  const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+  const tDeltaX = stepX !== 0 ? CELL / Math.abs(dx) : Infinity;
+  const tDeltaY = stepY !== 0 ? CELL / Math.abs(dy) : Infinity;
+  const nextX = stepX > 0 ? (cx + 1) * CELL : cx * CELL;
+  const nextY = stepY > 0 ? (cy + 1) * CELL : cy * CELL;
+  let tMaxX = stepX !== 0 ? (nextX - ax) / dx : Infinity;
+  let tMaxY = stepY !== 0 ? (nextY - ay) / dy : Infinity;
+  for (let guard = 0; guard < COLS + ROWS; guard += 1) {
+    if (tMaxX === tMaxY) {
+      // Exact corner: inspect both adjacent cells so reversing the ray
+      // cannot change whether the corner obstruction is seen.
+      if (isSolid((cx + stepX) * CELL + CELL / 2, cy * CELL + CELL / 2)) return false;
+      if (isSolid(cx * CELL + CELL / 2, (cy + stepY) * CELL + CELL / 2)) return false;
+      cx += stepX;
+      cy += stepY;
+      tMaxX += tDeltaX;
+      tMaxY += tDeltaY;
+    } else if (tMaxX < tMaxY) {
+      cx += stepX;
+      tMaxX += tDeltaX;
+    } else {
+      cy += stepY;
+      tMaxY += tDeltaY;
+    }
+    if (cx === endCx && cy === endCy) return true;
+    if (isSolid(cx * CELL + CELL / 2, cy * CELL + CELL / 2)) return false;
+  }
+  return true;
+}
+
+/**
  * Destructible terrain as a coarse occupancy mask. Generation, collision and
  * craters live here; `TerrainPainter` draws the matching canvas.
  */
 export class Terrain {
+  /** Mask revision: bumped on every carve so sight caches can invalidate. */
+  revision = 0;
   readonly mask = new Uint8Array(COLS * ROWS);
   readonly shelves: ReadonlyArray<Readonly<TerrainShelf>> = SHELVES;
   readonly seed: number;
@@ -84,6 +138,8 @@ export class Terrain {
    * through onCarve instead and never land here.
    */
   readonly generationCuts: Array<{ x: number; y: number; radius: number }> = [];
+  /** Walk-in trench steps, a subset of generationCuts, ordered mouth-first per ramp. */
+  readonly entranceCuts: Array<{ x: number; y: number; radius: number }> = [];
   /** Fired after the mask changes. One listener: the renderer repaints its canvas. */
   onCarve: ((x: number, y: number, radius: number) => void) | null = null;
   private readonly surfaceAt: (x: number) => number;
@@ -267,13 +323,25 @@ export class Terrain {
     const deepest = levels.length > 0 ? Math.max(...levels) + rMax + 8 : waterY - 90;
     const mouths: Array<{ x: number; dir: 1 | -1 }> = [];
     for (let i = 0; i < 2; i += 1) {
-      // One entry per side, ramps heading outward: two ramps that cross carve
-      // into each other and open a pit in the first steps.
-      const lo = i === 0 ? 0.28 : 0.58;
-      const hi = i === 0 ? 0.42 : 0.72;
+      // One entry per side, near that side's spawn band, ramps heading inward
+      // toward the centre (and the other team): entering a cave should start
+      // the underground approach to the fight with a long diagonal descent,
+      // not walk away from it. From these mouths the diagonal reaches the
+      // deepest level well short of centre, so the ramps never cross.
+      const lo = i === 0 ? 0.14 : 0.78;
+      const hi = i === 0 ? 0.22 : 0.86;
       const mouthX = Math.round((WORLD_W * (lo + (hi - lo) * rng())) / 4) * 4;
-      mouths.push({ x: mouthX, dir: i === 0 ? -1 : 1 });
+      mouths.push({ x: mouthX, dir: i === 0 ? 1 : -1 });
     }
+    // Same swell language as the horizontal tunnels (radiusAt below), scaled
+    // a step narrower: the trench is a corridor descent, not a hall, but it
+    // should breathe and roughen like the passages it joins.
+    const rampSwell = smoothNoise(rng, 12);
+    const rampRadiusAt = (x: number): number => {
+      const lo = rMin - 6;
+      const hi = rMax - 6;
+      return lo + (hi - lo) * (0.3 + 0.7 * rampSwell(x / WORLD_W));
+    };
     interface RampStep { x: number; center: number; radius: number; bottom: number; phase: number }
     interface RampInfo { clearBottom: number; localBottom: number; phase: number }
     const ramps: RampStep[][] = [];
@@ -285,7 +353,7 @@ export class Terrain {
       while (y < deepest && guard++ < 400) {
         // A wandering path and a swelling radius: the fixed step made the ramp
         // a straight tube with perfect walls next to the wobbly tunnels.
-        const radius = Math.min(19, 14 + guard * 0.45 + Math.sin(guard * 0.21 + phase1) * 2.5);
+        const radius = rampRadiusAt(x);
         steps.push({ x, center: y - (radius - 6), radius, bottom: y + 6, phase: -1 });
         x += dir * (5.5 + (Math.sin(guard * 0.17 + phase2) + 1) * 1.6);
         y += 3.3 + (Math.sin(guard * 0.13 + phase1) + 1) * 0.9;
@@ -310,12 +378,18 @@ export class Terrain {
       }
       return nearest === null ? null : { clearBottom, localBottom: nearest.bottom, phase: nearest.phase };
     };
-    /** Tunnel center that respects the ramp floor and merges into it in steps. */
+    /**
+     * Tunnel center that respects the ramp floor and merges into it in steps.
+     * Where a level crosses the trench, the tunnel is pulled onto the ramp
+     * floor outright, so every level the descent passes opens into it with a
+     * continuous walkable floor instead of a rock seam between passages.
+     */
     const tunnelCenter = (x: number, natural: number, radius: number): number => {
       const ramp = rampAt(x);
       if (!ramp) return natural;
       const from = Math.max(natural, ramp.clearBottom + radius + 8);
       const merged = ramp.localBottom - radius;
+      if (Math.abs(natural - merged) <= radius * 4) return merged;
       return ramp.phase < 0 ? from : from + (merged - from) * ramp.phase;
     };
 
@@ -337,8 +411,8 @@ export class Terrain {
     // Ragged dug edge: small circles hugging the wall break the perfect arc.
     // Recorded as cuts so the painter replays them; skipped where they would
     // eat into the crust or the water margin.
-    const roughen = (x: number, center: number, radius: number): void => {
-      for (const side of [-1, 1] as const) {
+    const roughen = (x: number, center: number, radius: number, sides: readonly (-1 | 1)[] = [-1, 1]): void => {
+      for (const side of sides) {
         if (rng() > 0.35) continue;
         const ox = (rng() - 0.5) * radius * 1.2;
         const oy = side * Math.sqrt(Math.max(0, radius * radius - ox * ox));
@@ -380,7 +454,14 @@ export class Terrain {
     }
 
     for (const steps of ramps) {
-      for (const step of steps) cut(step.x, step.center, step.radius);
+      for (const step of steps) {
+        cut(step.x, step.center, step.radius);
+        // Same ragged wall bites as the tunnels, ceiling only: bites in the
+        // ramp floor would break the walk-down steps the phase merge keeps
+        // at <=8px per column.
+        roughen(step.x, step.center, step.radius, [-1]);
+        this.entranceCuts.push({ x: step.x, y: step.center, radius: step.radius });
+      }
     }
     this.sealPockets(waterY, shafts);
     return shafts;
@@ -464,10 +545,15 @@ export class Terrain {
     }
   }
 
-  /** Shortest burrow from a sealed pocket to reachable air, kept under the crust. */
+  /**
+   * Connector from a sealed pocket to reachable air, kept under the crust.
+   * The BFS only picks the endpoints; the carve itself is a diagonal ramp in
+   * the same language as the trenches (tunnel-family radius, overlapping
+   * circles, ceiling bites), never a vertical burrow: a worm cannot climb a
+   * chimney, but it can walk a diagonal.
+   */
   private carveBurrow(component: number[], reached: Uint8Array, waterY: number): boolean {
-    // Worm-sized: the repair only has to open a pocket, not host a mob.
-    const radius = 16;
+    const radius = 22;
     const parent = new Int32Array(COLS * ROWS).fill(-1);
     const depth = new Int16Array(COLS * ROWS);
     const seen = new Uint8Array(COLS * ROWS);
@@ -497,17 +583,81 @@ export class Terrain {
       }
     }
     if (target < 0) return false;
-    // Space the circles 12 px apart: still overlapping, fewer cuts.
-    let step = 0;
-    for (let i = target; i >= 0; i = parent[i], step += 1) {
-      reached[i] = 1;
-      if (step % 3 !== 0) continue;
-      const x = (i % COLS) * CELL + CELL / 2;
-      const y = ((i / COLS) | 0) * CELL + CELL / 2;
-      this.carve(x, y, radius);
-      this.generationCuts.push({ x, y, radius });
+    const path: number[] = [];
+    for (let i = target; i >= 0; i = parent[i]) path.push(i);
+    const centre = (i: number) => ({ x: (i % COLS) * CELL + CELL / 2, y: (((i / COLS) | 0) * CELL) + CELL / 2 });
+    const from = centre(target);
+    const to = centre(path[path.length - 1]);
+    // Diagonal ramp: if the straight line is steeper than 45°, insert a
+    // waypoint offset toward world centre so each leg runs at most 45°.
+    const waypoints = [from, to];
+    const dy = Math.abs(to.y - from.y);
+    const dx = Math.abs(to.x - from.x);
+    if (dy > dx && dy > 0) {
+      const towardCentre = from.x < WORLD_W / 2 ? 1 : -1;
+      waypoints.splice(1, 0, {
+        x: Math.min(WORLD_W - 40, Math.max(40, (from.x + to.x) / 2 + towardCentre * dy * 1.5)),
+        y: (from.y + to.y) / 2,
+      });
+    }
+    const samples = this.carveConnectorRamp(waypoints, waterY, radius, target);
+    if (!samples) return false;
+    // Mark only cells the carved connector actually connects to reached
+    // air (samples start at the BFS target); BFS path cells can lie far
+    // from the carved polyline when a waypoint detours it.
+    for (const s of samples) {
+      const cx = Math.max(0, Math.min(COLS - 1, Math.floor(s.x / CELL)));
+      const cy = Math.max(0, Math.min(ROWS - 1, Math.floor(s.y / CELL)));
+      reached[cy * COLS + cx] = 1;
     }
     return true;
+  }
+
+  /**
+   * Carve overlapping circles along a connector polyline, ceiling bites only.
+   * Returns the carved samples, or null (carving nothing) if any sample
+   * would break the crust: the BFS checks its endpoints, but a straight
+   * chord can pass under a rising surface between them.
+   */
+  private carveConnectorRamp(
+    waypoints: Array<{ x: number; y: number }>,
+    waterY: number,
+    radius: number,
+    seedKey: number,
+  ): Array<{ x: number; y: number }> | null {
+    const samples: Array<{ x: number; y: number }> = [];
+    for (let s = 0; s + 1 < waypoints.length; s += 1) {
+      const a = waypoints[s];
+      const b = waypoints[s + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const count = Math.max(1, Math.ceil(len / 7));
+      for (let k = 0; k <= count; k += 1) {
+        const t = k / count;
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t;
+        if (y > waterY - radius - 60 || this.belowSurface(x, y, radius) > y) return null;
+        samples.push({ x, y });
+      }
+    }
+    // Seed mixes the target cell so each connector gets its own bite pattern.
+    const biteRng = mulberry32((this.seed ^ 0xb0e5 ^ seedKey) >>> 0);
+    let carveStep = 0;
+    for (const { x, y } of samples) {
+      this.carve(x, y, radius);
+      this.generationCuts.push({ x, y, radius });
+      // Ceiling bites like the tunnels: ragged top, walkable floor.
+      carveStep += 1;
+      if (carveStep % 4 === 0 && biteRng() < 0.65) {
+        const rr = 5 + biteRng() * 6;
+        const bx = x + (biteRng() - 0.5) * radius;
+        const by = y - radius + rr * 0.4;
+        if (this.belowSurface(bx, by, rr) <= by) {
+          this.carve(bx, by, rr);
+          this.generationCuts.push({ x: bx, y: by, radius: rr });
+        }
+      }
+    }
+    return samples;
   }
 
   surfaceY(x: number): number {
@@ -520,6 +670,12 @@ export class Terrain {
    * enters at a mouth, follows the ramp and fills the tunnel it feeds,
    * instead of every generation cut glowing equally. Island has no shafts
    * and returns all -1.
+   *
+   * Generation-cut air cells are also seeds (distance 0): the mouth flood
+   * alone breaks where a ramp cell sits above the local surface line or a
+   * tunnel segment joins the ramp diagonally, leaving deep cave air at -1
+   * where sight classification would wrongly stay on the surface rule.
+   * Runtime blast carves are not generation cuts, so open craters stay -1.
    */
   entranceDistances(): Int32Array {
     const dist = new Int32Array(COLS * ROWS).fill(-1);
@@ -539,6 +695,23 @@ export class Terrain {
           queue[tail++] = i;
         }
         break;
+      }
+    }
+    for (const cut of this.generationCuts) {
+      const cx0 = Math.max(0, Math.floor((cut.x - cut.radius) / CELL));
+      const cx1 = Math.min(COLS - 1, Math.floor((cut.x + cut.radius) / CELL));
+      const cy0 = Math.max(0, Math.floor((cut.y - cut.radius) / CELL));
+      const cy1 = Math.min(ROWS - 1, Math.floor((cut.y + cut.radius) / CELL));
+      for (let cy = cy0; cy <= cy1; cy += 1) {
+        for (let cx = cx0; cx <= cx1; cx += 1) {
+          const i = cy * COLS + cx;
+          if (dist[i] !== -1 || this.mask[i] !== 0) continue;
+          const dx = cx * CELL + CELL / 2 - cut.x;
+          const dy = cy * CELL + CELL / 2 - cut.y;
+          if (dx * dx + dy * dy > cut.radius * cut.radius) continue;
+          dist[i] = 0;
+          queue[tail++] = i;
+        }
       }
     }
     while (head < tail) {
@@ -570,6 +743,11 @@ export class Terrain {
     return this.mask[cy * COLS + cx] === 1;
   }
 
+  /** Voxel line of sight through this terrain, capped at maxRange. */
+  lineOfSight(ax: number, ay: number, bx: number, by: number, maxRange = Infinity): boolean {
+    return hasLineOfSight((px, py) => this.isSolid(px, py), ax, ay, bx, by, maxRange);
+  }
+
   /** First solid y at x, scanning down from fromY for maxDown px. */
   groundY(x: number, fromY: number, maxDown = 260): number | null {
     if (x < 0 || x >= WORLD_W) return null;
@@ -592,6 +770,7 @@ export class Terrain {
   }
 
   carve(x: number, y: number, radius: number): void {
+    this.revision += 1;
     const r2 = radius * radius;
     for (let cy = 0; cy < ROWS; cy += 1) {
       const wy = cy * CELL + CELL / 2;

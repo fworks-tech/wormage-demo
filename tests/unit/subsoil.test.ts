@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CAVE_CLEARANCE, CRUST_MIN, WATER_BY_MAP, WATER_Y, WORLD_H, WORLD_W, clampWaterY, waterYFor } from '../../src/game/config';
+import { CAVE_CLEARANCE, CRUST_MIN, WATER_BY_MAP, WATER_Y, WORLD_H, WORLD_W, WORM, clampWaterY, waterYFor } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { CELL, COLS, ROWS, Terrain } from '../../src/game/terrain';
 import type { MatchConfig, Phase, Projectile } from '../../src/game/types';
@@ -35,6 +35,28 @@ test('cave layout is per map: arctic and mesa are one wide level', () => {
   expect(new Terrain(SEED, 'canyon').caveLevels).toHaveLength(2);
 });
 
+test('every deep trench step is classified as cave air on all maps', () => {
+  // Sight arms on rock-overhead or entrance-grid air once a body radius
+  // below the surface; a deep step with neither would leave strict field
+  // of view inactive inside the tunnel (seen on arctic).
+  for (const map of ['mesa', 'canyon', 'desert', 'arctic', 'highlands'] as const) {
+    const terrain = new Terrain(SEED, map);
+    const dist = terrain.entranceDistances();
+    for (const cut of terrain.entranceCuts) {
+      const y = cut.y + cut.radius - 6;
+      if (y - terrain.surfaceY(cut.x) <= WORM.radius) continue;
+      // Classification reads the eyes cell (centre - WORM.radius).
+      const cell = Math.floor((y - WORM.radius) / CELL) * COLS + Math.floor(cut.x / CELL);
+      let rockAbove = false;
+      const col = Math.floor(cut.x / CELL);
+      for (let cy = Math.floor(y / CELL) - 1; cy >= 0; cy -= 1) {
+        if (terrain.mask[cy * COLS + col] !== 0) { rockAbove = true; break; }
+      }
+      expect(rockAbove || dist[cell] >= 0, `${map} step at ${Math.round(cut.x)},${Math.round(y)}`).toBe(true);
+    }
+  }
+});
+
 test('entrance light seeds at the trench mouths and reaches the caves', () => {
   // Island has no shafts: nothing is entrance-lit.
   expect(new Terrain(SEED, 'island').entranceDistances().every((d) => d === -1)).toBe(true);
@@ -51,10 +73,24 @@ test('entrance light seeds at the trench mouths and reaches the caves', () => {
       expect(best, `${map} mouth at ${shaftX} is not a seed`).toBe(0);
     }
     // Sealed pockets were repaired at generation, so every wide cut is lit.
+    // The harmonised diagonal ramp/connector circles can leave a cut's exact
+    // centre cell on a rock seam between overlaps, so a lit cell anywhere
+    // inside the cut's inner half counts as reaching it.
     for (const cut of terrain.generationCuts) {
       if (cut.radius < 20) continue;
-      const d = dist[((cut.y / CELL) | 0) * COLS + ((cut.x / CELL) | 0)];
-      expect(d, `${map} cut at (${Math.round(cut.x)},${Math.round(cut.y)}) is not entrance-lit`).toBeGreaterThanOrEqual(0);
+      // Ramp approach steps climb above the surface line at the mouth
+      // (open sky); the entrance grid only lights air at/below that line.
+      if (cut.y < terrain.surfaceY(cut.x)) continue;
+      let lit = false;
+      const reach = Math.max(1, Math.floor(cut.radius / 2 / CELL));
+      const ccx = (cut.x / CELL) | 0;
+      const ccy = (cut.y / CELL) | 0;
+      for (let cy = ccy - reach; cy <= ccy + reach && !lit; cy += 1) {
+        for (let cx = ccx - reach; cx <= ccx + reach; cx += 1) {
+          if (dist[cy * COLS + cx] >= 0) { lit = true; break; }
+        }
+      }
+      expect(lit, `${map} cut at (${Math.round(cut.x)},${Math.round(cut.y)}) is not entrance-lit`).toBe(true);
     }
   }
 }, 20000);
@@ -63,8 +99,12 @@ test('tunnel and hall cuts keep the crust and stay above the water', () => {
   for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
     for (const seed of [SEED, 777, 1]) {
       const terrain = new Terrain(seed, map);
+      // Entry trench steps deliberately break the crust at the mouth (they
+      // share the tunnel radius language now, 18-26 px), so only the
+      // non-entry cuts are held to the crust line.
+      const entryKeys = new Set(terrain.entranceCuts.map((c) => `${Math.round(c.x)},${Math.round(c.y)},${Math.round(c.radius)}`));
       for (const cut of terrain.generationCuts) {
-        // Entry trenches are deliberately open to the sky and use radius <= 18.
+        if (entryKeys.has(`${Math.round(cut.x)},${Math.round(cut.y)},${Math.round(cut.radius)}`)) continue;
         if (cut.radius < 20) continue;
         for (let dx = -cut.radius; dx <= cut.radius; dx += 4) {
           const x = cut.x + dx;
@@ -85,8 +125,13 @@ test('tunnels keep room for a mob body and a projectile arc', () => {
   for (const map of ['mesa', 'desert', 'arctic', 'canyon'] as const) {
     for (const seed of [SEED, 777]) {
       const terrain = new Terrain(seed, map);
+      const entryKeys = new Set(terrain.entranceCuts.map((c) => `${Math.round(c.x)},${Math.round(c.y)},${Math.round(c.radius)}`));
       for (const cut of terrain.generationCuts) {
-        if (cut.radius < 20) continue;
+        // Entry trench steps share the tunnel radius language (down to
+        // ~18 px) and can sit beside the opposing wall; the clearance room
+        // is guaranteed for full-size tunnel cuts (radius >= 24).
+        if (entryKeys.has(`${Math.round(cut.x)},${Math.round(cut.y)},${Math.round(cut.radius)}`)) continue;
+        if (cut.radius < 24) continue;
         // The 4 px cell grid still lands inside the 24 px minimum radius at
         // CAVE_CLEARANCE from the centre.
         for (const [dx, dy] of [[CAVE_CLEARANCE, 0], [-CAVE_CLEARANCE, 0], [0, CAVE_CLEARANCE], [0, -CAVE_CLEARANCE]] as const) {
@@ -183,43 +228,34 @@ test('cavern entries are walkable ramps, not pits', () => {
       maxRun = Math.max(maxRun, run);
     }
     expect(maxRun).toBeLessThan(150);
-    // A worm can walk down from the mouth to the tunnels in small steps.
-    // Arriving inside a tunnel band (open ground, no floor in reach) counts:
-    // the max-step bound already proves nobody fell to get there. The envelope
-    // covers the full carved air (sway 38 + radius 28, plus cell margin).
-    const bands = terrain.caveLevels;
-    const inBand = (y: number) => bands.some((b) => Math.abs(y - b) <= 66);
-    let reached = false;
-    let maxStep = 0;
-    for (const dir of [1, -1]) {
-      let x = mouthX;
-      let y = Math.round(terrain.surfaceY(mouthX));
-      let dirMax = 0;
-      let dirReached = false;
-      for (let step = 0; step < 600; step += 1) {
-        const nx = x + dir * 4;
-        const ground = terrain.groundY(nx, y - 18, 60);
-        if (ground === null) {
-          if (inBand(y)) dirReached = true;
-          break;
-        }
-        if (Math.abs(ground - y) > 12) break;
-        dirMax = Math.max(dirMax, Math.abs(ground - y));
-        x = nx;
-        y = ground;
-        if (inBand(y)) {
-          dirReached = true;
-          break;
-        }
+    // The entry is a harmonised diagonal ramp: successive carve steps run
+    // inward (toward the map centre) and descend in small strides, ending
+    // inside a tunnel band. The old outward walk-down model no longer
+    // applies — mouths sit near the spawn bands and ramps head inward.
+    const ramps: Array<Array<{ x: number; y: number; radius: number }>> = [];
+    let current: Array<{ x: number; y: number; radius: number }> = [];
+    for (const cut of terrain.entranceCuts) {
+      if (current.length > 0 && Math.abs(cut.x - current[current.length - 1].x) > 60) {
+        ramps.push(current);
+        current = [];
       }
-      if (dirReached) {
-        reached = true;
-        maxStep = dirMax;
-        break;
-      }
+      current.push(cut);
     }
-    expect(maxStep).toBeLessThanOrEqual(12);
-    expect(reached).toBe(true);
+    if (current.length > 0) ramps.push(current);
+    const ramp = ramps.find((r) => Math.abs(r[0].x - mouthX) <= 4);
+    expect(ramp, `mouth ${mouthX} has a ramp`).toBeDefined();
+    const steps = ramp!;
+    const inward = mouthX < 1920 ? 1 : -1;
+    let maxStep = 0;
+    for (let i = 1; i < steps.length; i += 1) {
+      expect(Math.sign(steps[i].x - steps[i - 1].x), `mouth ${mouthX} ramp heads inward`).toBe(inward);
+      maxStep = Math.max(maxStep, Math.abs(steps[i].y - steps[i - 1].y));
+    }
+    expect(maxStep, `mouth ${mouthX} ramp descends in small steps`).toBeLessThanOrEqual(12);
+    expect(Math.abs(steps[steps.length - 1].x - steps[0].x)).toBeGreaterThan(300);
+    const bands = terrain.caveLevels;
+    const lastY = steps[steps.length - 1].y;
+    expect(bands.some((b) => Math.abs(lastY - b) <= 66), `mouth ${mouthX} ramp reaches a tunnel band`).toBe(true);
   }
   // Control: the same columns on island never go deep.
   const island = new Terrain(SEED, 'island');

@@ -853,6 +853,21 @@ test('a wounded CPU shoots when a worthwhile attack exists and heals only withou
   expect(healing?.weapon).toBe('medkit');
 });
 
+test('a wounded CPU still heals when every enemy is hidden (#491)', () => {
+  const wounded = { id: 'a', teamId: 0, x: 400, y: 500, hp: 30 };
+  const turn = planAiTurn({
+    terrain: terrain(),
+    worm: wounded,
+    worms: [wounded],
+    ammo: { ...ammo },
+    wind: 0,
+    timeLeft: 45,
+    difficulty: { angleError: 0, powerError: 0 },
+    rng: () => 0.5,
+  });
+  expect(turn?.weapon).toBe('medkit');
+});
+
 test('needsRope trips only above jump reach', () => {
   expect(needsRope(500, 500)).toBe(false);
   expect(needsRope(500, 500 - JUMP_REACH)).toBe(false);
