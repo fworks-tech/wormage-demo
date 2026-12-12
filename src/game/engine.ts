@@ -349,31 +349,37 @@ export class GameEngine {
    * the worm, capped at SIGHT.range — the same path a projectile travels,
    * around bends, never through rock. (Straight-line LOS would hide a mob
    * just past a floor lip that an arced shot can still reach.) Cached until
-   * the worm moves 12 px or the terrain changes, without any memory.
+   * the worm moves 4 px or the terrain changes, without any memory; cached
+   * corridor hits shrink their range by the observer's movement since the
+   * cache origin, so a target cached at the range edge cannot survive the
+   * worm stepping away from it.
    */
   canActiveSee(x: number, y: number): boolean {
     const worm = this.activeWorm;
     if (!worm) return true;
     let cache = this.sightCache;
-    if (!cache || cache.wormId !== worm.id || cache.revision !== this.terrain.revision || Math.hypot(worm.x - cache.x, worm.y - cache.y) > 12) {
+    if (!cache || cache.wormId !== worm.id || cache.revision !== this.terrain.revision || Math.hypot(worm.x - cache.x, worm.y - cache.y) > 4) {
       cache = { wormId: worm.id, x: worm.x, y: worm.y, revision: this.terrain.revision, cells: new Map(), corridor: null };
       this.sightCache = cache;
     }
     const key = ((y / CELL) | 0) * COLS + ((x / CELL) | 0);
-    const seen = cache.cells.get(key);
-    if (seen !== undefined) return seen;
-    let visible: boolean;
     const depth = worm.y - this.terrain.surfaceY(worm.x);
     // Same gate as the renderer's sight latch, minus its mouth-distance
     // margin: below the surface line the corridor BFS decides, in every
     // state (grounded, jumping, falling) — never a straight-line fallback
-    // that would hide a mob past a bend the darkness circle covers.
+    // that would hide a mob past a bend the darkness circle covers. The
+    // corridor array is indexed directly (no per-cell memo), so results
+    // always reflect the current position's margin.
     if (depth > WORM.radius) {
       if (!cache.corridor) cache.corridor = this.corridorDistances(worm);
-      visible = key >= 0 && key < cache.corridor.length && cache.corridor[key] >= 0;
-    } else {
-      visible = this.canWormSee(worm, x, y);
+      const moved = Math.hypot(worm.x - cache.x, worm.y - cache.y);
+      const limit = Math.ceil(SIGHT.range / CELL) - Math.ceil((moved * 1.5) / CELL);
+      const d = key >= 0 && key < cache.corridor.length ? cache.corridor[key] : -1;
+      return d >= 0 && d <= limit;
     }
+    const seen = cache.cells.get(key);
+    if (seen !== undefined) return seen;
+    const visible = this.canWormSee(worm, x, y);
     cache.cells.set(key, visible);
     return visible;
   }
@@ -381,7 +387,7 @@ export class GameEngine {
   /** Air-cell BFS distance from the worm's eyes, capped at SIGHT.range. */
   private corridorDistances(worm: Worm): Int32Array {
     const dist = (this.corridorDistBuf ??= new Int32Array(COLS * ROWS)).fill(-1);
-    const maxSteps = Math.ceil(SIGHT.range / CELL) + 2;
+    const maxSteps = Math.ceil(SIGHT.range / CELL);
     const queue = (this.corridorQueueBuf ??= new Int32Array(COLS * ROWS));
     let head = 0;
     let tail = 0;

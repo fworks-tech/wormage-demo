@@ -77,6 +77,8 @@ describe('player corridor sight (#491)', () => {
 });
 
 describe('CPU target filtering (#491)', () => {
+  const aiScopeIds = (engine: GameEngine, ai: unknown): string[] =>
+    (engine as unknown as { aiScopeWorms: (w: unknown) => Array<{ id: string }> }).aiScopeWorms(ai).map((w) => w.id);
   function bury(engine: GameEngine, x: number, y: number) {
     // A rock ceiling makes the point subsoil, where sight is gated (#491).
     engine.terrain.mask[Math.floor((y - 40) / CELL) * COLS + Math.floor(x / CELL)] = 1;
@@ -100,7 +102,7 @@ describe('CPU target filtering (#491)', () => {
 
   test('a visible enemy is a target', () => {
     const { engine, ai, enemy } = scenario();
-    expect((engine as any).aiScopeWorms(ai).map((w: { id: string }) => w.id)).toContain(enemy.id);
+    expect(aiScopeIds(engine, ai)).toContain(enemy.id);
   });
 
   test('an enemy behind rock is not a target', () => {
@@ -108,7 +110,7 @@ describe('CPU target filtering (#491)', () => {
     const row = Math.floor((300 - 11) / CELL);
     const col = Math.floor(750 / CELL);
     engine.terrain.mask[row * COLS + col] = 1;
-    expect((engine as any).aiScopeWorms(ai).map((w: { id: string }) => w.id)).not.toContain(enemy.id);
+    expect(aiScopeIds(engine, ai)).not.toContain(enemy.id);
   });
 
   test('a surface enemy behind a hill stays a target', () => {
@@ -118,20 +120,20 @@ describe('CPU target filtering (#491)', () => {
     const row = Math.floor((300 - 11) / CELL);
     const col = Math.floor(750 / CELL);
     engine.terrain.mask[row * COLS + col] = 1;
-    expect((engine as any).aiScopeWorms(ai).map((w: { id: string }) => w.id)).toContain(enemy.id);
+    expect(aiScopeIds(engine, ai)).toContain(enemy.id);
   });
 
   test('a surface worm cannot target a subsoil enemy even through open air', () => {
     const { engine, ai, enemy } = scenario();
     engine.terrain.mask.fill(0);
     bury(engine, enemy.x, enemy.y);
-    expect((engine as any).aiScopeWorms(ai).map((w: { id: string }) => w.id)).not.toContain(enemy.id);
+    expect(aiScopeIds(engine, ai)).not.toContain(enemy.id);
   });
 
   test('an enemy beyond sight range is not a target', () => {
     const { engine, ai, enemy } = scenario();
     enemy.x = ai.x + SIGHT.range + 20;
     bury(engine, enemy.x, enemy.y);
-    expect((engine as any).aiScopeWorms(ai).map((w: { id: string }) => w.id)).not.toContain(enemy.id);
+    expect(aiScopeIds(engine, ai)).not.toContain(enemy.id);
   });
 });
