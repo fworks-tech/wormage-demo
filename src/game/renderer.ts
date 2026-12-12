@@ -1322,12 +1322,14 @@ export class ArenaRenderer {
     // from the surface as a hint that a cave opens there. Unlike cave motes
     // they may show above the surface line and ignore canActiveSee — the
     // signal only has a job while the player is looking for the entrance.
-    // Homes sit on the ramp steps themselves: clustering them at the mouth
-    // point leaves a slope-cut entrance (mouth at the foot of a hill) looking
-    // like a pile at the tip.
+    // Homes sit on the ramp steps themselves near the mouth (within 30px of
+    // the surface line): clustering them at the mouth point leaves a
+    // slope-cut entrance (mouth at the foot of a hill) looking like a pile
+    // at the tip, but deeper steps would glow inside the hidden descent.
     for (const shaftX of terrain.shafts) {
       const steps = terrain.entranceCuts.filter(
-        (cut) => Math.abs(cut.x - shaftX) < 700 && cut.y > terrain.surfaceY(cut.x) - 30,
+        (cut) => Math.abs(cut.x - shaftX) < 700 &&
+          cut.y > terrain.surfaceY(cut.x) - 30 && cut.y <= terrain.surfaceY(cut.x) + 30,
       );
       if (steps.length === 0) continue;
       for (let i = 0; i < 28; i += 1) {

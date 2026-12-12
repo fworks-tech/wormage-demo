@@ -1743,14 +1743,26 @@ export class GameEngine {
     return this.terrain.lineOfSight(worm.x, worm.y - WORM.radius, x, y, SIGHT.range);
   }
 
+  /** True when the point (or its eyes cell) is generated cave air. */
+  private inCaveAir(x: number, y: number): boolean {
+    const dist = (this.entranceDistCache ??= this.terrain.entranceDistances());
+    for (const py of [y, y - WORM.radius]) {
+      const cell = (((py / CELL) | 0) * COLS) + ((x / CELL) | 0);
+      if (cell >= 0 && cell < dist.length && dist[cell] >= 0) return true;
+    }
+    return false;
+  }
+
   /**
-   * True when rock lies above this point: it is inside the subsoil, where
-   * sight must pass through an opening. Surface points return false, so
-   * ordinary artillery play keeps its line over the hills.
+   * True inside the subsoil: rock lies above this point, or it is generated
+   * cave air in an open-sky trench (no rock overhead, still underground
+   * sight). Surface points return false, so ordinary artillery play keeps
+   * its line over the hills; a deep open crater stays surface.
    */
   private isSubsoil(x: number, y: number): boolean {
     // Under a floating shelf is still the surface, not the subsoil.
     if (y <= this.terrain.surfaceY(x) + WORM.radius) return false;
+    if (this.inCaveAir(x, y)) return true;
     const col = Math.floor(x / CELL);
     if (col < 0 || col >= COLS) return false;
     for (let cy = Math.floor(y / CELL) - 1; cy >= 0; cy -= 1) {

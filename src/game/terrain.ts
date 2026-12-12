@@ -583,7 +583,6 @@ export class Terrain {
       }
     }
     if (target < 0) return false;
-    // BFS path cells are marked reached only after the ramp actually carves.
     const path: number[] = [];
     for (let i = target; i >= 0; i = parent[i]) path.push(i);
     const centre = (i: number) => ({ x: (i % COLS) * CELL + CELL / 2, y: (((i / COLS) | 0) * CELL) + CELL / 2 });
@@ -601,23 +600,31 @@ export class Terrain {
         y: (from.y + to.y) / 2,
       });
     }
-    if (!this.carveConnectorRamp(waypoints, waterY, radius, target)) return false;
-    for (const i of path) reached[i] = 1;
+    const samples = this.carveConnectorRamp(waypoints, waterY, radius, target);
+    if (!samples) return false;
+    // Mark only cells the carved connector actually connects to reached
+    // air (samples start at the BFS target); BFS path cells can lie far
+    // from the carved polyline when a waypoint detours it.
+    for (const s of samples) {
+      const cx = Math.max(0, Math.min(COLS - 1, Math.floor(s.x / CELL)));
+      const cy = Math.max(0, Math.min(ROWS - 1, Math.floor(s.y / CELL)));
+      reached[cy * COLS + cx] = 1;
+    }
     return true;
   }
 
   /**
    * Carve overlapping circles along a connector polyline, ceiling bites only.
-   * Returns false (carving nothing) if any sample would break the crust:
-   * the BFS checks its endpoints, but a straight chord can pass under a
-   * rising surface between them.
+   * Returns the carved samples, or null (carving nothing) if any sample
+   * would break the crust: the BFS checks its endpoints, but a straight
+   * chord can pass under a rising surface between them.
    */
   private carveConnectorRamp(
     waypoints: Array<{ x: number; y: number }>,
     waterY: number,
     radius: number,
     seedKey: number,
-  ): boolean {
+  ): Array<{ x: number; y: number }> | null {
     const samples: Array<{ x: number; y: number }> = [];
     for (let s = 0; s + 1 < waypoints.length; s += 1) {
       const a = waypoints[s];
@@ -628,7 +635,7 @@ export class Terrain {
         const t = k / count;
         const x = a.x + (b.x - a.x) * t;
         const y = a.y + (b.y - a.y) * t;
-        if (y > waterY - radius - 60 || this.belowSurface(x, y, radius) > y) return false;
+        if (y > waterY - radius - 60 || this.belowSurface(x, y, radius) > y) return null;
         samples.push({ x, y });
       }
     }
@@ -650,7 +657,7 @@ export class Terrain {
         }
       }
     }
-    return true;
+    return samples;
   }
 
   surfaceY(x: number): number {

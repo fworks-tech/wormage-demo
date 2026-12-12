@@ -142,6 +142,21 @@ describe('CPU target filtering (#491)', () => {
     expect(aiScopeIds(engine, ai)).not.toContain(enemy.id);
   });
 
+  test('a CPU worm in an open-sky trench uses bounded LOS, not surface sight', () => {
+    // Arctic seed 4242 trench step: no rock overhead in the worm's column,
+    // but generated cave air — the CPU must look through openings only.
+    const engine = new GameEngine({ turnSeconds: 30, wind: 'off', difficulty: 'veteran', seed: 4242, wormsPerTeam: 1, map: 'arctic' });
+    const ai = engine.teams[1].worms[0];
+    const enemy = engine.teams[0].worms[0];
+    const step = engine.terrain.entranceCuts[6];
+    ai.x = step.x;
+    ai.y = step.y + step.radius - 6;
+    enemy.x = 900;
+    enemy.y = engine.terrain.surfaceY(900);
+    expect(engine.terrain.lineOfSight(ai.x, ai.y - 11, enemy.x, enemy.y, SIGHT.range)).toBe(false);
+    expect(aiScopeIds(engine, ai)).not.toContain(enemy.id);
+  });
+
   test('an enemy beyond sight range is not a target', () => {
     const { engine, ai, enemy } = scenario();
     enemy.x = ai.x + SIGHT.range + 20;
