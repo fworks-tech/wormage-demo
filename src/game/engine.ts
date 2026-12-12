@@ -139,6 +139,8 @@ export class GameEngine {
   /** Reused BFS scratch buffers: corridor rebuilds must not allocate per rebuild. */
   private corridorDistBuf: Int32Array | null = null;
   private corridorQueueBuf: Int32Array | null = null;
+  /** Mouth-distance grid (terrain.entranceDistances), computed once per terrain. */
+  private entranceDistCache: Int32Array | null = null;
   wind = 0;
   timeLeft: number;
   power = 0;
@@ -364,13 +366,19 @@ export class GameEngine {
     }
     const key = ((y / CELL) | 0) * COLS + ((x / CELL) | 0);
     const depth = worm.y - this.terrain.surfaceY(worm.x);
-    // Same gate as the renderer's sight latch, minus its mouth-distance
-    // margin: below the surface line the corridor BFS decides, in every
-    // state (grounded, jumping, falling) — never a straight-line fallback
-    // that would hide a mob past a bend the darkness circle covers. The
-    // corridor array is indexed directly (no per-cell memo), so results
-    // always reflect the current position's margin.
-    if (depth > WORM.radius) {
+    // Same classification as the renderer's sight latch: strict subsoil
+    // (rock overhead) or trench air at mouth-distance >= 4. A blast crater
+    // is open surface play even when deep — depth below the unchanged
+    // surface line alone must not switch a surface worm to corridor sight,
+    // or surface enemies past SIGHT.range would vanish. In the trench the
+    // rule holds in every state (grounded, jumping, falling) — never a
+    // straight-line fallback that would hide a mob past a bend the darkness
+    // circle covers. The corridor array is indexed directly (no per-cell
+    // memo), so results always reflect the current position's margin.
+    const wormCell = (((worm.y / CELL) | 0) * COLS) + ((worm.x / CELL) | 0);
+    const entranceDistances = (this.entranceDistCache ??= this.terrain.entranceDistances());
+    const mouthDist = wormCell >= 0 && wormCell < entranceDistances.length ? entranceDistances[wormCell] : -1;
+    if (depth > WORM.radius && (mouthDist >= 4 || this.isSubsoil(worm.x, worm.y))) {
       if (!cache.corridor) cache.corridor = this.corridorDistances(worm);
       const moved = Math.hypot(worm.x - cache.x, worm.y - cache.y);
       const limit = Math.ceil(SIGHT.range / CELL) - Math.ceil((moved * 1.5) / CELL);

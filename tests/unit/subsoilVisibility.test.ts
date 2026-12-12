@@ -52,6 +52,8 @@ describe('player corridor sight (#491)', () => {
       if (y >= 360) continue;
       engine.terrain.mask[Math.floor(y / CELL) * COLS + col] = 1;
     }
+    // Rock overhead at the worm's column: genuinely underground.
+    engine.terrain.mask[Math.floor(100 / CELL) * COLS + Math.floor(600 / CELL)] = 1;
     const worm = engine.teams[0].worms[0];
     worm.x = 600;
     worm.y = 300;
@@ -68,6 +70,16 @@ describe('player corridor sight (#491)', () => {
   test('a point inside rock is never seen', () => {
     const { engine } = corridorScenario();
     expect(engine.canActiveSee(750, 300)).toBe(false);
+  });
+
+  test('a worm deep in an open surface crater keeps surface sight', () => {
+    const { engine, worm } = corridorScenario();
+    // No trench network and no rock overhead: a blast crater, not subsoil.
+    Object.assign(engine.terrain, { shafts: [] });
+    const col = Math.floor(worm.x / CELL);
+    for (let cy = 0; cy < Math.floor(worm.y / CELL); cy += 1) engine.terrain.mask[cy * COLS + col] = 0;
+    expect(worm.y - engine.terrain.surfaceY(worm.x)).toBeGreaterThan(11);
+    expect(engine.canActiveSee(1800, 300)).toBe(true);
   });
 
   test('a point beyond corridor range around the bend is not seen', () => {

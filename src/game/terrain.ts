@@ -583,12 +583,9 @@ export class Terrain {
       }
     }
     if (target < 0) return false;
-    // BFS path marks the connector cells reached; endpoints collected below.
+    // BFS path cells are marked reached only after the ramp actually carves.
     const path: number[] = [];
-    for (let i = target; i >= 0; i = parent[i]) {
-      reached[i] = 1;
-      path.push(i);
-    }
+    for (let i = target; i >= 0; i = parent[i]) path.push(i);
     const centre = (i: number) => ({ x: (i % COLS) * CELL + CELL / 2, y: (((i / COLS) | 0) * CELL) + CELL / 2 });
     const from = centre(target);
     const to = centre(path[path.length - 1]);
@@ -604,20 +601,24 @@ export class Terrain {
         y: (from.y + to.y) / 2,
       });
     }
-    this.carveConnectorRamp(waypoints, waterY, radius, target);
+    if (!this.carveConnectorRamp(waypoints, waterY, radius, target)) return false;
+    for (const i of path) reached[i] = 1;
     return true;
   }
 
-  /** Carve overlapping circles along a connector polyline, ceiling bites only. */
+  /**
+   * Carve overlapping circles along a connector polyline, ceiling bites only.
+   * Returns false (carving nothing) if any sample would break the crust:
+   * the BFS checks its endpoints, but a straight chord can pass under a
+   * rising surface between them.
+   */
   private carveConnectorRamp(
     waypoints: Array<{ x: number; y: number }>,
     waterY: number,
     radius: number,
     seedKey: number,
-  ): void {
-    // Seed mixes the target cell so each connector gets its own bite pattern.
-    const biteRng = mulberry32((this.seed ^ 0xb0e5 ^ seedKey) >>> 0);
-    let carveStep = 0;
+  ): boolean {
+    const samples: Array<{ x: number; y: number }> = [];
     for (let s = 0; s + 1 < waypoints.length; s += 1) {
       const a = waypoints[s];
       const b = waypoints[s + 1];
@@ -627,22 +628,29 @@ export class Terrain {
         const t = k / count;
         const x = a.x + (b.x - a.x) * t;
         const y = a.y + (b.y - a.y) * t;
-        if (y > waterY - radius - 60) continue;
-        this.carve(x, y, radius);
-        this.generationCuts.push({ x, y, radius });
-        // Ceiling bites like the tunnels: ragged top, walkable floor.
-        carveStep += 1;
-        if (carveStep % 4 === 0 && biteRng() < 0.65) {
-          const rr = 5 + biteRng() * 6;
-          const bx = x + (biteRng() - 0.5) * radius;
-          const by = y - radius + rr * 0.4;
-          if (by - rr >= this.surfaceAt(bx) + 8) {
-            this.carve(bx, by, rr);
-            this.generationCuts.push({ x: bx, y: by, radius: rr });
-          }
+        if (y > waterY - radius - 60 || this.belowSurface(x, y, radius) > y) return false;
+        samples.push({ x, y });
+      }
+    }
+    // Seed mixes the target cell so each connector gets its own bite pattern.
+    const biteRng = mulberry32((this.seed ^ 0xb0e5 ^ seedKey) >>> 0);
+    let carveStep = 0;
+    for (const { x, y } of samples) {
+      this.carve(x, y, radius);
+      this.generationCuts.push({ x, y, radius });
+      // Ceiling bites like the tunnels: ragged top, walkable floor.
+      carveStep += 1;
+      if (carveStep % 4 === 0 && biteRng() < 0.65) {
+        const rr = 5 + biteRng() * 6;
+        const bx = x + (biteRng() - 0.5) * radius;
+        const by = y - radius + rr * 0.4;
+        if (this.belowSurface(bx, by, rr) <= by) {
+          this.carve(bx, by, rr);
+          this.generationCuts.push({ x: bx, y: by, radius: rr });
         }
       }
     }
+    return true;
   }
 
   surfaceY(x: number): number {

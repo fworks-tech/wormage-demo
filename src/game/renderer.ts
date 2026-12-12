@@ -1214,6 +1214,9 @@ export class ArenaRenderer {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.size += p.growth * dt;
+        // Out-of-sight particles still age out, just do not draw: an unseen
+        // explosion behind cave rock must not leak through the darkness.
+        if (!this.engine.canActiveSee(p.x, p.y)) continue;
         const alpha = Math.max(0, p.life / p.maxLife);
         if (p.shape === 'ring') {
           g.circle(p.x, p.y, p.size).stroke({ width: 3, color: p.color, alpha: alpha * 0.8 });
@@ -1236,6 +1239,7 @@ export class ArenaRenderer {
     } else {
       // keep rendering current particles without integrating
       for (const p of this.particles) {
+        if (!this.engine.canActiveSee(p.x, p.y)) continue;
         const alpha = Math.max(0, p.life / p.maxLife);
         if (p.shape === 'ring') {
           g.circle(p.x, p.y, p.size).stroke({ width: 3, color: p.color, alpha: alpha * 0.8 });

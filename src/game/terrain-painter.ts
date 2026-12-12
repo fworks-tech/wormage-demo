@@ -330,6 +330,16 @@ export class TerrainPainter {
     rng: () => number,
     palette: (typeof MAP_SCENE_TOKENS)[keyof typeof MAP_SCENE_TOKENS],
   ): void {
+    // Solid backdrop never paints shelves: they sit above the surface line,
+    // and carve() is a no-op in solid mode, so a painted copy would survive
+    // the blast that destroys the shelf as a ghost platform. Still consume
+    // the blade loop's rng draws (3 per blade) so later texture matches.
+    if (this.options.solid) {
+      for (let dx = -s.rx + 9; dx < s.rx - 6; dx += 13) {
+        rng(); rng(); rng();
+      }
+      return;
+    }
     const ctx = this.ctx;
     const soil = ctx.createLinearGradient(s.x, s.y - s.ry, s.x, s.y + s.ry);
     soil.addColorStop(0, readCssColor(palette.shelfSoil[0]));
