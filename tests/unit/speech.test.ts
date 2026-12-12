@@ -837,7 +837,7 @@ describe('engine speech events', () => {
       engine.mobs.splice(0);
       const shooter = engine.teams[0].worms[0];
       const target = engine.teams[1].worms[0];
-      const ground = engine.terrain.groundY(1500, 0, 2000) ?? 500;
+      const ground = engine.terrain.surfaceGroundY(1500) ?? 500;
       shooter.x = 1500;
       shooter.y = ground - 10;
       shooter.vx = 0;

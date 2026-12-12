@@ -51,6 +51,17 @@ export function clampWaterY(level: number, worldH = WORLD_H): number {
 /** Minimum solid ground kept between the surface and any cavern roof, in px. */
 export const CRUST_MIN = 48;
 
+/** Seed-generated floating shelves (#502): count range and layer heights. */
+export const SHELF_GEN = {
+  minCount: 6,
+  maxCount: 8,
+  lowerY: [298, 346] as const,
+  upperY: [172, 206] as const,
+  minTopY: 124,
+  surfaceGap: 75,
+  xMargin: 180,
+} as const;
+
 /** Minimum horizontal gap between teams spawned in the caverns, in px. */
 export const CAVE_TEAM_GAP = 240;
 

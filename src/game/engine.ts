@@ -260,7 +260,7 @@ export class GameEngine {
             if (this.clearOfShafts(x)) break;
             x = Math.round(spawnStart + i * spacing + nudge);
           }
-          y = this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
+          y = this.terrain.surfaceGroundY(x) ?? 470;
         }
         worms.push({
           id: `t${teamIndex}-w${i}`,
@@ -1019,7 +1019,7 @@ export class GameEngine {
 
   private spawnLoot(): void {
     const rng = this.rng;
-    const ground = (x: number) => this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
+    const ground = (x: number) => this.terrain.surfaceGroundY(x) ?? 470;
     // Keep loot clear of worm spawn bands so mines cannot arm on turn 1.
     const clearX = (minDist: number) => {
       for (let tries = 0; tries < 40; tries += 1) {
@@ -1190,7 +1190,7 @@ export class GameEngine {
 
   private spawnMobs(): void {
     const rng = this.rng;
-    const ground = (x: number) => this.terrain.groundY(x, 120, this.terrain.waterY - 120) ?? 470;
+    const ground = (x: number) => this.terrain.surfaceGroundY(x) ?? 470;
     const teamSize = this.config.wormsPerTeam ?? 3;
     const count = teamSize * 4;
     const center = WORLD_W / 2;
@@ -1233,7 +1233,7 @@ export class GameEngine {
    * when a shallower interior is too low at this x.
    */
   private tunnelFloorsAt(x: number): number[] {
-    const surface = this.terrain.groundY(x, 120, this.terrain.waterY - 120);
+    const surface = this.terrain.surfaceGroundY(x);
     if (surface === null) return [];
     const floors: number[] = [];
     let inAir = false;

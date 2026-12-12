@@ -650,7 +650,7 @@ test('shotgun pellets directly damage a mob at close range', () => {
   const engine = new GameEngine(config);
   engine.mobs.splice(0);
   const shooter = engine.teams[0].worms[0];
-  const ground = engine.terrain.groundY(1500, 0, 2000) ?? 500;
+  const ground = engine.terrain.surfaceGroundY(1500) ?? 500;
   shooter.x = 1500;
   shooter.y = ground - 10;
   shooter.vx = 0;
@@ -710,7 +710,7 @@ test('the CPU shoots an adjacent mob instead of idling (report 1654c9da)', () =>
   engine.mobs.splice(0);
   engine.loot.splice(0);
   const cpuX = 1500;
-  const cpuGround = engine.terrain.groundY(cpuX, 0, 2000) ?? 500;
+  const cpuGround = engine.terrain.surfaceGroundY(cpuX) ?? 500;
   const cpu = engine.teams[1].worms[0];
   cpu.x = cpuX;
   cpu.y = cpuGround - 10;
@@ -719,7 +719,7 @@ test('the CPU shoots an adjacent mob instead of idling (report 1654c9da)', () =>
   cpu.onGround = true;
   cpu.hp = 100;
   const foeX = cpuX + 1500;
-  const foeGround = engine.terrain.groundY(foeX, 0, 2000) ?? 500;
+  const foeGround = engine.terrain.surfaceGroundY(foeX) ?? 500;
   const foe = engine.teams[0].worms[0];
   foe.x = foeX;
   foe.y = foeGround - 10;
@@ -728,7 +728,7 @@ test('the CPU shoots an adjacent mob instead of idling (report 1654c9da)', () =>
   foe.onGround = true;
   // Mob at melee range behind the CPU, away from the enemy worm.
   const mobX = cpuX - 40;
-  const mobGround = engine.terrain.groundY(mobX, 0, 2000) ?? 500;
+  const mobGround = engine.terrain.surfaceGroundY(mobX) ?? 500;
   engine.mobs.push({
     id: 1,
     x: mobX,

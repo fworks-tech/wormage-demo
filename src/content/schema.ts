@@ -28,7 +28,6 @@ export const MapThemeSchema = z.enum(['island', 'mesa', 'canyon', 'desert', 'arc
 export const MapParamsSchema = z.object({
   roughness: z.number().min(0).max(2).default(1),
   waterLevel: z.number().min(0.3).max(0.95).default(0.92),
-  shelfCount: z.number().int().min(0).max(6).default(2),
   caveDensity: z.number().min(0).max(1).default(0.3),
   symmetry: z.boolean().default(false),
 });
@@ -36,7 +35,7 @@ export const MapParamsSchema = z.object({
 export const MapSchema = z.object({
   id: z.string().min(1),
   theme: MapThemeSchema,
-  params: MapParamsSchema.default({ roughness: 1, waterLevel: 0.92, shelfCount: 2, caveDensity: 0.3, symmetry: false }),
+  params: MapParamsSchema.default({ roughness: 1, waterLevel: 0.92, caveDensity: 0.3, symmetry: false }),
   chunks: z.number().int().min(1).max(9).default(1),
 });
 

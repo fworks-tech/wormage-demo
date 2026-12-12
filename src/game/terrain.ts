@@ -1,4 +1,4 @@
-import { CRUST_MIN, MOB, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
+import { CRUST_MIN, MOB, SHELF_GEN, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
 import type { MapId } from './types';
 
 export const CELL = 4;
@@ -40,11 +40,68 @@ export interface TerrainChamber {
   width: number;
 }
 
-/** Two floating shelves give the arena vertical play. */
-const SHELVES: ReadonlyArray<Readonly<TerrainShelf>> = [
-  { x: WORLD_W * 0.33, y: 330, rx: 118, ry: 20 },
-  { x: WORLD_W * 0.67, y: 286, rx: 96, ry: 17 },
-];
+/**
+ * Seed-generated floating shelves (#502): 6-8 per map in two layers (lower
+ * band, upper layer ~110-150 px above it — rope-reachable from below, not
+ * jumpable). Slots per layer keep count/spacing deterministic; x keeps clear
+ * of the trench-mouth bands (0.14-0.22 / 0.78-0.86) and the shelf bottom
+ * keeps ≥75 px of air over the highest surface point in its span.
+ * Separate RNG stream so noise/cosmetic draws never shift.
+ */
+function generateShelves(seed: number, surfaceAt: (x: number) => number): TerrainShelf[] {
+  const rng = mulberry32((seed ^ 0x5e1f) >>> 0);
+  const count = SHELF_GEN.minCount + Math.floor(rng() * (SHELF_GEN.maxCount - SHELF_GEN.minCount + 1));
+  const layers = [Math.ceil(count / 2), Math.floor(count / 2)];
+  // Whole span clear of the trench-mouth bands, not just the centre: a shelf
+  // centred beside a mouth but extending over it shades the ramp entrance.
+  const overlapsTrench = (x: number, rx: number) =>
+    (x - rx < WORLD_W * 0.23 && x + rx > WORLD_W * 0.13) || (x - rx < WORLD_W * 0.87 && x + rx > WORLD_W * 0.77);
+  // Highest surface point across the span, sampled every ~32px so a peak
+  // between samples cannot break the air gap surfaceGroundY relies on.
+  const minSurfaceInSpan = (x: number, rx: number) => {
+    let min = Infinity;
+    for (let sx = x - rx; sx <= x + rx; sx += 32) min = Math.min(min, surfaceAt(sx));
+    return Math.min(min, surfaceAt(x + rx));
+  };
+  const fits = (layer: number, x: number, rx: number, ry: number, y: number) =>
+    !overlapsTrench(x, rx) && y - ry >= SHELF_GEN.minTopY && y + ry <= minSurfaceInSpan(x, rx) - SHELF_GEN.surfaceGap;
+  const shelves: TerrainShelf[] = [];
+  for (let layer = 0; layer < 2; layer += 1) {
+    const n = layers[layer];
+    const [yLo, yHi] = layer === 0 ? SHELF_GEN.lowerY : SHELF_GEN.upperY;
+    const spanLo = SHELF_GEN.xMargin;
+    const spanHi = WORLD_W - SHELF_GEN.xMargin;
+    for (let i = 0; i < n; i += 1) {
+      const slotLo = spanLo + ((spanHi - spanLo) * i) / n;
+      const slotHi = spanLo + ((spanHi - spanLo) * (i + 1)) / n;
+      let placed = false;
+      for (let attempt = 0; attempt < 30 && !placed; attempt += 1) {
+        const x = slotLo + rng() * (slotHi - slotLo);
+        const rx = 78 + rng() * 52;
+        const ry = 16 + rng() * 6;
+        const y = yLo + rng() * (yHi - yLo);
+        if (!fits(layer, x, rx, ry, y)) continue;
+        shelves.push({ x, y, rx, ry });
+        placed = true;
+      }
+      if (!placed) {
+        // Structural fallback: smallest shelf at the layer's low edge,
+        // shrunk and shifted to slot positions until it fits — count never
+        // depends on retry luck.
+        const y = yLo + 16;
+        for (const x of [slotLo + 60, slotHi - 60, (slotLo + slotHi) / 2]) {
+          for (let rx = 78; rx >= 40 && !placed; rx -= 19) {
+            if (!fits(layer, x, rx, 16, y)) continue;
+            shelves.push({ x, y, rx, ry: 16 });
+            placed = true;
+          }
+          if (placed) break;
+        }
+      }
+    }
+  }
+  return shelves;
+}
 
 /** Noise octaves island generation consumes before any cosmetic pass. */
 const NOISE_POINTS = [7, 16, 42] as const;
@@ -121,7 +178,7 @@ export class Terrain {
   /** Mask revision: bumped on every carve so sight caches can invalidate. */
   revision = 0;
   readonly mask = new Uint8Array(COLS * ROWS);
-  readonly shelves: ReadonlyArray<Readonly<TerrainShelf>> = SHELVES;
+  readonly shelves: ReadonlyArray<Readonly<TerrainShelf>>;
   readonly seed: number;
   readonly theme: string;
   /** Sea level for this map; everything gameplay reads about water derives from it. */
@@ -188,6 +245,7 @@ export class Terrain {
 
     const layout = caveFor(theme);
     this.caveLevels = layout.levels.map((offset) => waterY - offset).filter((level) => level > 300);
+    this.shelves = generateShelves(this.seed, this.surfaceAt);
 
     // Nothing below the water line is solid: the painter erases that area, so
     // a solid seabed let worms stand on ground that was never drawn (and never
@@ -665,6 +723,17 @@ export class Terrain {
   }
 
   /**
+   * First solid at/below the generation surface line, skipping floating
+   * shelves above it (#502): spawn and tunnel probes must land on the real
+   * ground, never on a shelf top. Generation keeps ≥75 px of air between a
+   * shelf bottom and the surface, so starting 40 px above the line is
+   * safely underneath every shelf.
+   */
+  surfaceGroundY(x: number): number | null {
+    return this.groundY(x, Math.max(0, this.surfaceY(x) - 40), this.waterY);
+  }
+
+  /**
    * Cell distance from the trench mouths through connected cave air
    * (-1 = not reached). The renderer fades the cave glow with it so light
    * enters at a mouth, follows the ramp and fills the tunnel it feeds,
@@ -763,7 +832,7 @@ export class Terrain {
   randomGroundX(rng: () => number, minX: number, maxX: number): { x: number; y: number } {
     for (let i = 0; i < 60; i += 1) {
       const x = minX + rng() * (maxX - minX);
-      const y = this.groundY(x, 120, this.waterY - 120);
+      const y = this.surfaceGroundY(x);
       if (y !== null && y < this.waterY - 40) return { x, y };
     }
     return { x: (minX + maxX) / 2, y: 480 };
