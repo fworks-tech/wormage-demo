@@ -1582,6 +1582,7 @@ export class GameEngine {
         // within 1px of the hint launch from the hint's exact x instead.
         const hintX = hint?.x ?? null;
         const launchX = hasHint && hintX !== null && Math.abs(hintX - mob.x) <= 1 && mobBodyClear(this.terrain, hintX, mob.y) ? hintX : mob.x;
+        const snapDist = Math.abs(launchX - mob.x);
         for (const candidate of feetAtTakeoff ? mobJumpCarries(Math.abs(node.cx * 4 + 2 - launchX)) : []) {
           // Fund the flight to the seat this exact arc validated (#487
           // review): the validator may accept a floor below the planned
@@ -1593,7 +1594,7 @@ export class GameEngine {
           const seatDist = mobJumpArcClear(this.terrain, launchX, feet, edgeDir as -1 | 1, candidate, node.cx * 4 + 2, node.floor);
           if (seatDist === null) continue;
           const need = seatDist + 16;
-          if (allowanceLeft < need) continue;
+          if (allowanceLeft < need + snapDist) continue;
           carry = candidate;
           flightNeed = need;
           break;
@@ -1627,6 +1628,10 @@ export class GameEngine {
           }
           continue;
         }
+        // Charge the exact-x snap to the same hard order allowance before
+        // funding the flight, so relocation never escapes accounting.
+        mob.moveSpent += snapDist;
+        mob.moveLeft = Math.max(0, mob.moveLeft - snapDist);
         if (mob.moveLeft < flightNeed) mob.moveLeft = flightNeed;
         mob.x = launchX;
         mob.moveDir = edgeDir as -1 | 1;
