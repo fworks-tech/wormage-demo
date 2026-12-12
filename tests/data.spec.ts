@@ -42,13 +42,22 @@ test('@smoke a finished match is saved and survives a reload', async ({ page }) 
   // Wait for the route change: evaluating localStorage mid-navigation destroys
   // the execution context.
   await expect(page).toHaveURL(/\/project$/);
-  const savedScore = async () => page.evaluate(() => {
-    const db = JSON.parse(localStorage.getItem('wormage.mockdb.v1') ?? '{"matches":[]}') as {
-      matches: Array<{ score: number }>;
-    };
-    // registerMatch appends; index 0 is a seeded fixture, the new record is last.
-    return db.matches[db.matches.length - 1]?.score;
-  });
+  const savedScore = async () => {
+    // toHaveURL can pass while the SPA navigation is still in flight on
+    // mobile: evaluate then dies with "execution context destroyed".
+    // Treat that as "not there yet" and let expect.poll keep trying.
+    try {
+      return await page.evaluate(() => {
+        const db = JSON.parse(localStorage.getItem('wormage.mockdb.v1') ?? '{"matches":[]}') as {
+          matches: Array<{ score: number }>;
+        };
+        // registerMatch appends; index 0 is a seeded fixture, the new record is last.
+        return db.matches[db.matches.length - 1]?.score;
+      });
+    } catch {
+      return undefined;
+    }
+  };
   await expect.poll(savedScore).toBe(score);
 
   // The local archive remains intact after leaving the result screen.
