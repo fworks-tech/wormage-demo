@@ -731,6 +731,9 @@ export function GameView({
     sound.setEnabled(settings.sound);
     // Muting only blocks new scheduling; suspend also freezes nodes already queued.
     if (!settings.sound) sound.suspend();
+    // A match started muted never created the sample pool (ensure() is null
+    // while disabled); enabling sound now must load samples, not just synth.
+    else void sound.loadSamples();
   }, [settings.sound]);
 
   useEffect(() => {
