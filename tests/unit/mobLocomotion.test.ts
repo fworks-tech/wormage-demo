@@ -866,7 +866,7 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     const engine = new GameEngine(config({ map: 'island', wormsPerTeam: 3, hotseat: false }));
     expect(engine.mobs).toHaveLength(12);
     for (const mob of engine.mobs) {
-      const surface = engine.terrain.groundY(mob.x, 120, engine.terrain.waterY - 120);
+      const surface = engine.terrain.surfaceGroundY(mob.x);
       expect(surface).not.toBeNull();
       expect(Math.abs(mob.y + mob.radius - surface!)).toBeLessThanOrEqual(1);
     }
