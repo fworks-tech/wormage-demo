@@ -21,6 +21,8 @@ Shipped (all 27 issues closed). Rename, runtime namespace, turn-end bug, single 
 
 ### M1 — Reproducible core
 
+Shipped (milestone closed).
+
 - Fixed 60 Hz timestep (ADR 0005).
 - Vitest and engine unit tests.
 - Deterministic replay of an action log.
@@ -29,27 +31,27 @@ Shipped (all 27 issues closed). Rename, runtime namespace, turn-end bug, single 
 
 ### M2 — Content pipeline
 
-Data-driven weapons, maps, modes and missions (ADR 0004), with schema validation and stable IDs.
+Shipped (milestone closed). Data-driven weapons, maps, modes and missions (ADR 0004), with schema validation and stable IDs.
 
 ### M3 — AWS foundation
 
-CDK, API Gateway HTTP API, Lambda, DynamoDB and the first real endpoints (ADR 0002).
+Shipped (milestone closed). CDK, API Gateway HTTP API, Lambda, DynamoDB and the first real endpoints (ADR 0002).
 
 ### M4a — Hotseat
 
-Local two-player turns on one device. Proves the turn handoff before networking adds latency.
+Shipped (milestone closed). Local two-player turns on one device, proving the turn handoff before networking adds latency.
 
 ### M4b — Authoritative online
 
-Server-authoritative play with action-log replay (ADR 0003). Multiplayer follows the staged path: hotseat → challenge links → authoritative online.
+Shipped (milestone closed; #155–#161). Server-authoritative play with action-log replay (ADR 0003): create/join, polling + turn timer, reconnect, illegal-action/forfeit, two-browser E2E.
 
 ### M5 — Campaign + progression
 
-Authored missions, bosses, XP, levels and unlocks on the content schema from ADR 0004.
+In progress: profile repository and persistence shipped (#162, #168); XP/levels/unlocks (#163), unlock-gated loadout (#164), mission content (#165), mission select/briefing (#166) and rewards flow (#167) remain. Authored missions, bosses, XP, levels and unlocks build on the content schema from ADR 0004.
 
 ### M6 — Multiplatform
 
-PWA install, offline shell and touch parity, with an optional Capacitor wrapper and cloud save if store discovery or a platform API becomes a measured blocker. The home-screen manifest and icons already exist (DECISIONS §17); the service worker, Android WebAPK install, offline shell and cross-device profile are what remain.
+In progress: service worker (#169) and PWA manifest (#170) shipped — `src/pwa.ts` registers `sw.js`, so the offline shell exists. Remaining: cloud profile sync via anonymous player id (#171), the Capacitor wrapper (#172), install/store builds (#173) and iPhone landscape safe-area verification (#291).
 
 ## Working agreement
 
