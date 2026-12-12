@@ -70,13 +70,18 @@ export function parseArgs(argv) {
   return args;
 }
 
+// Cap Vitest workers: the default (one per core) starves simulation-heavy
+// unit files on busy machines and trips their test timeouts.
+const UNIT_MAX_WORKERS = 4;
+
 export function planRuns(selection, args) {
   const e2eArgs = [...(selection.full ? [] : selection.e2e)];
   if (args.project) e2eArgs.push(`--project=${args.project}`);
   if (args.grep) e2eArgs.push(`--grep=${args.grep}`);
+  const unitArgs = [`--maxWorkers=${UNIT_MAX_WORKERS}`];
   return {
     unit: !args.e2eOnly && (selection.full || selection.unit.length > 0),
-    unitArgs: selection.full ? [] : selection.unit,
+    unitArgs: selection.full ? unitArgs : [...unitArgs, ...selection.unit],
     infra: !args.e2eOnly && (selection.full || Boolean(selection.infra)),
     e2e: !args.unitOnly && (selection.full || selection.e2e.length > 0),
     e2eArgs,

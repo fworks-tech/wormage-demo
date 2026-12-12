@@ -167,7 +167,8 @@ test('unit-only planning keeps Node infra tests but skips the browser suite', ()
   const full = selection(['package.json']);
   const plan = planRuns(full, parseArgs(['--unit-only']));
   expect(plan).toMatchObject({ unit: true, infra: true, e2e: false });
-  expect(plan.unitArgs).toEqual([]);
+  // Capped workers keep simulation-heavy files from starving each other.
+  expect(plan.unitArgs).toEqual(['--maxWorkers=4']);
   expect(plan.e2eArgs).toEqual([]);
 });
 
