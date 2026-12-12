@@ -46,25 +46,30 @@ export class TerrainPainter {
     ctx.fill();
 
     // Grass line, with a darker underside and a sunlit edge for stronger depth.
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = readCssColor(palette.grass[0]);
-    ctx.lineWidth = 18;
-    ctx.beginPath();
-    ctx.moveTo(0, surface(0) + 6);
-    for (let x = 0; x <= WORLD_W; x += 6) ctx.lineTo(x, surface(x) + 6);
-    ctx.stroke();
-    ctx.strokeStyle = readCssColor(palette.grass[1]);
-    ctx.lineWidth = 13;
-    ctx.beginPath();
-    ctx.moveTo(0, surface(0) + 3);
-    for (let x = 0; x <= WORLD_W; x += 6) ctx.lineTo(x, surface(x) + 3);
-    ctx.stroke();
-    ctx.strokeStyle = readCssColor(palette.grass[2]);
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.moveTo(0, surface(0));
-    for (let x = 0; x <= WORLD_W; x += 6) ctx.lineTo(x, surface(x));
-    ctx.stroke();
+    // Skipped on the solid backdrop: through a trench mouth or crater the
+    // strokes would read as a thin undemolished membrane sealing the hole.
+    // The soil fill underneath stays, shaded like a tunnel interior.
+    if (!this.options.solid) {
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = readCssColor(palette.grass[0]);
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(0, surface(0) + 6);
+      for (let x = 0; x <= WORLD_W; x += 6) ctx.lineTo(x, surface(x) + 6);
+      ctx.stroke();
+      ctx.strokeStyle = readCssColor(palette.grass[1]);
+      ctx.lineWidth = 13;
+      ctx.beginPath();
+      ctx.moveTo(0, surface(0) + 3);
+      for (let x = 0; x <= WORLD_W; x += 6) ctx.lineTo(x, surface(x) + 3);
+      ctx.stroke();
+      ctx.strokeStyle = readCssColor(palette.grass[2]);
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(0, surface(0));
+      for (let x = 0; x <= WORLD_W; x += 6) ctx.lineTo(x, surface(x));
+      ctx.stroke();
+    }
 
     for (const s of this.terrain.shelves) this.paintShelf(s, rng, palette);
 
@@ -74,14 +79,21 @@ export class TerrainPainter {
       const bladeX = x + (rng() - 0.5) * 8;
       const y = surface(bladeX) + 1;
       const height = 4 + rng() * 5;
-      ctx.strokeStyle = readCssColor(rng() > 0.52 ? palette.grass[2] : palette.grass[1]);
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(bladeX, y + 2);
-      ctx.lineTo(bladeX - 2 - rng() * 2, y - height);
-      ctx.moveTo(bladeX, y + 2);
-      ctx.lineTo(bladeX + 1 + rng() * 3, y - height * 0.72);
-      ctx.stroke();
+      const tuftColor = rng() > 0.52 ? palette.grass[2] : palette.grass[1];
+      const lean1 = 2 + rng() * 2;
+      const lean2 = 1 + rng() * 3;
+      // Solid backdrop draws no tufts (same membrane as the grass line), but
+      // the rng draws above stay so the dirt texture keeps the front's stream.
+      if (!this.options.solid) {
+        ctx.strokeStyle = readCssColor(tuftColor);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(bladeX, y + 2);
+        ctx.lineTo(bladeX - lean1, y - height);
+        ctx.moveTo(bladeX, y + 2);
+        ctx.lineTo(bladeX + lean2, y - height * 0.72);
+        ctx.stroke();
+      }
     }
     ctx.lineCap = 'butt';
 
@@ -122,8 +134,8 @@ export class TerrainPainter {
     // destination-out erases by source alpha, and the pebble fills are translucent.
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#000';
-    // Solid painting (cave backdrop): keep the full terrain texture inside the
-    // tunnels instead of erasing them; runtime carves still punch through.
+    // Solid painting (cave backdrop): keep the full terrain texture inside
+    // the tunnels instead of erasing them; carve() is a no-op for it too.
     if (!this.options.solid) {
       for (const cut of this.terrain.generationCuts) {
         ctx.beginPath();
@@ -291,30 +303,11 @@ export class TerrainPainter {
     const ctx = this.ctx;
     const deep = readCssColor(palette.subsoil[2]);
     const lit = readCssColor(palette.grass[2]);
-    const soilTop = readCssColor(palette.soil[0]);
 
-    ctx.save();
-    // source-atop: strokes land only on remaining dirt, so overlapping cut
-    // circles cannot leave seams inside a merged tunnel.
-    ctx.globalCompositeOperation = 'source-atop';
-    for (const cut of cuts) {
-      if (cut.radius < 8) continue;
-      ctx.globalAlpha = 0.32;
-      ctx.strokeStyle = deep;
-      ctx.lineWidth = 3 + Math.min(4, cut.radius * 0.12);
-      ctx.beginPath();
-      ctx.arc(cut.x, cut.y, cut.radius + 1, Math.PI * 1.08, Math.PI * 1.92);
-      ctx.stroke();
-      ctx.globalAlpha = 0.1;
-      ctx.strokeStyle = soilTop;
-      ctx.lineWidth = 2 + Math.min(3, cut.radius * 0.1);
-      ctx.beginPath();
-      ctx.arc(cut.x, cut.y, cut.radius + 1, Math.PI * 0.12, Math.PI * 0.88);
-      ctx.stroke();
-    }
-    ctx.restore();
-
-    // Mineral glints on the wall: still source-atop so nothing floats in the
+    // No per-circle rim strokes: they break into dashes where cuts overlap.
+    // The tunnel edge is the tonal step between lit front rock and the
+    // shadowed backdrop behind it; only mineral glints remain on the rim.
+    // Mineral glints on the wall: source-atop so nothing floats in the
     // open air of a tunnel.
     ctx.save();
     ctx.globalCompositeOperation = 'source-atop';
@@ -415,6 +408,11 @@ export class TerrainPainter {
   }
 
   carve(x: number, y: number, radius: number): void {
+    // Solid backdrop: runtime craters keep the painting, so the hole reveals
+    // the same shadowed subsoil texture as a generated tunnel. The backdrop
+    // is only painted below the surface line, so a blown-off hilltop still
+    // opens to the sky instead of showing dirt.
+    if (this.options.solid) return;
     const ctx = this.ctx;
     ctx.save();
     ctx.globalCompositeOperation = 'destination-out';

@@ -30,7 +30,7 @@ import {
 } from './config';
 import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
-import { Terrain, CELL, COLS, mulberry32 } from './terrain';
+import { Terrain, CELL, COLS, ROWS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
 import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
@@ -135,7 +135,10 @@ export class GameEngine {
   activeTeam = 0;
   activeWormId: string | null = null;
   /** Active-worm sight cache, dropped as soon as the worm moves or terrain changes (no memory). */
-  private sightCache: { wormId: string; x: number; y: number; revision: number; cells: Map<number, boolean> } | null = null;
+  private sightCache: { wormId: string; x: number; y: number; revision: number; cells: Map<number, boolean>; corridor: Int32Array | null } | null = null;
+  /** Reused BFS scratch buffers: corridor rebuilds must not allocate per rebuild. */
+  private corridorDistBuf: Int32Array | null = null;
+  private corridorQueueBuf: Int32Array | null = null;
   wind = 0;
   timeLeft: number;
   power = 0;
@@ -342,25 +345,68 @@ export class GameEngine {
 
   /**
    * Whether the active worm can see a point right now. Surface worms see the
-   * surface; subsoil is shadow until the worm is inside it, then 360° line of
-   * sight through air, blocked by rock, capped at SIGHT.range. Cached per
-   * terrain cell until the worm moves 12 px, so renderer queries stay cheap
-   * without any memory.
+   * surface; underground, sight follows the corridor: air-cell distance from
+   * the worm, capped at SIGHT.range — the same path a projectile travels,
+   * around bends, never through rock. (Straight-line LOS would hide a mob
+   * just past a floor lip that an arced shot can still reach.) Cached until
+   * the worm moves 12 px or the terrain changes, without any memory.
    */
   canActiveSee(x: number, y: number): boolean {
     const worm = this.activeWorm;
     if (!worm) return true;
     let cache = this.sightCache;
     if (!cache || cache.wormId !== worm.id || cache.revision !== this.terrain.revision || Math.hypot(worm.x - cache.x, worm.y - cache.y) > 12) {
-      cache = { wormId: worm.id, x: worm.x, y: worm.y, revision: this.terrain.revision, cells: new Map() };
+      cache = { wormId: worm.id, x: worm.x, y: worm.y, revision: this.terrain.revision, cells: new Map(), corridor: null };
       this.sightCache = cache;
     }
     const key = ((y / CELL) | 0) * COLS + ((x / CELL) | 0);
     const seen = cache.cells.get(key);
     if (seen !== undefined) return seen;
-    const visible = this.canWormSee(worm, x, y);
+    let visible: boolean;
+    const depth = worm.y - this.terrain.surfaceY(worm.x);
+    // Same gate as the renderer's sight latch, minus its mouth-distance
+    // margin: below the surface line the corridor BFS decides, in every
+    // state (grounded, jumping, falling) — never a straight-line fallback
+    // that would hide a mob past a bend the darkness circle covers.
+    if (depth > WORM.radius) {
+      if (!cache.corridor) cache.corridor = this.corridorDistances(worm);
+      visible = key >= 0 && key < cache.corridor.length && cache.corridor[key] >= 0;
+    } else {
+      visible = this.canWormSee(worm, x, y);
+    }
     cache.cells.set(key, visible);
     return visible;
+  }
+
+  /** Air-cell BFS distance from the worm's eyes, capped at SIGHT.range. */
+  private corridorDistances(worm: Worm): Int32Array {
+    const dist = (this.corridorDistBuf ??= new Int32Array(COLS * ROWS)).fill(-1);
+    const maxSteps = Math.ceil(SIGHT.range / CELL) + 2;
+    const queue = (this.corridorQueueBuf ??= new Int32Array(COLS * ROWS));
+    let head = 0;
+    let tail = 0;
+    const startCx = Math.max(0, Math.min(COLS - 1, (worm.x / CELL) | 0));
+    const startCy = Math.max(0, Math.min(ROWS - 1, ((worm.y - WORM.radius) / CELL) | 0));
+    const start = startCy * COLS + startCx;
+    dist[start] = 0;
+    queue[tail++] = start;
+    while (head < tail) {
+      const i = queue[head++];
+      const d = dist[i] + 1;
+      if (d > maxSteps) continue;
+      const cx = i % COLS;
+      const cy = (i / COLS) | 0;
+      const push = (j: number) => {
+        if (j < 0 || j >= dist.length || dist[j] !== -1 || this.terrain.mask[j] !== 0) return;
+        dist[j] = d;
+        queue[tail++] = j;
+      };
+      if (cx > 0) push(i - 1);
+      if (cx < COLS - 1) push(i + 1);
+      if (cy > 0) push(i - COLS);
+      if (cy < ROWS - 1) push(i + COLS);
+    }
+    return dist;
   }
 
   /** True while the active worm is inside the subsoil (rock above it). */

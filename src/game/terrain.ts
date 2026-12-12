@@ -138,6 +138,8 @@ export class Terrain {
    * through onCarve instead and never land here.
    */
   readonly generationCuts: Array<{ x: number; y: number; radius: number }> = [];
+  /** Walk-in trench steps, a subset of generationCuts, ordered mouth-first per ramp. */
+  readonly entranceCuts: Array<{ x: number; y: number; radius: number }> = [];
   /** Fired after the mask changes. One listener: the renderer repaints its canvas. */
   onCarve: ((x: number, y: number, radius: number) => void) | null = null;
   private readonly surfaceAt: (x: number) => number;
@@ -321,13 +323,25 @@ export class Terrain {
     const deepest = levels.length > 0 ? Math.max(...levels) + rMax + 8 : waterY - 90;
     const mouths: Array<{ x: number; dir: 1 | -1 }> = [];
     for (let i = 0; i < 2; i += 1) {
-      // One entry per side, ramps heading outward: two ramps that cross carve
-      // into each other and open a pit in the first steps.
-      const lo = i === 0 ? 0.28 : 0.58;
-      const hi = i === 0 ? 0.42 : 0.72;
+      // One entry per side, near that side's spawn band, ramps heading inward
+      // toward the centre (and the other team): entering a cave should start
+      // the underground approach to the fight with a long diagonal descent,
+      // not walk away from it. From these mouths the diagonal reaches the
+      // deepest level well short of centre, so the ramps never cross.
+      const lo = i === 0 ? 0.14 : 0.78;
+      const hi = i === 0 ? 0.22 : 0.86;
       const mouthX = Math.round((WORLD_W * (lo + (hi - lo) * rng())) / 4) * 4;
-      mouths.push({ x: mouthX, dir: i === 0 ? -1 : 1 });
+      mouths.push({ x: mouthX, dir: i === 0 ? 1 : -1 });
     }
+    // Same swell language as the horizontal tunnels (radiusAt below), scaled
+    // a step narrower: the trench is a corridor descent, not a hall, but it
+    // should breathe and roughen like the passages it joins.
+    const rampSwell = smoothNoise(rng, 12);
+    const rampRadiusAt = (x: number): number => {
+      const lo = rMin - 6;
+      const hi = rMax - 6;
+      return lo + (hi - lo) * (0.3 + 0.7 * rampSwell(x / WORLD_W));
+    };
     interface RampStep { x: number; center: number; radius: number; bottom: number; phase: number }
     interface RampInfo { clearBottom: number; localBottom: number; phase: number }
     const ramps: RampStep[][] = [];
@@ -339,7 +353,7 @@ export class Terrain {
       while (y < deepest && guard++ < 400) {
         // A wandering path and a swelling radius: the fixed step made the ramp
         // a straight tube with perfect walls next to the wobbly tunnels.
-        const radius = Math.min(19, 14 + guard * 0.45 + Math.sin(guard * 0.21 + phase1) * 2.5);
+        const radius = rampRadiusAt(x);
         steps.push({ x, center: y - (radius - 6), radius, bottom: y + 6, phase: -1 });
         x += dir * (5.5 + (Math.sin(guard * 0.17 + phase2) + 1) * 1.6);
         y += 3.3 + (Math.sin(guard * 0.13 + phase1) + 1) * 0.9;
@@ -364,12 +378,18 @@ export class Terrain {
       }
       return nearest === null ? null : { clearBottom, localBottom: nearest.bottom, phase: nearest.phase };
     };
-    /** Tunnel center that respects the ramp floor and merges into it in steps. */
+    /**
+     * Tunnel center that respects the ramp floor and merges into it in steps.
+     * Where a level crosses the trench, the tunnel is pulled onto the ramp
+     * floor outright, so every level the descent passes opens into it with a
+     * continuous walkable floor instead of a rock seam between passages.
+     */
     const tunnelCenter = (x: number, natural: number, radius: number): number => {
       const ramp = rampAt(x);
       if (!ramp) return natural;
       const from = Math.max(natural, ramp.clearBottom + radius + 8);
       const merged = ramp.localBottom - radius;
+      if (Math.abs(natural - merged) <= radius * 4) return merged;
       return ramp.phase < 0 ? from : from + (merged - from) * ramp.phase;
     };
 
@@ -391,8 +411,8 @@ export class Terrain {
     // Ragged dug edge: small circles hugging the wall break the perfect arc.
     // Recorded as cuts so the painter replays them; skipped where they would
     // eat into the crust or the water margin.
-    const roughen = (x: number, center: number, radius: number): void => {
-      for (const side of [-1, 1] as const) {
+    const roughen = (x: number, center: number, radius: number, sides: readonly (-1 | 1)[] = [-1, 1]): void => {
+      for (const side of sides) {
         if (rng() > 0.35) continue;
         const ox = (rng() - 0.5) * radius * 1.2;
         const oy = side * Math.sqrt(Math.max(0, radius * radius - ox * ox));
@@ -434,7 +454,14 @@ export class Terrain {
     }
 
     for (const steps of ramps) {
-      for (const step of steps) cut(step.x, step.center, step.radius);
+      for (const step of steps) {
+        cut(step.x, step.center, step.radius);
+        // Same ragged wall bites as the tunnels, ceiling only: bites in the
+        // ramp floor would break the walk-down steps the phase merge keeps
+        // at <=8px per column.
+        roughen(step.x, step.center, step.radius, [-1]);
+        this.entranceCuts.push({ x: step.x, y: step.center, radius: step.radius });
+      }
     }
     this.sealPockets(waterY, shafts);
     return shafts;
@@ -518,10 +545,15 @@ export class Terrain {
     }
   }
 
-  /** Shortest burrow from a sealed pocket to reachable air, kept under the crust. */
+  /**
+   * Connector from a sealed pocket to reachable air, kept under the crust.
+   * The BFS only picks the endpoints; the carve itself is a diagonal ramp in
+   * the same language as the trenches (tunnel-family radius, overlapping
+   * circles, ceiling bites), never a vertical burrow: a worm cannot climb a
+   * chimney, but it can walk a diagonal.
+   */
   private carveBurrow(component: number[], reached: Uint8Array, waterY: number): boolean {
-    // Worm-sized: the repair only has to open a pocket, not host a mob.
-    const radius = 16;
+    const radius = 22;
     const parent = new Int32Array(COLS * ROWS).fill(-1);
     const depth = new Int16Array(COLS * ROWS);
     const seen = new Uint8Array(COLS * ROWS);
@@ -551,17 +583,66 @@ export class Terrain {
       }
     }
     if (target < 0) return false;
-    // Space the circles 12 px apart: still overlapping, fewer cuts.
-    let step = 0;
-    for (let i = target; i >= 0; i = parent[i], step += 1) {
+    // BFS path marks the connector cells reached; endpoints collected below.
+    const path: number[] = [];
+    for (let i = target; i >= 0; i = parent[i]) {
       reached[i] = 1;
-      if (step % 3 !== 0) continue;
-      const x = (i % COLS) * CELL + CELL / 2;
-      const y = ((i / COLS) | 0) * CELL + CELL / 2;
-      this.carve(x, y, radius);
-      this.generationCuts.push({ x, y, radius });
+      path.push(i);
     }
+    const centre = (i: number) => ({ x: (i % COLS) * CELL + CELL / 2, y: (((i / COLS) | 0) * CELL) + CELL / 2 });
+    const from = centre(target);
+    const to = centre(path[path.length - 1]);
+    // Diagonal ramp: if the straight line is steeper than 45°, insert a
+    // waypoint offset toward world centre so each leg runs at most 45°.
+    const waypoints = [from, to];
+    const dy = Math.abs(to.y - from.y);
+    const dx = Math.abs(to.x - from.x);
+    if (dy > dx && dy > 0) {
+      const towardCentre = from.x < WORLD_W / 2 ? 1 : -1;
+      waypoints.splice(1, 0, {
+        x: Math.min(WORLD_W - 40, Math.max(40, (from.x + to.x) / 2 + towardCentre * dy * 1.5)),
+        y: (from.y + to.y) / 2,
+      });
+    }
+    this.carveConnectorRamp(waypoints, waterY, radius, target);
     return true;
+  }
+
+  /** Carve overlapping circles along a connector polyline, ceiling bites only. */
+  private carveConnectorRamp(
+    waypoints: Array<{ x: number; y: number }>,
+    waterY: number,
+    radius: number,
+    seedKey: number,
+  ): void {
+    // Seed mixes the target cell so each connector gets its own bite pattern.
+    const biteRng = mulberry32((this.seed ^ 0xb0e5 ^ seedKey) >>> 0);
+    let carveStep = 0;
+    for (let s = 0; s + 1 < waypoints.length; s += 1) {
+      const a = waypoints[s];
+      const b = waypoints[s + 1];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      const count = Math.max(1, Math.ceil(len / 7));
+      for (let k = 0; k <= count; k += 1) {
+        const t = k / count;
+        const x = a.x + (b.x - a.x) * t;
+        const y = a.y + (b.y - a.y) * t;
+        if (y > waterY - radius - 60) continue;
+        this.carve(x, y, radius);
+        this.generationCuts.push({ x, y, radius });
+        // Ceiling bites like the tunnels: ragged top, walkable floor.
+        carveStep += 1;
+        if (carveStep % 4 === 0 && biteRng() < 0.65) {
+          const rr = 5 + biteRng() * 6;
+          const bx = x + (biteRng() - 0.5) * radius;
+          const by = y - radius + rr * 0.4;
+          if (by - rr >= this.surfaceAt(bx) + 8) {
+            this.carve(bx, by, rr);
+            this.generationCuts.push({ x: bx, y: by, radius: rr });
+          }
+        }
+      }
+    }
   }
 
   surfaceY(x: number): number {

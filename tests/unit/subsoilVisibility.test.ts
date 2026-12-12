@@ -39,6 +39,43 @@ describe('line of sight (#491)', () => {
   });
 });
 
+describe('player corridor sight (#491)', () => {
+  // Open cave air with one rock wall at x=750, gapped only at the bottom
+  // (y>=360): the straight line from the worm to the far side is blocked,
+  // but the corridor path around the gap is short.
+  function corridorScenario() {
+    const engine = new GameEngine({ turnSeconds: 30, wind: 'off', difficulty: 'veteran', seed: 7, wormsPerTeam: 1 });
+    engine.terrain.mask.fill(0);
+    Object.assign(engine.terrain, { surfaceY: () => 100 });
+    const col = Math.floor(750 / CELL);
+    for (let y = 120; y <= 420; y += CELL) {
+      if (y >= 360) continue;
+      engine.terrain.mask[Math.floor(y / CELL) * COLS + col] = 1;
+    }
+    const worm = engine.teams[0].worms[0];
+    worm.x = 600;
+    worm.y = 300;
+    worm.onGround = false;
+    return { engine, worm };
+  }
+
+  test('a point past a bend is seen by corridor distance, even airborne', () => {
+    const { engine } = corridorScenario();
+    expect(engine.terrain.lineOfSight(600, 289, 900, 300, SIGHT.range)).toBe(false);
+    expect(engine.canActiveSee(900, 300)).toBe(true);
+  });
+
+  test('a point inside rock is never seen', () => {
+    const { engine } = corridorScenario();
+    expect(engine.canActiveSee(750, 300)).toBe(false);
+  });
+
+  test('a point beyond corridor range around the bend is not seen', () => {
+    const { engine } = corridorScenario();
+    expect(engine.canActiveSee(600 + SIGHT.range + 300, 300)).toBe(false);
+  });
+});
+
 describe('CPU target filtering (#491)', () => {
   function bury(engine: GameEngine, x: number, y: number) {
     // A rock ceiling makes the point subsoil, where sight is gated (#491).
