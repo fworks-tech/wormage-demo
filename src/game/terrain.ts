@@ -91,7 +91,16 @@ export function hasLineOfSight(
   let tMaxX = stepX !== 0 ? (nextX - ax) / dx : Infinity;
   let tMaxY = stepY !== 0 ? (nextY - ay) / dy : Infinity;
   for (let guard = 0; guard < COLS + ROWS; guard += 1) {
-    if (tMaxX < tMaxY) {
+    if (tMaxX === tMaxY) {
+      // Exact corner: inspect both adjacent cells so reversing the ray
+      // cannot change whether the corner obstruction is seen.
+      if (isSolid((cx + stepX) * CELL + CELL / 2, cy * CELL + CELL / 2)) return false;
+      if (isSolid(cx * CELL + CELL / 2, (cy + stepY) * CELL + CELL / 2)) return false;
+      cx += stepX;
+      cy += stepY;
+      tMaxX += tDeltaX;
+      tMaxY += tDeltaY;
+    } else if (tMaxX < tMaxY) {
       cx += stepX;
       tMaxX += tDeltaX;
     } else {
@@ -109,6 +118,8 @@ export function hasLineOfSight(
  * craters live here; `TerrainPainter` draws the matching canvas.
  */
 export class Terrain {
+  /** Mask revision: bumped on every carve so sight caches can invalidate. */
+  revision = 0;
   readonly mask = new Uint8Array(COLS * ROWS);
   readonly shelves: ReadonlyArray<Readonly<TerrainShelf>> = SHELVES;
   readonly seed: number;
@@ -640,6 +651,7 @@ export class Terrain {
   }
 
   carve(x: number, y: number, radius: number): void {
+    this.revision += 1;
     const r2 = radius * radius;
     for (let cy = 0; cy < ROWS; cy += 1) {
       const wy = cy * CELL + CELL / 2;

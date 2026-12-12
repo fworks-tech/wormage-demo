@@ -175,7 +175,7 @@ test('CPU without a plan does not jump into a mine ahead', () => {
   expect(engine.debugLog.some((entry) => entry.category === 'ai.fallback')).toBe(true);
 });
 
-test('CPU without a plan passes after bounded recovery when the enemy is out of sight', () => {
+test('CPU without a plan passes after bounded recovery when no shot can help', () => {
   const engine = new GameEngine({
     turnSeconds: 10,
     wind: 'off',
@@ -201,7 +201,7 @@ test('CPU without a plan passes after bounded recovery when the enemy is out of 
   }
 
   expect(engine.events.filter((event) => event.type === 'jump').length).toBeLessThanOrEqual(2);
-  expect(engine.debugLog.some((entry) => entry.category === 'ai.fallbackHidden')).toBe(true);
+  expect(engine.debugLog.some((entry) => entry.category === 'ai.noFallbackShot')).toBe(true);
   expect(engine.debugLog.some((entry) => entry.category === 'ai.fire')).toBe(false);
   expect(engine.turn).toBeGreaterThan(turnAtStart);
   expect(ticks).toBeLessThan(10 * 60);

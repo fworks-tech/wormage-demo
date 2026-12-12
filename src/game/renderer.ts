@@ -1,5 +1,5 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { MOB, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { MOB, SIGHT, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine, Mob } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -400,6 +400,11 @@ export class ArenaRenderer {
   private readonly caveMotes: CaveMote[] = [];
   /** Static cave glows, hidden when the active worm cannot see them (#491). */
   private readonly caveLights: Sprite[] = [];
+  /** Opaque shade over everything below the surface until the worm enters it. */
+  private readonly subsoilShadow = new Graphics();
+  /** Warm light around the active worm inside the subsoil, showing its corridor. */
+  private readonly corridorLight = new Sprite();
+  private corridorTexture: Texture | null = null;
   private glowTexture: Texture | null = null;
   private readonly wormViews = new Map<string, WormView>();
   private readonly mobViews = new Map<number, MobView>();
@@ -433,9 +438,16 @@ export class ArenaRenderer {
     this.terrainLayer.addChild(sky);
     this.terrainLayer.addChild(this.water);
     this.terrainLayer.addChild(this.waterSurface);
+    this.terrainLayer.addChild(this.subsoilShadow);
 
     this.terrainPainter = new TerrainPainter(engine.terrain);
     this.terrainSprite = new Sprite(Texture.from(this.terrainPainter.canvas));
+    this.paintSubsoilShadow();
+    this.corridorLight.anchor.set(0.5);
+    this.corridorLight.blendMode = 'add';
+    this.corridorLight.texture = this.corridorGlowTexture();
+    this.corridorLight.visible = false;
+    this.caveLayer.addChild(this.corridorLight);
     // Ambience sits under the terrain sprite: opaque rock hides motes, cave
     // holes show them, so no mask is needed.
     this.terrainLayer.addChild(this.caveLayer);
@@ -1256,8 +1268,9 @@ export class ArenaRenderer {
     // trench mouth, so the ramp and the tunnels it feeds read as lit from the
     // opening (following the ramp) instead of every cut glowing equally.
     const distances = terrain.entranceDistances();
-    for (const cut of terrain.generationCuts) {
-      if (cut.radius < 10) continue;
+    // Only cuts fully underground: a mouth cut straddles the surface line and
+    // its additive glow would spill into the open sky above the ramp.
+    for (const cut of cuts) {
       const d = distances[((cut.y / CELL) | 0) * COLS + ((cut.x / CELL) | 0)];
       if (d < 0) continue;
       this.addCaveLight(cut.x, cut.y, cut.radius, 0.1 + 0.26 * Math.exp(-(d * CELL) / 380));
@@ -1294,7 +1307,49 @@ export class ArenaRenderer {
     }
   }
 
+  /** Opaque shade under the surface: tunnels read as shadow from outside. */
+  private paintSubsoilShadow(): void {
+    const terrain = this.engine.terrain;
+    const g = this.subsoilShadow;
+    g.clear();
+    g.moveTo(0, terrain.surfaceY(0));
+    for (let x = 4; x <= WORLD_W; x += 4) g.lineTo(x, terrain.surfaceY(x));
+    g.lineTo(WORLD_W, terrain.waterY);
+    g.lineTo(0, terrain.waterY);
+    g.closePath();
+    g.fill({ color: 0x07090a, alpha: 0.94 });
+  }
+
+  /** Warm radial light used to reveal the corridor around an underground worm. */
+  private corridorGlowTexture(): Texture {
+    if (this.corridorTexture) return this.corridorTexture;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const glow = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+      glow.addColorStop(0, 'rgba(255,240,214,0.85)');
+      glow.addColorStop(0.45, 'rgba(255,236,200,0.35)');
+      glow.addColorStop(1, 'rgba(255,236,200,0)');
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, 128, 128);
+    }
+    this.corridorTexture = Texture.from(canvas);
+    return this.corridorTexture;
+  }
+
   private updateCaveAmbience(dt: number, paused: boolean): void {
+    const worm = this.engine.activeWorm;
+    const inSubsoil = this.engine.activeSubsoil && worm !== null;
+    this.corridorLight.visible = inSubsoil;
+    if (inSubsoil) {
+      this.corridorLight.position.set(worm.x, worm.y);
+      // shortcut: a radial lantern, not a true visibility polygon; walls near
+      // the worm do not clip it. Upgrade if players read light through rock.
+      this.corridorLight.width = this.corridorLight.height = SIGHT.range;
+      this.corridorLight.alpha = 0.9;
+    }
     if (paused) return;
     const terrain = this.engine.terrain;
     for (const light of this.caveLights) {
@@ -1309,13 +1364,15 @@ export class ArenaRenderer {
       view.alpha = Math.sin(Math.min(1, mote.life / mote.maxLife) * Math.PI) * mote.alpha * (0.7 + 0.3 * Math.sin(mote.phase * mote.twinkle));
       // Motes are drawn above the sky, so they must stay in cave air.
       const underground = view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4;
-      view.visible = underground && this.engine.canActiveSee(view.x, view.y);
       const strayed = Math.abs(view.x - mote.homeX) > mote.spread || Math.abs(view.y - mote.homeY) > mote.spread;
       if (mote.life >= mote.maxLife || strayed || !underground || terrain.isSolid(view.x, view.y)) {
         mote.life = 0;
         view.x = mote.homeX + Math.sin(mote.phase) * mote.spread * 0.4;
         view.y = mote.homeY + Math.cos(mote.phase * 1.3) * mote.spread * 0.4;
       }
+      // After the reset, so a mote moved back home is judged where it renders.
+      view.visible = view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4 &&
+        this.engine.canActiveSee(view.x, view.y);
     }
   }
 

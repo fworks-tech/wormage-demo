@@ -25,6 +25,18 @@ describe('line of sight (#491)', () => {
     // The surface never rises above the sky band, so this ray is pure air.
     expect(island.lineOfSight(100, 20, 800, 20, SIGHT.range)).toBe(true);
   });
+
+  test('corner crossings are symmetric', () => {
+    const solid = (x: number, y: number) => Math.floor(x / CELL) === 1 && Math.floor(y / CELL) === 0;
+    expect(hasLineOfSight(solid, 2, 2, 10, 10)).toBe(hasLineOfSight(solid, 10, 10, 2, 2));
+  });
+
+  test('carving bumps the terrain revision that invalidates sight caches', () => {
+    const terrain = new Terrain(4242, 'island');
+    const before = terrain.revision;
+    terrain.carve(400, 400, 10);
+    expect(terrain.revision).toBeGreaterThan(before);
+  });
 });
 
 describe('CPU target filtering (#491)', () => {
@@ -36,12 +48,15 @@ describe('CPU target filtering (#491)', () => {
   function scenario() {
     const engine = new GameEngine({ turnSeconds: 30, wind: 'off', difficulty: 'veteran', seed: 7, wormsPerTeam: 1 });
     engine.terrain.mask.fill(0);
+    // A low surface line keeps the test worms below ground, like a real cave.
+    Object.assign(engine.terrain, { surfaceY: () => 100 });
     const ai = engine.teams[1].worms[0];
     const enemy = engine.teams[0].worms[0];
     ai.x = 600;
     ai.y = 300;
     enemy.x = 900;
     enemy.y = 300;
+    bury(engine, ai.x, ai.y);
     bury(engine, enemy.x, enemy.y);
     return { engine, ai, enemy };
   }
@@ -67,6 +82,13 @@ describe('CPU target filtering (#491)', () => {
     const col = Math.floor(750 / CELL);
     engine.terrain.mask[row * COLS + col] = 1;
     expect((engine as any).aiScopeWorms(ai).map((w: { id: string }) => w.id)).toContain(enemy.id);
+  });
+
+  test('a surface worm cannot target a subsoil enemy even through open air', () => {
+    const { engine, ai, enemy } = scenario();
+    engine.terrain.mask.fill(0);
+    bury(engine, enemy.x, enemy.y);
+    expect((engine as any).aiScopeWorms(ai).map((w: { id: string }) => w.id)).not.toContain(enemy.id);
   });
 
   test('an enemy beyond sight range is not a target', () => {

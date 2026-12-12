@@ -63,7 +63,7 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `LOOT.bounceSpeed` / `friction` | 90 / 0.7 | px/s / - | speed above which a landing bounces; ground friction while resting |
 | `AIM.min` / `AIM.max` | -3.04 / -0.1 | rad | upper half-plane only |
 | `AIM.radius` | 130 | px | the reticle never leaves this circle around the worm |
-| `SIGHT.range` | 900 | px | active-worm sight: 360° through air, blocked by rock, capped here (#491) |
+| `SIGHT.range` | 900 | px | subsoil sight range while the worm is underground; the surface sees the surface (#491) |
 | `FIXED_DT` | 1/60 | s | simulation step; rendering may run at any frame rate |
 | `CHARGE_SECONDS` | 1.1 | s | time from 0 to 100% power |
 | `RETREAT_SECONDS` | 3 | s | post-fire movement window before the turn passes |

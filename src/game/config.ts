@@ -353,7 +353,7 @@ export const AIM = {
   radius: 130,
 } as const;
 
-/** Active-worm sight: 360° through air, blocked by rock, capped at range. */
+/** Active-worm sight: the subsoil stays shadow from outside; inside it, 360° through air, blocked by rock, capped at range. */
 export const SIGHT = {
   range: 900,
 } as const;
