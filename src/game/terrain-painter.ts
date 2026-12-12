@@ -11,7 +11,7 @@ export class TerrainPainter {
   readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
 
-  constructor(private readonly terrain: Terrain, private readonly options: { caves?: boolean } = {}) {
+  constructor(private readonly terrain: Terrain) {
     this.canvas = document.createElement('canvas');
     this.canvas.width = WORLD_W;
     this.canvas.height = WORLD_H;
@@ -112,34 +112,23 @@ export class TerrainPainter {
 
     this.paintBiomeDetail(detailRng, palette, surface);
 
-    // The island meets the water at the terrain sea level: clear the canvas
-    // below it so the sky's water and the renderer's water layer show through.
-    // Opaque fill: destination-out erases by source alpha, and the pebble
-    // fills are translucent.
+    // Constructor-time carves (caverns, shafts) never pass through onCarve,
+    // which attaches only after painting. Replay them here or tunnels paint
+    // as solid dirt while collision treats them as open. The island meets the
+    // water at the terrain sea level: clear the canvas below it so the sky's
+    // water and the renderer's water layer show through. Opaque fill:
+    // destination-out erases by source alpha, and the pebble fills are translucent.
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#000';
-    if (this.options.caves === false) {
-      // Solid view: the subsoil hides its tunnels, but the walk-in trench is an
-      // open cut from the surface, so the entrance stays visible.
-      for (const cut of this.terrain.entranceCuts) {
-        ctx.beginPath();
-        ctx.arc(cut.x, cut.y, cut.radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    } else {
-      // Constructor-time carves (caverns, shafts) never pass through onCarve,
-      // which attaches only after painting. Replay them here or tunnels paint
-      // as solid dirt while collision treats them as open.
-      for (const cut of this.terrain.generationCuts) {
-        ctx.beginPath();
-        ctx.arc(cut.x, cut.y, cut.radius, 0, Math.PI * 2);
-        ctx.fill();
-      }
+    for (const cut of this.terrain.generationCuts) {
+      ctx.beginPath();
+      ctx.arc(cut.x, cut.y, cut.radius, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.fillRect(0, this.terrain.waterY, WORLD_W, WORLD_H - this.terrain.waterY);
     ctx.globalCompositeOperation = 'source-over';
 
-    if (this.options.caves !== false) this.paintCaveLining(detailRng, palette);
+    this.paintCaveLining(detailRng, palette);
   }
 
   /** Biome-specific subsoil layers, clipped to the terrain body. */

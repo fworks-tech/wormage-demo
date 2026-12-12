@@ -1,5 +1,5 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { MOB, SIGHT, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { MOB, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine, Mob } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -388,8 +388,6 @@ export class ArenaRenderer {
   private readonly overlay = new Container();
 
   readonly terrainPainter: TerrainPainter;
-  private readonly cavePainter: TerrainPainter;
-  private readonly caveSprite: Sprite;
   private readonly terrainSprite: Sprite;
   private readonly water = new Graphics();
   private readonly waterSurface = new Graphics();
@@ -402,9 +400,8 @@ export class ArenaRenderer {
   private readonly caveMotes: CaveMote[] = [];
   /** Static cave glows, hidden when the active worm cannot see them (#491). */
   private readonly caveLights: Sprite[] = [];
-  /** Cutout around an underground worm: the complement of its sight polygon. */
-  private readonly corridorMask = new Graphics();
-  private corridorKey: { id: string; x: number; y: number; revision: number } | null = null;
+  /** Opaque shade over everything below the surface until the worm enters it. */
+  private readonly subsoilShadow = new Graphics();
   private glowTexture: Texture | null = null;
   private readonly wormViews = new Map<string, WormView>();
   private readonly mobViews = new Map<number, MobView>();
@@ -438,24 +435,19 @@ export class ArenaRenderer {
     this.terrainLayer.addChild(sky);
     this.terrainLayer.addChild(this.water);
     this.terrainLayer.addChild(this.waterSurface);
+    this.terrainLayer.addChild(this.subsoilShadow);
 
-    // Two paintings of the same terrain: the solid one on top hides the subsoil,
-    // the cave one underneath shows through wherever the solid is masked.
-    this.terrainPainter = new TerrainPainter(engine.terrain, { caves: false });
-    this.cavePainter = new TerrainPainter(engine.terrain);
-    this.caveSprite = new Sprite(Texture.from(this.cavePainter.canvas));
+    this.terrainPainter = new TerrainPainter(engine.terrain);
     this.terrainSprite = new Sprite(Texture.from(this.terrainPainter.canvas));
-    // Ambience sits under the cave painting: opaque rock hides motes, cave
+    this.paintSubsoilShadow();
+    // Ambience sits under the terrain sprite: opaque rock hides motes, cave
     // holes show them, so no mask is needed.
     this.terrainLayer.addChild(this.caveLayer);
-    this.terrainLayer.addChild(this.caveSprite);
     this.terrainLayer.addChild(this.terrainSprite);
     this.buildCaveAmbience();
     engine.terrain.onCarve = (x, y, radius) => {
       this.terrainPainter.carve(x, y, radius);
-      this.cavePainter.carve(x, y, radius);
       this.terrainSprite.texture.source.update();
-      this.caveSprite.texture.source.update();
       // A fresh crater gets the same interior light as a generated tunnel.
       if (y > engine.terrain.surfaceY(x) + 8 && y < engine.terrain.waterY) this.addCaveLight(x, y, radius);
     };
@@ -1307,51 +1299,20 @@ export class ArenaRenderer {
     }
   }
 
-  /**
-   * While the worm is under the surface, cut its sight polygon out of the terrain
-   * sprite: the mask is the world rect minus that polygon, so only the
-   * corridor shows the cave underneath. On the surface the sprite is unmasked
-   * and the terrain reads as solid ground. The trench mouth is an open cut, so
-   * the strict subsoil test can miss a worm standing in it; below the surface
-   * line is enough to reveal.
-   */
-  private syncCorridorMask(): void {
-    const worm = this.engine.activeWorm;
-    const belowSurface = worm !== null && worm.y > this.engine.terrain.surfaceY(worm.x) + 2;
-    if (!worm || !belowSurface) {
-      this.terrainSprite.mask = null;
-      this.corridorKey = null;
-      return;
-    }
-    const key = this.corridorKey;
-    if (key && key.id === worm.id && key.revision === this.engine.terrain.revision &&
-      Math.hypot(worm.x - key.x, worm.y - key.y) <= 12) return;
-    this.corridorKey = { id: worm.id, x: worm.x, y: worm.y, revision: this.engine.terrain.revision };
-
-    const rng = mulberry32((Math.round(worm.x) * 73856093) ^ (Math.round(worm.y) * 19349663));
-    const points: number[] = [];
-    // shortcut: 160-ray fan, not an exact shadowcast; thin slivers can leak.
-    const rays = 160;
-    for (let i = 0; i < rays; i += 1) {
-      const angle = (i / rays) * Math.PI * 2 + rng() * 0.01;
-      const dx = Math.cos(angle);
-      const dy = Math.sin(angle);
-      let dist = 0;
-      while (dist < SIGHT.range && !this.engine.terrain.isSolid(worm.x + dx * dist, worm.y + dy * dist)) {
-        dist += CELL / 2;
-      }
-      const hit = Math.min(dist, SIGHT.range);
-      points.push(worm.x + dx * hit, worm.y + dy * hit);
-    }
-    const g = this.corridorMask;
+  /** Opaque shade under the surface: tunnels read as shadow from outside. */
+  private paintSubsoilShadow(): void {
+    const terrain = this.engine.terrain;
+    const g = this.subsoilShadow;
     g.clear();
-    g.rect(-40, -40, WORLD_W + 80, WORLD_H + 80).fill(0xffffff);
-    g.poly(points).cut();
-    this.terrainSprite.mask = g;
+    g.moveTo(0, terrain.surfaceY(0));
+    for (let x = 4; x <= WORLD_W; x += 4) g.lineTo(x, terrain.surfaceY(x));
+    g.lineTo(WORLD_W, terrain.waterY);
+    g.lineTo(0, terrain.waterY);
+    g.closePath();
+    g.fill({ color: 0x07090a, alpha: 0.94 });
   }
 
   private updateCaveAmbience(dt: number, paused: boolean): void {
-    this.syncCorridorMask();
     if (paused) return;
     const terrain = this.engine.terrain;
     for (const light of this.caveLights) {
