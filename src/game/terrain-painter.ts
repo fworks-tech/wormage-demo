@@ -90,7 +90,9 @@ export class TerrainPainter {
       const x = rng() * WORLD_W;
       const top = surface(x);
       const y = top + 14 + rng() * (WORLD_H - top - 14);
-      if (!this.terrain.isSolid(x, y)) continue;
+      // Solid backdrop: texture the tunnel interiors too, or they read as a
+      // flat painted fill behind the front sprite's holes.
+      if (!this.options.solid && !this.terrain.isSolid(x, y)) continue;
       const shade = rng();
       ctx.fillStyle = readCssColor(shade > 0.5 ? '--terrain-dust-light' : '--terrain-dust-shadow');
       ctx.beginPath();

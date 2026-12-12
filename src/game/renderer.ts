@@ -446,8 +446,10 @@ export class ArenaRenderer {
     // strata and pebbles instead of a flat shade.
     this.caveBackdropPainter = new TerrainPainter(engine.terrain, { solid: true });
     this.caveBackdropSprite = new Sprite(Texture.from(this.caveBackdropPainter.canvas));
-    this.caveBackdropSprite.alpha = 0.55;
-    this.caveBackdropSprite.tint = 0x8f8578;
+    // Full opacity, no tint: the strata and pebbles continue across the tunnel
+    // interior exactly as on the surface instead of flattening into a painted
+    // dark fill. The front sprite's cave lining still marks the rim.
+    this.caveBackdropSprite.alpha = 1;
     this.terrainLayer.addChild(this.caveBackdropSprite);
     this.paintSubsoilShadow();
     // Ambience sits under the terrain sprite: opaque rock hides motes, cave
