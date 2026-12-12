@@ -37,5 +37,5 @@ The first slice is this ADR plus a flag-gated prototype: continuous movement, mo
 - **Harder:** the turn state machine becomes a continuous match loop, input becomes held keys plus mouse aim, and the AI needs continuous behaviour.
 - **Online and replay:** the server-authoritative model (ADR 0003) still applies, but continuous input needs a new log format and conflict model instead of one-action-per-turn.
 - **Campaign and HUD:** stage design and the HUD assume turns; both need an action-mode variant.
-- **Determinism:** preserved by fixed steps plus recorded input; any behaviour change bumps `ENGINE_VERSION` and syncs the Lambda bundle.
+- **Determinism:** preserved by fixed steps plus recorded input, replayed with the original seed, match settings and engine version - the engine's initial-state setup (`engine.ts`) is what fixes the seed and RNG behaviour. Any behaviour change bumps `ENGINE_VERSION` and syncs the Lambda bundle.
 - **Cost accepted:** two modes to maintain until the direction settles, and a flag to keep the default stable.

@@ -81,6 +81,6 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 8. Unit tests for the loop, cooldown/ammo, respawn and wipeout; Playwright for the slice.
 
 ## Acceptance
-- Turn-based matches behave exactly as before with `mode: 'duel'`.
-- `mode: 'action'` runs a hotseat 1v1 without turns: move, jump, aim with the mouse, fire with cooldown and ammo, projectiles resolve while worms can move, lives respawn by parachute, last worm standing wins.
+- Turn-based matches behave exactly as before with `actionMode: false`.
+- `actionMode: true` runs a hotseat 1v1 without turns: move, jump, aim with the mouse, fire with cooldown and ammo, projectiles resolve while worms can move, lives respawn by parachute, last worm standing wins.
 - No new dependency; every number in `config.ts`.
