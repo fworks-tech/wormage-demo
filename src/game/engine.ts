@@ -1576,7 +1576,13 @@ export class GameEngine {
         let carry = 0;
         let flightNeed = 0;
         const feetAtTakeoff = Math.abs(feet - prev.floor) <= 8;
-        for (const candidate of feetAtTakeoff ? mobJumpCarries(Math.abs(distX)) : []) {
+        // The planner validated launches at integer positions; some edges
+        // pass at exactly one such x and nowhere else (desert junction,
+        // #495). Walking in continuous float steps never lands on it, so
+        // within 1px of the hint launch from the hint's exact x instead.
+        const hintX = hint?.x ?? null;
+        const launchX = hasHint && hintX !== null && Math.abs(hintX - mob.x) <= 1 ? hintX : mob.x;
+        for (const candidate of feetAtTakeoff ? mobJumpCarries(Math.abs(node.cx * 4 + 2 - launchX)) : []) {
           // Fund the flight to the seat this exact arc validated (#487
           // review): the validator may accept a floor below the planned
           // node, farther than the planned-rise estimate reaches, so the
@@ -1584,7 +1590,7 @@ export class GameEngine {
           // against the hard per-order allowance — distance already spent
           // this order stays spent (#486 review), and a launch that
           // cannot fit defers instead of restoring spent budget.
-          const seatDist = mobJumpArcClear(this.terrain, mob.x, feet, edgeDir as -1 | 1, candidate, node.cx * 4 + 2, node.floor);
+          const seatDist = mobJumpArcClear(this.terrain, launchX, feet, edgeDir as -1 | 1, candidate, node.cx * 4 + 2, node.floor);
           if (seatDist === null) continue;
           const need = seatDist + 16;
           if (allowanceLeft < need) continue;
@@ -1622,6 +1628,7 @@ export class GameEngine {
           continue;
         }
         if (mob.moveLeft < flightNeed) mob.moveLeft = flightNeed;
+        mob.x = launchX;
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
         this.mobLaunchHints.delete(mob.id);
@@ -2187,10 +2194,10 @@ export class GameEngine {
         if (mob.vy > 0 && Math.abs(mob.x - (jumpTarget.cx * 4 + 2)) <= 80) {
           // Seat on the nearest real top under the feet (#487): scanning
           // down from seatSnapMax above the feet finds the slope/ramp top
-          // the arc actually descends onto (including tops up to 60px
-          // below the planned floor, where the ordinary landing would
-          // catch the mob anyway), instead of the unrelated upper bands
-          // a scan from the planned height finds in layered cave columns.
+          // the arc actually descends onto (within a walkable step below
+          // the planned floor, same window the planner validates), instead
+          // of the unrelated upper bands a scan from the planned height
+          // finds in layered cave columns.
           // The snap stays bounded (MOB.seatSnapMax) and the seated pose
           // must be body-clear, so seating is a landing, never a
           // teleport through a slab. shortcut: no apex tracking — apex
@@ -2402,7 +2409,7 @@ export class GameEngine {
           if (rec && Math.abs(mob.x - rec.x) < 4 && Math.abs(mob.y - rec.y) < 4) {
             rec.ticks += 1;
             if (rec.ticks > 30) {
-              const path = mobPath(this.terrain, mob, { x: stallState.tx, y: stallState.ty });
+              const path = mobPath(this.terrain, mob, { x: stallState.tx, y: stallState.ty }, undefined, undefined);
               if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0, tx: stallState.tx, ty: stallState.ty });
               else this.mobPaths.delete(mob.id);
               this.mobStall.delete(mob.id);

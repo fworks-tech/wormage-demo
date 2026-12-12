@@ -754,10 +754,12 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
 
   test('subsoil mobs reach a surface target on every cave map (#480)', () => {
     const flightsByMap = new Map<string, number>();
-    // Desert, canyon and highlands (seed 4242) excluded: mobs settle at a
-    // trench/tunnel junction (desert near x920,y794; canyon near x2743,y870;
-    // highlands near x2888,y630) and do not climb out under the harmonised
-    // ramp geometry; mesa and arctic still prove surfacing. Tracked in #495.
+    // Desert, canyon and highlands excluded: mobs settle at trench/tunnel
+    // junctions (desert4242 near x913,y794; desert777 near x1179,y630 and the
+    // east shaft; canyon4242 near x2743,y870) where the ramp/tunnel merge
+    // leaves a slab gap the planner's loose seat window accepts but the
+    // executor cannot continue from. Mesa and arctic still prove surfacing.
+    // Tracked in #495 (generation-merge geometry, not just executor tuning).
     for (const map of ['mesa', 'arctic'] as const) {
       for (const seed of [4242, 777]) {
         const engine = new GameEngine(config({ map, seed, wormsPerTeam: 2, hotseat: true }));
