@@ -398,6 +398,8 @@ export class ArenaRenderer {
   private readonly fx = new Graphics();
   private readonly caveLayer = new Container();
   private readonly caveMotes: CaveMote[] = [];
+  /** Static cave glows, hidden when the active worm cannot see them (#491). */
+  private readonly caveLights: Sprite[] = [];
   private glowTexture: Texture | null = null;
   private readonly wormViews = new Map<string, WormView>();
   private readonly mobViews = new Map<number, MobView>();
@@ -884,6 +886,9 @@ export class ArenaRenderer {
         const canAct = active && snapshot.phase === 'aim' && !team.isAi;
         const heldWeapon = worm.id === snapshot.activeWormId ? snapshot.weapon : null;
         view.sync(worm, readPixiColor(team.color), active, canAct, paused ? 0 : dt, heldWeapon);
+        // Own worm always stays clear; everyone else only while in sight (#491).
+        view.root.visible = worm.alive &&
+          (worm.id === snapshot.activeWormId || this.engine.canActiveSee(worm.x, worm.y - WORM.radius));
       }
     }
 
@@ -895,6 +900,10 @@ export class ArenaRenderer {
       if (!mob.alive) continue;
       const x = mob.x;
       const y = mob.y;
+      const visible = this.engine.canActiveSee(x, y);
+      const view = this.mobViews.get(mob.id);
+      if (view) view.root.visible = visible;
+      if (!visible) continue;
       const r = mob.radius;
       const bw = 28;
       this.mobGfx.rect(x - bw / 2, y - r - 9, bw, 3).fill(0x101a1c);
@@ -957,6 +966,8 @@ export class ArenaRenderer {
       }
       g.position.set(p.x, p.y);
       g.rotation = Math.atan2(p.vy, p.vx);
+      const visible = this.engine.canActiveSee(p.x, p.y);
+      g.visible = visible;
       if (p.fuse !== null) {
         const blink = p.age > p.fuse - 0.9 ? 1 + Math.sin(this.time * 30) * 0.12 : 1;
         g.scale.set(blink);
@@ -971,10 +982,11 @@ export class ArenaRenderer {
         this.projectileLayer.addChildAt(glow, 0);
       }
       glow.position.set(p.x, p.y);
+      glow.visible = visible;
       glow.tint = trail.color;
       glow.width = glow.height = trail.size * 9;
       glow.alpha = 0.55 + Math.sin(this.time * 14 + p.id) * 0.2;
-      if (Math.random() < 0.55) {
+      if (visible && Math.random() < 0.55) {
         this.particles.push({
           x: p.x,
           y: p.y,
@@ -1285,6 +1297,9 @@ export class ArenaRenderer {
   private updateCaveAmbience(dt: number, paused: boolean): void {
     if (paused) return;
     const terrain = this.engine.terrain;
+    for (const light of this.caveLights) {
+      light.visible = this.engine.canActiveSee(light.x, light.y);
+    }
     for (const mote of this.caveMotes) {
       mote.life += dt;
       mote.phase += dt * 1.4;
@@ -1294,7 +1309,7 @@ export class ArenaRenderer {
       view.alpha = Math.sin(Math.min(1, mote.life / mote.maxLife) * Math.PI) * mote.alpha * (0.7 + 0.3 * Math.sin(mote.phase * mote.twinkle));
       // Motes are drawn above the sky, so they must stay in cave air.
       const underground = view.y > terrain.surfaceY(view.x) + 4 && view.y < terrain.waterY - 4;
-      view.visible = underground;
+      view.visible = underground && this.engine.canActiveSee(view.x, view.y);
       const strayed = Math.abs(view.x - mote.homeX) > mote.spread || Math.abs(view.y - mote.homeY) > mote.spread;
       if (mote.life >= mote.maxLife || strayed || !underground || terrain.isSolid(view.x, view.y)) {
         mote.life = 0;
@@ -1313,6 +1328,7 @@ export class ArenaRenderer {
     view.blendMode = 'add';
     view.width = view.height = Math.max(18, radius * 3.4);
     view.alpha = alpha;
+    this.caveLights.push(view);
     this.caveLayer.addChild(view);
   }
 

@@ -40,6 +40,7 @@ const GAME_UNIT = [
   'tests/unit/rope.test.ts',
   'tests/unit/speech.test.ts',
   'tests/unit/subsoil.test.ts',
+  'tests/unit/subsoilVisibility.test.ts',
   'tests/unit/wind.test.ts',
 ];
 const GAME_E2E = ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts'];

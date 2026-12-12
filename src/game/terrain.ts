@@ -62,6 +62,49 @@ export function cosmeticRng(seed: number): () => number {
 }
 
 /**
+ * Voxel line of sight: true when no rock cell lies between two points and the
+ * segment is within maxRange. DDA walks every crossed cell so a corner graze
+ * cannot slip between samples.
+ */
+export function hasLineOfSight(
+  isSolid: (px: number, py: number) => boolean,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  maxRange = Infinity,
+): boolean {
+  const dx = bx - ax;
+  const dy = by - ay;
+  if (Math.hypot(dx, dy) > maxRange) return false;
+  let cx = Math.floor(ax / CELL);
+  let cy = Math.floor(ay / CELL);
+  const endCx = Math.floor(bx / CELL);
+  const endCy = Math.floor(by / CELL);
+  if (cx === endCx && cy === endCy) return true;
+  const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
+  const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
+  const tDeltaX = stepX !== 0 ? CELL / Math.abs(dx) : Infinity;
+  const tDeltaY = stepY !== 0 ? CELL / Math.abs(dy) : Infinity;
+  const nextX = stepX > 0 ? (cx + 1) * CELL : cx * CELL;
+  const nextY = stepY > 0 ? (cy + 1) * CELL : cy * CELL;
+  let tMaxX = stepX !== 0 ? (nextX - ax) / dx : Infinity;
+  let tMaxY = stepY !== 0 ? (nextY - ay) / dy : Infinity;
+  for (let guard = 0; guard < COLS + ROWS; guard += 1) {
+    if (tMaxX < tMaxY) {
+      cx += stepX;
+      tMaxX += tDeltaX;
+    } else {
+      cy += stepY;
+      tMaxY += tDeltaY;
+    }
+    if (cx === endCx && cy === endCy) return true;
+    if (isSolid(cx * CELL + CELL / 2, cy * CELL + CELL / 2)) return false;
+  }
+  return true;
+}
+
+/**
  * Destructible terrain as a coarse occupancy mask. Generation, collision and
  * craters live here; `TerrainPainter` draws the matching canvas.
  */
@@ -568,6 +611,11 @@ export class Terrain {
     const cy = (py / CELL) | 0;
     if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return false;
     return this.mask[cy * COLS + cx] === 1;
+  }
+
+  /** Voxel line of sight through this terrain, capped at maxRange. */
+  lineOfSight(ax: number, ay: number, bx: number, by: number, maxRange = Infinity): boolean {
+    return hasLineOfSight((px, py) => this.isSolid(px, py), ax, ay, bx, by, maxRange);
   }
 
   /** First solid y at x, scanning down from fromY for maxDown px. */

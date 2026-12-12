@@ -16,6 +16,7 @@ import {
   RETREAT_SECONDS,
   ROPE,
   SHOTGUN,
+  SIGHT,
   SPEECH,
   TEAM_PALETTE,
   WEAPONS,
@@ -29,7 +30,7 @@ import {
 } from './config';
 import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
-import { Terrain, COLS, mulberry32 } from './terrain';
+import { Terrain, CELL, COLS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
 import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb } from './ai';
 import type { AiTurnPlan } from './ai';
@@ -133,6 +134,8 @@ export class GameEngine {
   readonly log: ActionLogEntry[] = [];
   activeTeam = 0;
   activeWormId: string | null = null;
+  /** Active-worm sight cache, dropped as soon as the worm moves (no memory). */
+  private sightCache: { wormId: string; x: number; y: number; cells: Map<number, boolean> } | null = null;
   wind = 0;
   timeLeft: number;
   power = 0;
@@ -335,6 +338,28 @@ export class GameEngine {
   get activeWorm(): Worm | null {
     const team = this.teams[this.activeTeam];
     return team.worms.find((w) => w.id === this.activeWormId) ?? null;
+  }
+
+  /**
+   * Whether the active worm can see a point right now: 360° through air,
+   * blocked by rock, capped at SIGHT.range. Cached per terrain cell until the
+   * worm moves 12 px, so renderer queries stay cheap without any memory.
+   */
+  canActiveSee(x: number, y: number): boolean {
+    const worm = this.activeWorm;
+    if (!worm) return true;
+    let cache = this.sightCache;
+    if (!cache || cache.wormId !== worm.id || Math.hypot(worm.x - cache.x, worm.y - cache.y) > 12) {
+      cache = { wormId: worm.id, x: worm.x, y: worm.y, cells: new Map() };
+      this.sightCache = cache;
+    }
+    const key = ((y / CELL) | 0) * COLS + ((x / CELL) | 0);
+    const seen = cache.cells.get(key);
+    if (seen !== undefined) return seen;
+    const visible = (!this.isSubsoil(worm.x, worm.y) && !this.isSubsoil(x, y)) ||
+      this.terrain.lineOfSight(worm.x, worm.y - WORM.radius, x, y, SIGHT.range);
+    cache.cells.set(key, visible);
+    return visible;
   }
 
   get activeAmmo(): Record<WeaponId, number> {
@@ -1634,35 +1659,33 @@ export class GameEngine {
 
   /** Voxel line of sight: true when no rock cell lies between two points. */
   private losClear(ax: number, ay: number, bx: number, by: number): boolean {
-    const cell = WORLD_W / COLS;
-    const dx = bx - ax;
-    const dy = by - ay;
-    let cx = Math.floor(ax / cell);
-    let cy = Math.floor(ay / cell);
-    const endCx = Math.floor(bx / cell);
-    const endCy = Math.floor(by / cell);
-    if (cx === endCx && cy === endCy) return true;
-    const stepX = dx > 0 ? 1 : dx < 0 ? -1 : 0;
-    const stepY = dy > 0 ? 1 : dy < 0 ? -1 : 0;
-    const tDeltaX = stepX !== 0 ? cell / Math.abs(dx) : Infinity;
-    const tDeltaY = stepY !== 0 ? cell / Math.abs(dy) : Infinity;
-    const nextX = stepX > 0 ? (cx + 1) * cell : cx * cell;
-    const nextY = stepY > 0 ? (cy + 1) * cell : cy * cell;
-    let tMaxX = stepX !== 0 ? (nextX - ax) / dx : Infinity;
-    let tMaxY = stepY !== 0 ? (nextY - ay) / dy : Infinity;
-    // Walk every crossed cell so a corner graze cannot slip between samples.
-    for (let guard = 0; guard < 512; guard += 1) {
-      if (tMaxX < tMaxY) {
-        cx += stepX;
-        tMaxX += tDeltaX;
-      } else {
-        cy += stepY;
-        tMaxY += tDeltaY;
-      }
-      if (cx === endCx && cy === endCy) return true;
-      if (this.terrain.isSolid(cx * cell + cell / 2, cy * cell + cell / 2)) return false;
+    return this.terrain.lineOfSight(ax, ay, bx, by);
+  }
+
+  /** Whether a worm can see a point: subsoil targets need line of sight, the surface stays open. */
+  private canWormSee(worm: Worm, x: number, y: number): boolean {
+    if (!this.isSubsoil(worm.x, worm.y) && !this.isSubsoil(x, y)) return true;
+    return this.terrain.lineOfSight(worm.x, worm.y - WORM.radius, x, y, SIGHT.range);
+  }
+
+  /**
+   * True when rock lies above this point: it is inside the subsoil, where
+   * sight must pass through an opening. Surface points return false, so
+   * ordinary artillery play keeps its line over the hills.
+   */
+  private isSubsoil(x: number, y: number): boolean {
+    const col = Math.floor(x / CELL);
+    if (col < 0 || col >= COLS) return false;
+    for (let cy = Math.floor(y / CELL) - 1; cy >= 0; cy -= 1) {
+      if (this.terrain.isSolid(col * CELL + CELL / 2, cy * CELL + CELL / 2)) return true;
     }
-    return true;
+    return false;
+  }
+
+  /** Revenge focus only when the worm can actually see where it points. */
+  private visibleRevengeFocus(worm: Worm): { x: number; y: number } | null {
+    const focus = this.revengeFocusByTeam[this.activeTeam] ?? null;
+    return focus && this.canWormSee(worm, focus.x, focus.y) ? focus : null;
   }
 
   private mobHasLineOfSight(mob: Mob, worm: Worm, distance: number): boolean {
@@ -2899,12 +2922,12 @@ export class GameEngine {
     );
   }
 
-  /** Planner scope: worms plus live mobs inside melee range (#125: target mobs when the closer threat), so the CPU reacts to an adjacent mob instead of idling. -1 is not a real team, so mobs never count as allies. */
+  /** Planner scope: worms plus live mobs inside melee range (#125: target mobs when the closer threat), so the CPU reacts to an adjacent mob instead of idling. -1 is not a real team, so mobs never count as allies. Only what the worm can see is a target (#491). */
   private aiScopeWorms(worm: Worm) {
     return [
-      ...this.aliveAiWorms(),
+      ...this.aliveAiWorms().filter((v) => this.canWormSee(worm, v.x, v.y - WORM.radius)),
       ...this.mobs
-        .filter((m) => m.alive && Math.hypot(m.x - worm.x, m.y - worm.y) <= MOB.attackRange)
+        .filter((m) => m.alive && Math.hypot(m.x - worm.x, m.y - worm.y) <= MOB.attackRange && this.canWormSee(worm, m.x, m.y - MOB.radius * 0.5))
         .map((m) => ({ id: `mob-${m.id}`, teamId: -1, x: m.x, y: m.y, hp: m.hp })),
     ];
   }
@@ -2928,7 +2951,7 @@ export class GameEngine {
       timeLeft: this.timeLeft,
       difficulty: DIFFICULTY[this.config.difficulty],
       rng: this.rng,
-      revengeFocus: this.revengeFocusByTeam[this.activeTeam] ?? null,
+      revengeFocus: this.visibleRevengeFocus(worm),
       mines: this.loot.filter(l=>l.kind==='mine' && l.x>=0).map(l=>({x:l.x,y:l.y})),
       pickups: this.loot.filter((l) => l.x >= 0 && l.kind !== 'mine').map((l) => ({ x: l.x, y: l.y, kind: l.kind as 'ammo' | 'secret' })),
       exploreTargets: this.terrain.shafts.map((x) => ({ x, y: this.terrain.surfaceY(x) })),
@@ -2948,7 +2971,7 @@ export class GameEngine {
       angle: worm.aimAngle,
       power: Math.max(0.12, this.power),
       wind: this.wind,
-      revengeFocus: this.revengeFocusByTeam[this.activeTeam] ?? null,
+      revengeFocus: this.visibleRevengeFocus(worm),
       retreatX,
       profile: resolveTeamProfile(this.config, worm.teamId),
     });
@@ -3007,6 +3030,11 @@ export class GameEngine {
     if (this.aiPlanAttempts >= AI.maxPlanAttemptsPerTurn) return false;
     const target = this.nearestEnemy(worm);
     if (!target) return false;
+    // Movement may follow an unseen enemy, but a shot may not (#491).
+    if (!this.canWormSee(worm, target.x, target.y - WORM.radius)) {
+      this.logDebug('ai.fallbackHidden', 'AI target is out of sight', { wormId: worm.id, targetId: target.id }, 'cpu', worm.id);
+      return false;
+    }
     this.logDebug('ai.fallback', 'AI falling back to shot from current position', { wormId: worm.id, targetId: target.id, targetTeam: target.teamId, fromX: worm.x }, 'cpu', worm.id, 'warn');
     const shot = planAiShot(
       this.terrain,

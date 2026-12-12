@@ -449,6 +449,6 @@ describe('jump physics', () => {
     // passes instead of firing into the wall.
     expect(engine.events.filter((event) => event.type === 'jump').length).toBeLessThanOrEqual(2);
     expect(engine.hasFired).toBe(false);
-    expect(engine.debugLog.some((entry) => entry.category === 'ai.noFallbackShot')).toBe(true);
+    expect(engine.debugLog.some((entry) => entry.category === 'ai.fallbackHidden')).toBe(true);
   });
 });

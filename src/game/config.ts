@@ -353,6 +353,11 @@ export const AIM = {
   radius: 130,
 } as const;
 
+/** Active-worm sight: 360° through air, blocked by rock, capped at range. */
+export const SIGHT = {
+  range: 900,
+} as const;
+
 /** Simulation step. Gameplay math advances only in these steps (ADR 0005). */
 export const FIXED_DT = 1 / 60;
 
