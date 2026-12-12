@@ -275,6 +275,56 @@ test.describe('wide arena resize', () => {
     expect(right).toBeLessThanOrEqual(WORLD_W);
     expect(right).toBeCloseTo(WORLD_W, 1);
   });
+
+  test('camera stays on the active worm when a mob is nearby (#501)', async ({ page }) => {
+    test.skip(!desktop(), 'desktop wide-screen regression');
+    await startMatch(page);
+    const placeWorm = (withMob: boolean) => page.evaluate((spawnMob) => {
+      const game = (window as never as { __WORMAGE__: { engine: {
+        activeWorm: { x: number; y: number; radius: number } | null;
+        mobs: Array<{ alive: boolean; x: number; y: number; radius: number; vx: number; vy: number; moveLeft: number; moveDir: number; onGround: boolean }>;
+        terrain: { surfaceY: (x: number) => number; groundY: (x: number, y: number, d: number) => number | null };
+      } } }).__WORMAGE__;
+      const engine = game.engine;
+      const worm = engine.activeWorm!;
+      worm.x = 1000;
+      worm.y = engine.terrain.surfaceY(1000) - 14;
+      engine.mobs.forEach((m) => { m.alive = false; });
+      if (spawnMob) {
+        // One live mob 800px away within the old 900px nudge range; freeze
+        // it so only the camera target (not mob movement) can move the frame.
+        const mob = engine.mobs[0];
+        mob.alive = true;
+        mob.x = 1800;
+        mob.y = (engine.terrain.groundY(1800, 120, 2000) ?? 500) - mob.radius;
+        mob.vx = 0; mob.vy = 0; mob.moveLeft = 0; mob.moveDir = 0; mob.onGround = true;
+      }
+    }, withMob);
+    const centerDeviation = () => page.evaluate(() => new Promise<number>((resolve) => {
+      const game = (window as never as { __WORMAGE__: { toWorld: (x: number, y: number) => { x: number } } }).__WORMAGE__;
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="arena"] canvas')!;
+      const rect = canvas.getBoundingClientRect();
+      const centerX = () => game.toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2).x;
+      let maxDev = 0;
+      const started = Date.now();
+      const timer = setInterval(() => {
+        maxDev = Math.max(maxDev, Math.abs(centerX() - 1000));
+        if (Date.now() - started > 1500) { clearInterval(timer); resolve(maxDev); }
+      }, 100);
+    }));
+    // First let the camera settle on the worm with no mob alive (a pass-by
+    // during the lerp must not count), then spawn the mob and watch whether
+    // the frame drifts toward it (~240px with the old nudge, ~0 without).
+    await placeWorm(false);
+    await page.waitForFunction(() => {
+      const game = (window as never as { __WORMAGE__: { toWorld: (x: number, y: number) => { x: number } } }).__WORMAGE__;
+      const canvas = document.querySelector<HTMLCanvasElement>('[data-testid="arena"] canvas')!;
+      const rect = canvas.getBoundingClientRect();
+      return Math.abs(game.toWorld(rect.left + rect.width / 2, rect.top + rect.height / 2).x - 1000) < 65;
+    });
+    await placeWorm(true);
+    expect(await centerDeviation()).toBeLessThan(120);
+  });
 });
 
 test('the fuse countdown shows the real fuse and scales its bar', async ({ page }) => {
