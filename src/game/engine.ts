@@ -388,10 +388,14 @@ export class GameEngine {
       const d = key >= 0 && key < cache.corridor.length ? cache.corridor[key] : -1;
       return d >= 0 && d <= limit;
     }
-    const seen = cache.cells.get(key);
+    // The subsoil boundary (surfaceY + radius) can fall inside a 4px cell;
+    // include the exact point's side of it in the key so a cached result
+    // never leaks across the boundary to a neighbouring point.
+    const cacheKey = key * 2 + (y > this.terrain.surfaceY(x) + WORM.radius ? 1 : 0);
+    const seen = cache.cells.get(cacheKey);
     if (seen !== undefined) return seen;
     const visible = this.canWormSee(worm, x, y);
-    cache.cells.set(key, visible);
+    cache.cells.set(cacheKey, visible);
     return visible;
   }
 
@@ -3021,6 +3025,11 @@ export class GameEngine {
     ];
   }
 
+  /** Hidden enemy worms: not targets, but real bodies projectiles collide with. */
+  private aiWormBlockers(worm: Worm) {
+    return this.aliveAiWorms().filter((v) => v.teamId !== worm.teamId && !this.canWormSee(worm, v.x, v.y - WORM.radius));
+  }
+
   /** Every live mob: shotgun pellets collide far beyond melee range. */
   private aiMobBlockers() {
     return this.mobs
@@ -3035,6 +3044,7 @@ export class GameEngine {
       worm: { id: worm.id, teamId: worm.teamId, x: worm.x, y: worm.y, hp: worm.hp },
       worms: this.aiScopeWorms(worm),
       mobBlockers: this.aiMobBlockers(),
+      wormBlockers: this.aiWormBlockers(worm),
       ammo: { ...this.teams[this.activeTeam].ammo },
       wind: this.wind,
       timeLeft: this.timeLeft,
@@ -3056,6 +3066,7 @@ export class GameEngine {
       shooter: { id: worm.id, teamId: worm.teamId, x: worm.x, y: worm.y, hp: worm.hp },
       worms: this.aiScopeWorms(worm),
       mobBlockers: this.aiMobBlockers(),
+      wormBlockers: this.aiWormBlockers(worm),
       weapon,
       angle: worm.aimAngle,
       power: Math.max(0.12, this.power),
@@ -3135,6 +3146,7 @@ export class GameEngine {
       this.rng,
       undefined,
       resolveTeamProfile(this.config, worm.teamId),
+      this.aiWormBlockers(worm),
     );
     if (!shot) {
       this.logDebug('ai.noFallbackShot', 'AI found no damaging fallback shot', { wormId: worm.id, targetId: target.id, x: worm.x, y: worm.y }, 'cpu', worm.id, 'warn');

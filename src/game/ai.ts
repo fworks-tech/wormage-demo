@@ -77,6 +77,8 @@ export interface AiTurnInput {
   worms: AiWorm[];
   /** Live mobs beyond melee range: shotgun collision blockers. */
   mobBlockers?: AiWorm[];
+  /** Hidden enemy worms: collision bodies only, never targets (#491). */
+  wormBlockers?: AiWorm[];
   ammo: Record<WeaponId, number>;
   wind: number;
   timeLeft: number;
@@ -270,6 +272,8 @@ export interface AiShotCheck {
   worms: AiWorm[];
   /** Live mobs beyond melee range: shotgun blockers, not targeting preferences. */
   mobBlockers?: AiWorm[];
+  /** Hidden enemy worms: collision bodies only, never targets (#491). */
+  wormBlockers?: AiWorm[];
   weapon: WeaponId;
   angle: number;
   power: number;
@@ -347,6 +351,7 @@ export function isUsefulAiShot({
   shooter,
   worms,
   mobBlockers = [],
+  wormBlockers = [],
   weapon,
   angle,
   power,
@@ -377,7 +382,7 @@ export function isUsefulAiShot({
     angle,
     power,
     wind,
-    bodies: simBodies(scope, shooter, weapon),
+    bodies: simBodies([...scope, ...wormBlockers.filter((b) => !scope.some((w) => w.id === b.id))], shooter, weapon),
     shooter,
     scoringWorms: scope,
     revengeFocus,
@@ -400,6 +405,7 @@ export function planAiShot(
   rng: () => number,
   budget: PlanBudget = { used: 0, limit: AI.planSimBudget },
   profile?: CpuProfile,
+  wormBlockers: AiWorm[] = [],
 ): ShotPlan | null {
   const enemies = worms.filter((w) => w.id !== shooter.id && w.teamId !== shooter.teamId);
   const target = enemies.reduce<AiWorm | null>((nearest, enemy) => {
@@ -411,7 +417,7 @@ export function planAiShot(
   if (!target) return null;
   const wormX = shooter.x;
   const wormY = shooter.y;
-  const bodies = simBodies(worms, shooter);
+  const bodies = simBodies([...worms, ...wormBlockers.filter((b) => !worms.some((w) => w.id === b.id))], shooter);
   const facingLeft = target.x < wormX;
   const base = facingLeft ? -Math.PI : 0;
   // Angles grow from -π (left) to -0.08 (right), so left-facing adds and right-facing subtracts.
@@ -447,6 +453,7 @@ export function planAiShot(
     terrain,
     shooter,
     worms,
+    wormBlockers,
     weapon: 'bazooka',
     angle: shot.angle,
     power: shot.power,
@@ -461,7 +468,7 @@ export function planAiShot(
  * enemies is weighed against damage to allies and the shooter.
  */
 export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
-  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [], pickups = [], exploreTargets = [], profile } = input;
+  const { terrain, worm, worms, ammo, wind, timeLeft, difficulty, rng, revengeFocus = null, mines = [], mobBlockers = [], wormBlockers = [], pickups = [], exploreTargets = [], profile } = input;
   const weights = profileWeights(profile);
   const budget: PlanBudget = { used: 0, limit: AI.planSimBudget };
   const report = () => {
@@ -469,8 +476,17 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
   };
   const enemies = worms.filter((w) => w.teamId !== worm.teamId);
   if (enemies.length === 0) {
-    report();
-    return null;
+    // Every enemy hidden (#491): target-independent utilities can still
+    // run; with nothing to heal/shield and no target, planning is pointless.
+    const hp = worm.hp ?? WORM.maxHp;
+    const wantsUtility = hp < WORM.maxHp && WEAPON_ORDER.some((w) => {
+      const def = WEAPONS[w];
+      return def.kind === 'utility' && def.ammo !== null && ammo[w] > 0 && ((def.heal ?? 0) > 0 || (def.shield ?? 0) > 0);
+    });
+    if (!wantsUtility) {
+      report();
+      return null;
+    }
   }
 
   // Do not spend the whole turn walking: leave time to aim and fire.
@@ -510,11 +526,13 @@ export function planAiTurn(input: AiTurnInput): AiTurnPlan | null {
           retreatX: pos.x,
         };
       }
+    } else if (enemies.length === 0) {
+      candidate = null;
     } else {
       candidate =
         def.kind === 'drop'
           ? planDrop(terrain, weapon, pos, worm, worms, enemies, revengeFocus, weights)
-          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus, mobBlockers, budget, weights);
+          : planProjectile(terrain, weapon, pos, worm, worms, enemies, wind, revengeFocus, [...mobBlockers, ...wormBlockers.filter((b) => !mobBlockers.some((m) => m.id === b.id))], budget, weights);
     }
       if (!candidate) continue;
       // Prefer a short walk when two plans do the same damage.
@@ -776,7 +794,7 @@ function planProjectile(
     : [0.22, 0.5, 0.75, 1.0, 1.22, 1.42];
   const retreatX = chooseRetreat(terrain, pos, enemies, null, 0, RETREAT_SECONDS) ?? pos.x;
   const scope = shotgunScope(worms, blockers, weapon);
-  const bodies = simBodies(scope, worm, weapon);
+  const bodies = simBodies([...scope, ...blockers.filter((b) => !scope.some((w) => w.id === b.id))], worm, weapon);
   const firingWorm = { ...worm, x: pos.x, y: pos.y };
   const scoringWorms = scope.map((w) => w.id === worm.id ? firingWorm : w);
   let best: Candidate | null = null;

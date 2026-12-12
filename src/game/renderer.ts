@@ -452,9 +452,12 @@ export class ArenaRenderer {
     // darkness over a wall — the texture stays, only dimmer.
     this.caveBackdropPainter = new TerrainPainter(engine.terrain, { solid: true });
     this.caveBackdropSprite = new Sprite(Texture.from(this.caveBackdropPainter.canvas));
-    this.terrainLayer.addChild(this.caveBackdropSprite);
-    this.terrainLayer.addChild(this.subsoilShadow);
-    this.paintSubsoilShadow();
+    // Island has no subsoil: keep its craters showing sky/water as before.
+    if (engine.terrain.theme !== 'island') {
+      this.terrainLayer.addChild(this.caveBackdropSprite);
+      this.terrainLayer.addChild(this.subsoilShadow);
+      this.paintSubsoilShadow();
+    }
     // Ambience sits under the terrain sprite: opaque rock hides motes, cave
     // holes show them, so no mask is needed.
     this.terrainLayer.addChild(this.caveLayer);
@@ -956,6 +959,7 @@ export class ArenaRenderer {
       if (item.x < 0) continue;
       const x = item.x;
       const y = item.y;
+      if (!this.engine.canActiveSee(x, y)) continue;
       if (item.kind === 'mine') {
         // Ground shadow.
         this.lootGfx.ellipse(x, y + 10, 9, 3).fill({ color: 0x000000, alpha: 0.3 });
@@ -1100,6 +1104,12 @@ export class ArenaRenderer {
         bubble.hide();
         continue;
       }
+      // A hidden speaker's bubble would reveal its position (#491).
+      const speaker = this.engine.teams.flatMap((t) => t.worms).find((w) => w.id === view.wormId);
+      if (speaker && speaker.id !== this.engine.activeWorm?.id && !this.engine.canActiveSee(view.x, view.y)) {
+        bubble.hide();
+        continue;
+      }
       bubble.render(view, this.baseScale, this.speechTime, bounds, {
         reducedMotion,
         bone,
@@ -1231,12 +1241,14 @@ export class ArenaRenderer {
         t.view.y += t.vy * dt;
         t.vy *= 0.94;
         t.view.alpha = Math.max(0, Math.min(1, t.life));
+        t.view.visible = this.engine.canActiveSee(t.view.x, t.view.y);
         if (t.life <= 0) {
           t.view.destroy();
           this.texts.splice(i, 1);
         }
       }
     } else {
+      for (const t of this.texts) t.view.visible = this.engine.canActiveSee(t.view.x, t.view.y);
       // keep rendering current particles without integrating
       for (const p of this.particles) {
         if (!this.engine.canActiveSee(p.x, p.y)) continue;
