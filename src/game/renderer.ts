@@ -1265,7 +1265,7 @@ export class ArenaRenderer {
     for (const cut of cuts) {
       const d = distances[((cut.y / CELL) | 0) * COLS + ((cut.x / CELL) | 0)];
       if (d < 0) continue;
-      this.addCaveLight(cut.x, cut.y, cut.radius, 0.1 + 0.26 * Math.exp(-(d * CELL) / 380));
+      this.addCaveLight(cut.x, cut.y, cut.radius, 0.03 + 0.07 * Math.exp(-(d * CELL) / 380));
     }
 
     const rng = mulberry32((this.engine.terrain.seed ^ 0x7ea51) >>> 0);
@@ -1299,9 +1299,13 @@ export class ArenaRenderer {
     }
   }
 
-  /** Opaque shade under the surface: tunnels read as shadow from outside. */
+  /**
+   * Shade under the surface: tunnels read as dim terrain from outside, not as
+   * a black void. Deep soil color at reduced opacity over the sky behind it.
+   */
   private paintSubsoilShadow(): void {
     const terrain = this.engine.terrain;
+    const palette = MAP_SCENE_TOKENS[terrain.theme as keyof typeof MAP_SCENE_TOKENS] ?? MAP_SCENE_TOKENS.island;
     const g = this.subsoilShadow;
     g.clear();
     g.moveTo(0, terrain.surfaceY(0));
@@ -1309,7 +1313,7 @@ export class ArenaRenderer {
     g.lineTo(WORLD_W, terrain.waterY);
     g.lineTo(0, terrain.waterY);
     g.closePath();
-    g.fill({ color: 0x07090a, alpha: 0.94 });
+    g.fill({ color: readPixiColor(palette.soil[2]), alpha: 0.85 });
   }
 
   private updateCaveAmbience(dt: number, paused: boolean): void {
@@ -1340,13 +1344,13 @@ export class ArenaRenderer {
   }
 
   /** Additive interior light for one carved circle; runtime craters call it too. */
-  private addCaveLight(x: number, y: number, radius: number, alpha = 0.14): void {
+  private addCaveLight(x: number, y: number, radius: number, alpha = 0.05): void {
     const view = new Sprite(this.caveGlowTexture());
     view.anchor.set(0.5);
     view.position.set(x, y);
     view.tint = this.caveMoteTint();
     view.blendMode = 'add';
-    view.width = view.height = Math.max(18, radius * 3.4);
+    view.width = view.height = Math.max(18, radius * 2.2);
     view.alpha = alpha;
     this.caveLights.push(view);
     this.caveLayer.addChild(view);
