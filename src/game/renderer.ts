@@ -1308,14 +1308,17 @@ export class ArenaRenderer {
   }
 
   /**
-   * While the worm is underground, cut its sight polygon out of the terrain
+   * While the worm is under the surface, cut its sight polygon out of the terrain
    * sprite: the mask is the world rect minus that polygon, so only the
    * corridor shows the cave underneath. On the surface the sprite is unmasked
-   * and the terrain reads as solid ground.
+   * and the terrain reads as solid ground. The trench mouth is an open cut, so
+   * the strict subsoil test can miss a worm standing in it; below the surface
+   * line is enough to reveal.
    */
   private syncCorridorMask(): void {
     const worm = this.engine.activeWorm;
-    if (!worm || !this.engine.activeSubsoil) {
+    const belowSurface = worm !== null && worm.y > this.engine.terrain.surfaceY(worm.x) + 2;
+    if (!worm || !belowSurface) {
       this.terrainSprite.mask = null;
       this.corridorKey = null;
       return;

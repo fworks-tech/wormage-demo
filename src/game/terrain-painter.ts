@@ -119,11 +119,11 @@ export class TerrainPainter {
     ctx.globalCompositeOperation = 'destination-out';
     ctx.fillStyle = '#000';
     if (this.options.caves === false) {
-      // Solid view: the subsoil hides its tunnels, but the trench mouths are
-      // open holes in the ground and stay visible from the surface.
-      for (const shaftX of this.terrain.shafts) {
+      // Solid view: the subsoil hides its tunnels, but the walk-in trench is an
+      // open cut from the surface, so the entrance stays visible.
+      for (const cut of this.terrain.entranceCuts) {
         ctx.beginPath();
-        ctx.arc(shaftX, this.terrain.surfaceY(shaftX) - 2, 18, 0, Math.PI * 2);
+        ctx.arc(cut.x, cut.y, cut.radius, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {

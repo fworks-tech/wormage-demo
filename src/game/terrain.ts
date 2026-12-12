@@ -138,6 +138,11 @@ export class Terrain {
    * through onCarve instead and never land here.
    */
   readonly generationCuts: Array<{ x: number; y: number; radius: number }> = [];
+  /**
+   * The walk-in trench cuts, a subset of generationCuts. The trench is an open
+   * cut from the surface, so the solid painter keeps it visible as the entrance.
+   */
+  readonly entranceCuts: Array<{ x: number; y: number; radius: number }> = [];
   /** Fired after the mask changes. One listener: the renderer repaints its canvas. */
   onCarve: ((x: number, y: number, radius: number) => void) | null = null;
   private readonly surfaceAt: (x: number) => number;
@@ -434,7 +439,10 @@ export class Terrain {
     }
 
     for (const steps of ramps) {
-      for (const step of steps) cut(step.x, step.center, step.radius);
+      for (const step of steps) {
+        cut(step.x, step.center, step.radius);
+        this.entranceCuts.push({ x: step.x, y: step.center, radius: step.radius });
+      }
     }
     this.sealPockets(waterY, shafts);
     return shafts;
