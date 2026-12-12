@@ -207,13 +207,13 @@ test('island mask is pinned', () => {
   // the world height was cut to 2x (#416), and for seed-generated shelves
   // (#502, ENGINE_VERSION 22); they guard against accidental drift.
   expect([424242, 777, 1].map((seed) => maskHash(new Terrain(seed, 'island').mask))).toEqual([
-    1922862040, 1612558755, 2711723344,
+    2736177676, 1777129674, 1076077984,
   ]);
 });
 
 test('seed-generated shelves: 6-8 in two layers, clear of surface and trench mouths (#502)', () => {
   for (const map of ['island', 'mesa', 'desert', 'arctic', 'canyon', 'highlands'] as const) {
-    for (const seed of [4242, 777, 1, 99]) {
+    for (const seed of [4242, 777, 1, 99, 7, 13, 42, 100, 256, 1000, 31337, 271828, 5, 2024, 555, 8080, 123456, 987654, 314159, 161803]) {
       const terrain = new Terrain(seed, map);
       expect(terrain.shelves.length, `${map} seed ${seed} count`).toBeGreaterThanOrEqual(6);
       expect(terrain.shelves.length, `${map} seed ${seed} count`).toBeLessThanOrEqual(8);
@@ -223,7 +223,9 @@ test('seed-generated shelves: 6-8 in two layers, clear of surface and trench mou
         expect(s.y - s.ry, `${map} seed ${seed} top stays below spawn scan`).toBeGreaterThanOrEqual(124);
         const minSurface = Math.min(terrain.surfaceY(s.x - s.rx * 0.8), terrain.surfaceY(s.x), terrain.surfaceY(s.x + s.rx * 0.8));
         expect(s.y + s.ry, `${map} seed ${seed} shelf above surface`).toBeLessThanOrEqual(minSurface - 70);
-        expect((s.x > WORLD_W * 0.14 && s.x < WORLD_W * 0.22) || (s.x > WORLD_W * 0.78 && s.x < WORLD_W * 0.86)).toBe(false);
+        // Whole span clear of the (widened) trench-mouth bands, not just centre.
+        expect(s.x + s.rx < WORLD_W * 0.13 || s.x - s.rx > WORLD_W * 0.23, `${map} seed ${seed} left span clear`).toBe(true);
+        expect(s.x + s.rx < WORLD_W * 0.77 || s.x - s.rx > WORLD_W * 0.87, `${map} seed ${seed} right span clear`).toBe(true);
         // The surface probe lands on real ground under the shelf, not its top.
         const ground = terrain.surfaceGroundY(s.x);
         expect(ground).not.toBeNull();

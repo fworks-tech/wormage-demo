@@ -790,7 +790,7 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     for (const map of ['mesa', 'arctic'] as const) {
       for (const seed of [4242, 777]) {
         const engine = new GameEngine(config({ map, seed, wormsPerTeam: 2, hotseat: true }));
-        const skyGround = (x: number) => engine.terrain.groundY(x, 120, engine.terrain.waterY - 120);
+        const skyGround = (x: number) => engine.terrain.surfaceGroundY(x);
         for (const team of engine.teams) {
           for (const worm of team.worms) worm.alive = false;
         }

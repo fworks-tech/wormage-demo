@@ -23,6 +23,7 @@ Every gameplay number lives in `src/game/config.ts`. Balance changes should neve
 | `WATER_Y` | 668 | px | classic island sea level; below this worms and mobs drown, projectiles splash |
 | `WATER_BY_MAP` / `waterYFor` | island 668, mesa 780, desert 880, arctic 720, canyon 1150 | px | per-map sea level; the terrain, painter, renderer, sky, engine and AI all read the map's level |
 | `CRUST_MIN` | 48 | px | minimum solid roof between the surface and any tunnel or hall |
+| `SHELF_GEN` | 6–8 shelves, lower y 298–346, upper y 172–206, top ≥124, surface gap ≥75 | px | seed-generated floating shelves in two layers (#502); spawns never land on them (`surfaceGroundY`) |
 | `CAVE_CLEARANCE` | 20 | px | minimum free radius guaranteed inside a tunnel (18 px mob body + margin, projectile arc) |
 | `CAVE_BY_MAP` | island none, mesa/arctic one wide level, desert/canyon two levels | levels / px | per-map cave level heights above the sea, tunnel radius range and depth sway |
 | `CAVE_TEAM_GAP` | 240 | px | minimum horizontal gap between whole teams spawned on cavern floors (3-4 team matches) |

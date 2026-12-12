@@ -1,4 +1,4 @@
-import { CRUST_MIN, MOB, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
+import { CRUST_MIN, MOB, SHELF_GEN, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
 import type { MapId } from './types';
 
 export const CELL = 4;
@@ -50,28 +50,53 @@ export interface TerrainChamber {
  */
 function generateShelves(seed: number, surfaceAt: (x: number) => number): TerrainShelf[] {
   const rng = mulberry32((seed ^ 0x5e1f) >>> 0);
-  const count = 6 + Math.floor(rng() * 3);
+  const count = SHELF_GEN.minCount + Math.floor(rng() * (SHELF_GEN.maxCount - SHELF_GEN.minCount + 1));
   const layers = [Math.ceil(count / 2), Math.floor(count / 2)];
-  const trenchBand = (x: number) => (x > WORLD_W * 0.13 && x < WORLD_W * 0.23) || (x > WORLD_W * 0.77 && x < WORLD_W * 0.87);
+  // Whole span clear of the trench-mouth bands, not just the centre: a shelf
+  // centred beside a mouth but extending over it shades the ramp entrance.
+  const overlapsTrench = (x: number, rx: number) =>
+    (x - rx < WORLD_W * 0.23 && x + rx > WORLD_W * 0.13) || (x - rx < WORLD_W * 0.87 && x + rx > WORLD_W * 0.77);
+  // Highest surface point across the span, sampled every ~32px so a peak
+  // between samples cannot break the air gap surfaceGroundY relies on.
+  const minSurfaceInSpan = (x: number, rx: number) => {
+    let min = Infinity;
+    for (let sx = x - rx; sx <= x + rx; sx += 32) min = Math.min(min, surfaceAt(sx));
+    return Math.min(min, surfaceAt(x + rx));
+  };
+  const fits = (layer: number, x: number, rx: number, ry: number, y: number) =>
+    !overlapsTrench(x, rx) && y - ry >= SHELF_GEN.minTopY && y + ry <= minSurfaceInSpan(x, rx) - SHELF_GEN.surfaceGap;
   const shelves: TerrainShelf[] = [];
   for (let layer = 0; layer < 2; layer += 1) {
     const n = layers[layer];
-    const spanLo = 180;
-    const spanHi = WORLD_W - 180;
+    const [yLo, yHi] = layer === 0 ? SHELF_GEN.lowerY : SHELF_GEN.upperY;
+    const spanLo = SHELF_GEN.xMargin;
+    const spanHi = WORLD_W - SHELF_GEN.xMargin;
     for (let i = 0; i < n; i += 1) {
       const slotLo = spanLo + ((spanHi - spanLo) * i) / n;
       const slotHi = spanLo + ((spanHi - spanLo) * (i + 1)) / n;
-      for (let attempt = 0; attempt < 30; attempt += 1) {
+      let placed = false;
+      for (let attempt = 0; attempt < 30 && !placed; attempt += 1) {
         const x = slotLo + rng() * (slotHi - slotLo);
-        if (trenchBand(x)) continue;
         const rx = 78 + rng() * 52;
         const ry = 16 + rng() * 6;
-        const y = layer === 0 ? 298 + rng() * 48 : 172 + rng() * 34;
-        if (y - ry < 124) continue;
-        const minSurface = Math.min(surfaceAt(x - rx * 0.8), surfaceAt(x), surfaceAt(x + rx * 0.8));
-        if (y + ry > minSurface - 75) continue;
+        const y = yLo + rng() * (yHi - yLo);
+        if (!fits(layer, x, rx, ry, y)) continue;
         shelves.push({ x, y, rx, ry });
-        break;
+        placed = true;
+      }
+      if (!placed) {
+        // Structural fallback: smallest shelf at the layer's low edge,
+        // shrunk and shifted to slot positions until it fits — count never
+        // depends on retry luck.
+        const y = yLo + 16;
+        for (const x of [slotLo + 60, slotHi - 60, (slotLo + slotHi) / 2]) {
+          for (let rx = 78; rx >= 40 && !placed; rx -= 19) {
+            if (!fits(layer, x, rx, 16, y)) continue;
+            shelves.push({ x, y, rx, ry: 16 });
+            placed = true;
+          }
+          if (placed) break;
+        }
       }
     }
   }
