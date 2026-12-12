@@ -388,6 +388,8 @@ export class ArenaRenderer {
   private readonly overlay = new Container();
 
   readonly terrainPainter: TerrainPainter;
+  private readonly caveBackdropPainter: TerrainPainter;
+  private readonly caveBackdropSprite: Sprite;
   private readonly terrainSprite: Sprite;
   private readonly water = new Graphics();
   private readonly waterSurface = new Graphics();
@@ -439,6 +441,14 @@ export class ArenaRenderer {
 
     this.terrainPainter = new TerrainPainter(engine.terrain);
     this.terrainSprite = new Sprite(Texture.from(this.terrainPainter.canvas));
+    // Solid copy of the same painting behind the tunnels: the front sprite's
+    // holes reveal this dimmed texture, so the cave interior keeps the surface
+    // strata and pebbles instead of a flat shade.
+    this.caveBackdropPainter = new TerrainPainter(engine.terrain, { solid: true });
+    this.caveBackdropSprite = new Sprite(Texture.from(this.caveBackdropPainter.canvas));
+    this.caveBackdropSprite.alpha = 0.55;
+    this.caveBackdropSprite.tint = 0x8f8578;
+    this.terrainLayer.addChild(this.caveBackdropSprite);
     this.paintSubsoilShadow();
     // Ambience sits under the terrain sprite: opaque rock hides motes, cave
     // holes show them, so no mask is needed.
@@ -447,7 +457,9 @@ export class ArenaRenderer {
     this.buildCaveAmbience();
     engine.terrain.onCarve = (x, y, radius) => {
       this.terrainPainter.carve(x, y, radius);
+      this.caveBackdropPainter.carve(x, y, radius);
       this.terrainSprite.texture.source.update();
+      this.caveBackdropSprite.texture.source.update();
       // A fresh crater gets the same interior light as a generated tunnel.
       if (y > engine.terrain.surfaceY(x) + 8 && y < engine.terrain.waterY) this.addCaveLight(x, y, radius);
     };
