@@ -1075,6 +1075,14 @@ export function segmentBlocked(terrain: ShotTerrain, ax: number, ay: number, bx:
   return false;
 }
 
+/** Full body column above a floor clear of rock, feet through head (dy=MOB.radius included). */
+function columnClearAt(terrain: AiTerrain, x: number, floor: number): boolean {
+  for (let dy = 4; dy <= MOB.radius; dy += 4) {
+    if (terrain.isSolid(x, floor - dy)) return false;
+  }
+  return !terrain.isSolid(x, floor - MOB.radius);
+}
+
 /**
  * Mob walkability to a pose: mirrors walkMob (steps up to MOB.maxGroundStep,
  * jumps up to the jump reach, drops of any height, headroom for the body,
@@ -1114,9 +1122,8 @@ export function mobReachable(terrain: AiTerrain, from: { x: number; y: number },
         if (terrain.isSolid(prevX, yy)) return false;
       }
     }
-    for (let dy = 4; dy <= MOB.radius + 2; dy += 4) {
-      if (terrain.isSolid(x, next - dy)) return false;
-    }
+    if (next > ground && !columnClearAt(terrain, x, ground)) return false;
+    if (!columnClearAt(terrain, x, next)) return false;
     y = next - MOB.radius;
     ground = next;
   }
@@ -1379,17 +1386,10 @@ export function mobPath(
         // ledge to walk off, it is a wall. The whole body pose at takeoff
         // height must clear too: stepping toward a band whose underside
         // hangs at head height bonks the executor forever (#495).
-        if (nf > cur.floor && terrain.isSolid(centerOf(ncx), cur.floor)) continue;
-        if (nf > cur.floor) {
-          // Full column at takeoff height, not just center samples: the
-          // executor's side probes refuse a band hanging at body-side
-          // height even when the center samples pass (#495).
-          let columnClear = true;
-          for (let dy = 4; dy <= MOB.radius; dy += 4) {
-            if (terrain.isSolid(centerOf(ncx), cur.floor - dy)) { columnClear = false; break; }
-          }
-          if (!columnClear) continue;
-        }
+        // Full column at takeoff height, not just center samples: the
+        // executor's side probes refuse a band hanging at body-side
+        // height even when the center samples pass (#495).
+        if (nf > cur.floor && (terrain.isSolid(centerOf(ncx), cur.floor) || !columnClearAt(terrain, centerOf(ncx), cur.floor))) continue;
         // Walk-up edges must be traversable the way followMobPath walks
         // them (#487): either the snapped pose on the new floor has a
         // clear center, or the pinch skim can slide at the incoming
@@ -1400,10 +1400,7 @@ export function mobPath(
         // the mob at the face turn after turn.
         if (rise > 0 && rise <= MOB.maxGroundStep) {
           const nx = centerOf(ncx);
-          let snapClear = !terrain.isSolid(nx, nf - MOB.radius);
-          for (let dy = 4; snapClear && dy <= MOB.radius; dy += 4) {
-            if (terrain.isSolid(nx, nf - dy)) snapClear = false;
-          }
+          const snapClear = columnClearAt(terrain, nx, nf);
           if (!snapClear && terrain.isSolid(nx, cur.floor - MOB.radius)) continue;
         }
         // Jump edges must be flyable by their own arc (#483): if every

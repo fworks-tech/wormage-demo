@@ -752,6 +752,33 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     }
   });
 
+  test('drop edges reject a rock band hanging at body height (#495)', () => {
+    const engine = new GameEngine(config());
+    const water = engine.terrain.waterY;
+    buildBands(engine, (x) => x < 800
+      ? [[400, water]]
+      : [[360, 392], [700, water]]);
+    const path = mobPath(engine.terrain, { x: 600, y: 400 - MOB.radius }, { x: 1000, y: 700 - MOB.radius });
+    const floors = [400, ...path.map((n) => n.floor)];
+    for (let i = 1; i < floors.length; i += 1) {
+      expect([floors[i - 1], floors[i]]).not.toEqual([400, 700]);
+    }
+  });
+
+  test('exact-x hint launch jumps in one turn at the desert junction (#495)', () => {
+    const engine = new GameEngine(config({ map: 'desert', seed: 4242, wormsPerTeam: 2, hotseat: true }));
+    const mob = isolate(engine, 1920, engine.terrain.groundY(1920, 120, engine.terrain.waterY - 120) ?? 400);
+    mob.x = 913;
+    mob.y = 794;
+    engine.endTurn();
+    let jumped = false;
+    for (let tick = 0; tick < 150; tick += 1) {
+      engine.update(DT);
+      if (!mob.onGround || mob.y < 780) jumped = true;
+    }
+    expect(jumped).toBe(true);
+  });
+
   test('subsoil mobs reach a surface target on every cave map (#480)', () => {
     const flightsByMap = new Map<string, number>();
     // Desert, canyon and highlands excluded: mobs settle at trench/tunnel

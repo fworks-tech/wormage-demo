@@ -1581,7 +1581,7 @@ export class GameEngine {
         // #495). Walking in continuous float steps never lands on it, so
         // within 1px of the hint launch from the hint's exact x instead.
         const hintX = hint?.x ?? null;
-        const launchX = hasHint && hintX !== null && Math.abs(hintX - mob.x) <= 1 ? hintX : mob.x;
+        const launchX = hasHint && hintX !== null && Math.abs(hintX - mob.x) <= 1 && mobBodyClear(this.terrain, hintX, mob.y) ? hintX : mob.x;
         for (const candidate of feetAtTakeoff ? mobJumpCarries(Math.abs(node.cx * 4 + 2 - launchX)) : []) {
           // Fund the flight to the seat this exact arc validated (#487
           // review): the validator may accept a floor below the planned
@@ -2194,8 +2194,8 @@ export class GameEngine {
         if (mob.vy > 0 && Math.abs(mob.x - (jumpTarget.cx * 4 + 2)) <= 80) {
           // Seat on the nearest real top under the feet (#487): scanning
           // down from seatSnapMax above the feet finds the slope/ramp top
-          // the arc actually descends onto (within a walkable step below
-          // the planned floor, same window the planner validates), instead
+          // the arc actually descends onto (within 60px below the planned
+          // floor, same window the planner validates), instead
           // of the unrelated upper bands a scan from the planned height
           // finds in layered cave columns.
           // The snap stays bounded (MOB.seatSnapMax) and the seated pose
@@ -2409,7 +2409,7 @@ export class GameEngine {
           if (rec && Math.abs(mob.x - rec.x) < 4 && Math.abs(mob.y - rec.y) < 4) {
             rec.ticks += 1;
             if (rec.ticks > 30) {
-              const path = mobPath(this.terrain, mob, { x: stallState.tx, y: stallState.ty }, undefined, undefined);
+              const path = mobPath(this.terrain, mob, { x: stallState.tx, y: stallState.ty });
               if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0, tx: stallState.tx, ty: stallState.ty });
               else this.mobPaths.delete(mob.id);
               this.mobStall.delete(mob.id);

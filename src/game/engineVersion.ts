@@ -1,2 +1,2 @@
 /** Simulation rules version. Bumped when replaying old inputs would diverge. */
-export const ENGINE_VERSION = 20;
+export const ENGINE_VERSION = 21;
