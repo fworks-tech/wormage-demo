@@ -367,18 +367,21 @@ export class GameEngine {
     const key = ((y / CELL) | 0) * COLS + ((x / CELL) | 0);
     const depth = worm.y - this.terrain.surfaceY(worm.x);
     // Same classification as the renderer's sight latch: strict subsoil
-    // (rock overhead) or trench air at mouth-distance >= 4. A blast crater
-    // is open surface play even when deep — depth below the unchanged
-    // surface line alone must not switch a surface worm to corridor sight,
-    // or surface enemies past SIGHT.range would vanish. In the trench the
-    // rule holds in every state (grounded, jumping, falling) — never a
+    // (rock overhead) or generated cave air (entrance grid reached, seeded
+    // at every generation cut) once below the surface line by more than a
+    // body radius. A blast crater is open surface play even when deep —
+    // depth alone must not switch a surface worm to corridor sight, or
+    // surface enemies past SIGHT.range would vanish. In cave air the rule
+    // holds in every state (grounded, jumping, falling) — never a
     // straight-line fallback that would hide a mob past a bend the darkness
     // circle covers. The corridor array is indexed directly (no per-cell
     // memo), so results always reflect the current position's margin.
-    const wormCell = (((worm.y / CELL) | 0) * COLS) + ((worm.x / CELL) | 0);
+    // Eyes cell, like corridorDistances: the centre cell can sit in a rock
+    // seam between overlapping ramp circles on a scalloped floor.
+    const wormCell = ((((worm.y - WORM.radius) / CELL) | 0) * COLS) + ((worm.x / CELL) | 0);
     const entranceDistances = (this.entranceDistCache ??= this.terrain.entranceDistances());
     const mouthDist = wormCell >= 0 && wormCell < entranceDistances.length ? entranceDistances[wormCell] : -1;
-    if (depth > WORM.radius && (mouthDist >= 4 || this.isSubsoil(worm.x, worm.y))) {
+    if (depth > WORM.radius && (mouthDist >= 0 || this.isSubsoil(worm.x, worm.y))) {
       if (!cache.corridor) cache.corridor = this.corridorDistances(worm);
       const moved = Math.hypot(worm.x - cache.x, worm.y - cache.y);
       const limit = Math.ceil(SIGHT.range / CELL) - Math.ceil((moved * 1.5) / CELL);

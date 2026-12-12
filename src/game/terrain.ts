@@ -663,6 +663,12 @@ export class Terrain {
    * enters at a mouth, follows the ramp and fills the tunnel it feeds,
    * instead of every generation cut glowing equally. Island has no shafts
    * and returns all -1.
+   *
+   * Generation-cut air cells are also seeds (distance 0): the mouth flood
+   * alone breaks where a ramp cell sits above the local surface line or a
+   * tunnel segment joins the ramp diagonally, leaving deep cave air at -1
+   * where sight classification would wrongly stay on the surface rule.
+   * Runtime blast carves are not generation cuts, so open craters stay -1.
    */
   entranceDistances(): Int32Array {
     const dist = new Int32Array(COLS * ROWS).fill(-1);
@@ -682,6 +688,23 @@ export class Terrain {
           queue[tail++] = i;
         }
         break;
+      }
+    }
+    for (const cut of this.generationCuts) {
+      const cx0 = Math.max(0, Math.floor((cut.x - cut.radius) / CELL));
+      const cx1 = Math.min(COLS - 1, Math.floor((cut.x + cut.radius) / CELL));
+      const cy0 = Math.max(0, Math.floor((cut.y - cut.radius) / CELL));
+      const cy1 = Math.min(ROWS - 1, Math.floor((cut.y + cut.radius) / CELL));
+      for (let cy = cy0; cy <= cy1; cy += 1) {
+        for (let cx = cx0; cx <= cx1; cx += 1) {
+          const i = cy * COLS + cx;
+          if (dist[i] !== -1 || this.mask[i] !== 0) continue;
+          const dx = cx * CELL + CELL / 2 - cut.x;
+          const dy = cy * CELL + CELL / 2 - cut.y;
+          if (dx * dx + dy * dy > cut.radius * cut.radius) continue;
+          dist[i] = 0;
+          queue[tail++] = i;
+        }
       }
     }
     while (head < tail) {

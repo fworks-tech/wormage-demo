@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { CAVE_CLEARANCE, CRUST_MIN, WATER_BY_MAP, WATER_Y, WORLD_H, WORLD_W, clampWaterY, waterYFor } from '../../src/game/config';
+import { CAVE_CLEARANCE, CRUST_MIN, WATER_BY_MAP, WATER_Y, WORLD_H, WORLD_W, WORM, clampWaterY, waterYFor } from '../../src/game/config';
 import { GameEngine } from '../../src/game/engine';
 import { CELL, COLS, ROWS, Terrain } from '../../src/game/terrain';
 import type { MatchConfig, Phase, Projectile } from '../../src/game/types';
@@ -33,6 +33,28 @@ test('cave layout is per map: arctic and mesa are one wide level', () => {
   expect(new Terrain(SEED, 'arctic').caveLevels).toHaveLength(1);
   expect(new Terrain(SEED, 'mesa').caveLevels).toHaveLength(1);
   expect(new Terrain(SEED, 'canyon').caveLevels).toHaveLength(2);
+});
+
+test('every deep trench step is classified as cave air on all maps', () => {
+  // Sight arms on rock-overhead or entrance-grid air once a body radius
+  // below the surface; a deep step with neither would leave strict field
+  // of view inactive inside the tunnel (seen on arctic).
+  for (const map of ['mesa', 'canyon', 'desert', 'arctic', 'highlands'] as const) {
+    const terrain = new Terrain(SEED, map);
+    const dist = terrain.entranceDistances();
+    for (const cut of terrain.entranceCuts) {
+      const y = cut.y + cut.radius - 6;
+      if (y - terrain.surfaceY(cut.x) <= WORM.radius) continue;
+      // Classification reads the eyes cell (centre - WORM.radius).
+      const cell = Math.floor((y - WORM.radius) / CELL) * COLS + Math.floor(cut.x / CELL);
+      let rockAbove = false;
+      const col = Math.floor(cut.x / CELL);
+      for (let cy = Math.floor(y / CELL) - 1; cy >= 0; cy -= 1) {
+        if (terrain.mask[cy * COLS + col] !== 0) { rockAbove = true; break; }
+      }
+      expect(rockAbove || dist[cell] >= 0, `${map} step at ${Math.round(cut.x)},${Math.round(y)}`).toBe(true);
+    }
+  }
 });
 
 test('entrance light seeds at the trench mouths and reaches the caves', () => {

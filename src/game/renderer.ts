@@ -1416,25 +1416,27 @@ export class ArenaRenderer {
   }
 
   /**
-   * Latched sight state: once inside the trench/tunnel air (corridor
-   * distance >= 4 cells from the mouth, below the surface line) the strict
+   * Latched sight state: once inside the trench/tunnel air (generated cave
+   * air, more than a body radius below the surface line) the strict
    * darkness stays armed through jumps and falls — a vertical jump crosses
    * the surface line at its apex, which must not pop vision off mid-air.
    * Releases only when grounded back on the surface side: shallow ground
-   * outside the network, or any grounded spot outside the network with no
+   * near the mouth, or any grounded spot outside the network with no
    * rock overhead (a deep surface crater is surface play, not subsoil).
-   * Four cells keeps a jump over the mouth itself (surface straddle cells,
-   * distance ~0) on the surface side.
+   * The depth margin keeps a jump over the mouth itself (straddle cells at
+   * the surface line) on the surface side.
    */
   private updateSightLatch(worm: Worm | null): void {
     if (worm === null) {
       this.sightArmed = false;
       return;
     }
-    const cell = (((worm.y / CELL) | 0) * COLS) + ((worm.x / CELL) | 0);
+    // Eyes cell: the centre cell can sit in a rock seam between overlapping
+    // ramp circles on a scalloped floor, reading as outside the network.
+    const cell = ((((worm.y - WORM.radius) / CELL) | 0) * COLS) + ((worm.x / CELL) | 0);
     const depth = worm.y - this.engine.terrain.surfaceY(worm.x);
     const dist = cell >= 0 && cell < this.entranceDistances.length ? this.entranceDistances[cell] : -1;
-    if (this.engine.activeSubsoil || (depth > 0 && dist >= 4)) {
+    if (this.engine.activeSubsoil || (depth > WORM.radius && dist >= 0)) {
       this.sightArmed = true;
     } else if (worm.onGround && dist < 4 && (depth <= WORM.radius || (dist < 0 && !this.engine.activeSubsoil))) {
       this.sightArmed = false;
