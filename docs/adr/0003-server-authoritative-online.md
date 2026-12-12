@@ -26,4 +26,4 @@ Replays are the stored action log applied to the same engine version.
 - Ruleset and engine versions must be stored with each match; replays only guarantee correctness on the version that produced them.
 - The server needs the same simulation code as the client, packaged for Lambda.
 - Every action needs validation, idempotency and authorization checks.
-- Turn-based play tolerates the added round trip; real-time play would not.
+- Turn-based play tolerates the added round trip; real-time play would not, so the action mode ([ADR 0013](0013-real-time-action-mode.md)) needs a continuous input/log model before it can go online.

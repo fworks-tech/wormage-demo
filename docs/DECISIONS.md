@@ -10,6 +10,8 @@ A top-down shooter is a well-trodden demo: bullets, spawns and a score counter. 
 
 **Cost:** more custom physics than a bullet-and-spawn loop, and no reusable art. Every visual is generated at runtime.
 
+**Direction update:** the product is moving toward a real-time action mode *alongside* this duel ([ADR 0013](adr/0013-real-time-action-mode.md)), so artillery is no longer the only loop. The destructible terrain, ballistics and planning AI remain the base; the turn state machine becomes one mode among others.
+
 ## 2. Terrain as a bitmask plus a canvas
 
 A heightmap cannot represent tunnels or overhangs, and a full pixel-perfect bitmap is expensive to query. The compromise is a 4 px `Uint8Array` for collision and a 1× canvas for looks. They live in two classes — `Terrain` (mask) and `TerrainPainter` (canvas) — so the engine runs in Node without a DOM.
