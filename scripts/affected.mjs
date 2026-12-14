@@ -10,6 +10,7 @@ import { parseArgs, planRuns, runSelected } from './test-runner.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const GAME_UNIT = [
+  'tests/unit/actionMode.test.ts',
   'tests/unit/ai.test.ts',
   'tests/unit/authoritativeInputs.test.ts',
   'tests/unit/caveAwareness.test.ts',

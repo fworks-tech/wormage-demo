@@ -273,6 +273,16 @@ export const WORM = {
   landingStopSpeed: 60,
 } as const;
 
+/** Real-time action mode tuning (#509, spec docs/specs/action-mode.md). */
+export const ACTION = {
+  /** Match length before the timer decides by kills, then HP. */
+  matchSeconds: 300,
+  /** Camera bias toward the aim cursor, as a fraction of worm->cursor. */
+  cameraBias: 0.12,
+  /** Max camera bias offset in px. */
+  cameraBiasMaxPx: 180,
+} as const;
+
 /** Hostile mob rules. Falling uses the shared GRAVITY constant. */
 export const MOB = {
   radius: 18,

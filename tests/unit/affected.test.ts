@@ -41,6 +41,7 @@ test('game sources run the game units and the gameplay specs', () => {
   const result = selection(['src/game/engine.ts']);
   expect(result.full).toBe(false);
   expect(result.unit).toEqual([
+    'tests/unit/actionMode.test.ts',
     'tests/unit/ai.test.ts',
     'tests/unit/authoritativeInputs.test.ts',
     'tests/unit/caveAwareness.test.ts',

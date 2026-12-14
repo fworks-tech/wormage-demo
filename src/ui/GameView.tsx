@@ -88,6 +88,10 @@ export function GameView({
   const snapshotRef = useRef<GameSnapshot | null>(null);
   const lastActiveTeamRef = useRef<number | null>(null);
   const keysRef = useRef<Set<string>>(new Set());
+  /** Action mode (#509): last pointer world point, selected weapon, jump edge. */
+  const pointerWorldRef = useRef<{ x: number; y: number } | null>(null);
+  const actionWeaponRef = useRef<WeaponId>('bazooka');
+  const prevActionJumpRef = useRef(false);
   const bindingsRef = useRef(bindings);
   bindingsRef.current = bindings;
   const settingsRef = useRef(settings);
@@ -433,8 +437,25 @@ export function GameView({
           const held = (action: MovementAliasAction) =>
             keysRef.current.has(keymap[action]) || keysRef.current.has(MOVEMENT_ALIASES[action]);
 
-          // The AI drives its own worm; player input only steers on human turns.
-          if (!engine.teams[engine.activeTeam].isAi && localOwnsTurn) {
+          if (engine.actionMode) {
+            // Real-time slice (#509): the local player's first living worm is
+            // driven continuously; turn ownership and phases do not apply.
+            const playerWorm = engine.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
+            if (playerWorm) {
+              const hudDir = hudMoveRef.current;
+              const moveDir = (hudDir !== 0 ? hudDir : held('left') ? -1 : held('right') ? 1 : 0) as -1 | 0 | 1;
+              const aim = pointerWorldRef.current;
+              const jumpHeld = keysRef.current.has(keymap.jump);
+              engine.setActionInput(playerWorm.id, {
+                moveDir,
+                aimAngle: aim ? Math.atan2(aim.y - (playerWorm.y - 14), aim.x - playerWorm.x) : null,
+                jump: jumpHeld && !prevActionJumpRef.current,
+                fire: keysRef.current.has(keymap.fire),
+                weapon: actionWeaponRef.current,
+              });
+              prevActionJumpRef.current = jumpHeld;
+            }
+          } else if (!engine.teams[engine.activeTeam].isAi && localOwnsTurn) {
             if (engine.phase === 'aim' || engine.retreatActive) {
               const hudDir = hudMoveRef.current;
               if (hudDir !== 0) engine.recordMove(hudDir);
@@ -821,10 +842,11 @@ export function GameView({
       }
       if (e.code === keys.fire) {
         keysRef.current.add(e.code);
-        if (!e.repeat && !snap.teams[snap.activeTeam]?.isAi) { if (online) engine.record({ type: 'startCharge' }); else engine.startCharge(); }
+        if (!engine.actionMode && !e.repeat && !snap.teams[snap.activeTeam]?.isAi) { if (online) engine.record({ type: 'startCharge' }); else engine.startCharge(); }
         return;
       }
       if (e.code === keys.jump) {
+        if (engine.actionMode) { keysRef.current.add(e.code); return; }
         if (!e.repeat && !snap.teams[snap.activeTeam]?.isAi) { if (online) engine.record({ type: 'jump' }); else engine.jump(); }
         return;
       }
@@ -840,10 +862,14 @@ export function GameView({
       };
       const weapon = weaponByKey[e.code];
       if (weapon) {
+        if (engine.actionMode) {
+          if (weapon === 'bazooka' || weapon === 'grenade' || weapon === 'shotgun') actionWeaponRef.current = weapon;
+          return;
+        }
         if (online) engine.record({ type: 'weapon', id: weapon }); else engine.selectWeapon(weapon);
         return;
       }
-      if (e.code === keys.endTurn && snap.phase === 'aim' && !snap.teams[snap.activeTeam]?.isAi) { if (online) engine.record({ type: 'endTurn' }); else engine.endTurn(); }
+      if (!engine.actionMode && e.code === keys.endTurn && snap.phase === 'aim' && !snap.teams[snap.activeTeam]?.isAi) { if (online) engine.record({ type: 'endTurn' }); else engine.endTurn(); }
     };
 
     const up = (e: KeyboardEvent) => {
@@ -888,6 +914,7 @@ export function GameView({
       if (!engine || pausedRef.current || finishedRef.current || handoffRef.current !== null) return;
       if (online && !isMyTurnRef.current) return;
       const snap = engine.snapshot();
+      if (engine.actionMode) return;
       if (snap.phase !== 'aim' || snap.teams[snap.activeTeam]?.isAi) return;
       const point = localPoint(e);
       engine.setAimFromPoint(point.x, point.y);
@@ -897,8 +924,12 @@ export function GameView({
 
     const onMove = (e: PointerEvent) => {
       const engine = engineRef.current;
+      if (!engine) return;
+      const hover = localPoint(e);
+      pointerWorldRef.current = hover;
+      if (engine.actionMode) renderer.setAimPoint(hover.x, hover.y);
       const drag = dragRef.current;
-      if (!engine || !drag.active) return;
+      if (!drag.active) return;
       if (online && !isMyTurnRef.current) return;
       const point = localPoint(e);
       const worm = engine.activeWorm;
@@ -918,7 +949,7 @@ export function GameView({
       const wasActive = dragRef.current.active;
       const moved = dragRef.current.moved;
       dragRef.current = { active: false, moved: false, startX: 0, startY: 0 };
-      if (!engine || !wasActive || !moved) return;
+      if (!engine || engine.actionMode || !wasActive || !moved) return;
       // The other thumb may be holding FIRE; its release owns the shot.
       if (engine.charging) return;
       if (online) {
