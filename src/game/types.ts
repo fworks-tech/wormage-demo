@@ -45,6 +45,8 @@ export interface GameSettings {
   map?: MapId;
   mode?: ModeId;
   loadout?: LoadoutId;
+  /** Real-time action mode (#492); off = turn-based duel. */
+  actionMode?: boolean;
   wormsPerTeam?: number;
   hotseat?: boolean;
   /** Human-controlled teams (1-2); the rest are CPU. Defaults to 2 in hotseat, 1 otherwise. */
@@ -70,6 +72,8 @@ export interface MatchConfig {
   map?: MapId;
   mode?: ModeId;
   loadout?: LoadoutId;
+  /** Real-time action mode (#492); off = turn-based duel. */
+  actionMode?: boolean;
   hotseat?: boolean;
   /** Human-controlled teams (1-2); the rest are CPU. Defaults to 2 in hotseat, 1 otherwise. */
   humanCount?: number;
@@ -84,8 +88,10 @@ export interface MatchConfig {
 }
 
 /** Stable identifier for a ruleset. Used to compare like-for-like on the board. */
-export function configKey(config: Pick<MatchConfig, 'turnSeconds' | 'wind' | 'difficulty' | 'map' | 'mode' | 'loadout'>): string {
-  return `${config.turnSeconds}s-${config.wind}-${config.difficulty}-${config.map ?? 'island'}-${config.mode ?? 'deathmatch'}-${config.loadout ?? 'default'}`;
+export function configKey(config: Pick<MatchConfig, 'turnSeconds' | 'wind' | 'difficulty' | 'map' | 'mode' | 'loadout' | 'actionMode'>): string {
+  // Action matches never share board identity with the duel; the suffix is
+  // appended only when true so existing duel keys stay byte-identical.
+  return `${config.turnSeconds}s-${config.wind}-${config.difficulty}-${config.map ?? 'island'}-${config.mode ?? 'deathmatch'}-${config.loadout ?? 'default'}${config.actionMode ? '-action' : ''}`;
 }
 
 export interface WeaponDef {

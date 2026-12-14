@@ -8,6 +8,7 @@ export interface SessionConfig {
   map?: 'island' | 'mesa' | 'canyon' | 'desert' | 'arctic' | 'highlands';
   mode?: 'deathmatch' | 'assassinate' | 'sudden-death' | 'fort';
   loadout?: 'default' | 'heavy' | 'scout';
+  actionMode?: boolean;
   wormsPerTeam?: number;
   hotseat?: boolean;
   humanCount?: number;
