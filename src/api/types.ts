@@ -17,6 +17,7 @@ export interface MatchRecord {
   map?: string;
   mode?: string;
   loadout?: string;
+  actionMode?: boolean;
   kills: number;
   createdAt: string;
 }
@@ -35,6 +36,7 @@ export interface NewMatchInput {
   map?: string;
   mode?: string;
   loadout?: string;
+  actionMode?: boolean;
   kills: number;
 }
 
@@ -79,6 +81,7 @@ export interface OnlineMatchSettings {
   map?: string;
   mode?: string;
   loadout?: string;
+  actionMode?: boolean;
   wormsPerTeam?: number;
   teamCount?: number;
   teamNames?: string[];

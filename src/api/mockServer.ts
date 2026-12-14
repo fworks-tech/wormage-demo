@@ -88,6 +88,7 @@ export function keyOf(
   map?: string,
   mode?: string,
   loadout?: string,
+  actionMode?: boolean,
 ): string {
   return configKey({
     turnSeconds,
@@ -96,6 +97,7 @@ export function keyOf(
     map: (map ?? 'island') as never,
     mode: (mode ?? 'deathmatch') as never,
     loadout: (loadout ?? 'default') as never,
+    actionMode: actionMode === true,
   });
 }
 
@@ -275,7 +277,7 @@ export function registerMatch(input: NewMatchInput): { record: MatchRecord; crea
     score: Math.max(0, Math.round(Number(input.score) || 0)),
     durationSeconds: Math.max(0, Math.round(Number(input.durationSeconds) || 0)),
     endReason: input.endReason,
-    configKey: keyOf(input.turnSeconds, input.wind, input.difficulty, input.map, input.mode, input.loadout),
+    configKey: keyOf(input.turnSeconds, input.wind, input.difficulty, input.map, input.mode, input.loadout, input.actionMode),
     turnSeconds: input.turnSeconds,
     wind: input.wind,
     difficulty: input.difficulty,
@@ -611,6 +613,7 @@ function onlineMatchConfig(match: OnlineMatch): MatchConfig {
     map: (settings.map as MatchConfig['map']) ?? 'island',
     mode: (settings.mode as MatchConfig['mode']) ?? 'deathmatch',
     loadout: (settings.loadout as MatchConfig['loadout']) ?? 'default',
+    actionMode: settings.actionMode === true,
     hotseat: true,
     teamCount: 2,
     teamNames: settings.teamNames,

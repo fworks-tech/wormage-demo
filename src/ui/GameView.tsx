@@ -343,6 +343,7 @@ export function GameView({
       map: (serverSettings?.map as GameSettings['map']) ?? (online ? undefined : urlMapRef.current) ?? settings.map ?? 'island',
       mode: (serverSettings?.mode as GameSettings['mode']) ?? settings.mode ?? 'deathmatch',
       loadout: (serverSettings?.loadout as GameSettings['loadout']) ?? settings.loadout ?? 'default',
+      actionMode: online ? false : settings.actionMode === true,
       hotseat: online ? true : settings.hotseat ?? false,
       humanCount: online ? 2 : settings.humanCount,
       cpuProfile: online ? undefined : settings.cpuProfile,

@@ -16,6 +16,7 @@ export type MatchSettings = Pick<
   | 'map'
   | 'mode'
   | 'loadout'
+  | 'actionMode'
   | 'turnSeconds'
   | 'wind'
   | 'wormsPerTeam'
@@ -41,6 +42,7 @@ const MATCH_KEYS = [
   'map',
   'mode',
   'loadout',
+  'actionMode',
   'turnSeconds',
   'wind',
   'wormsPerTeam',

@@ -421,6 +421,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   map: 'island',
   mode: 'deathmatch',
   loadout: 'default',
+  actionMode: false,
   wormsPerTeam: 3,
   hotseat: false,
 };
@@ -443,6 +444,7 @@ export function sanitizeSettings(input: Partial<GameSettings> | null | undefined
     map: (['island','mesa','canyon','desert','arctic','highlands'] as const).includes(merged.map as any) ? merged.map : 'island',
     mode: (['deathmatch','assassinate','sudden-death','fort'] as const).includes(merged.mode as any) ? merged.mode : 'deathmatch',
     loadout: (['default','heavy','scout'] as const).includes(merged.loadout as any) ? merged.loadout : 'default',
+    actionMode: merged.actionMode === true,
     wormsPerTeam: typeof merged.wormsPerTeam === 'number' ? Math.min(8, Math.max(1, Math.round(merged.wormsPerTeam))) : 3,
     // Keep the two human-count flags aligned: humanCount wins when present so a
     // stale hotseat value cannot put a 2-human match on the solo submit path.
@@ -521,6 +523,6 @@ export function configLabel(settings: Pick<GameSettings, 'turnSeconds' | 'wind' 
   return `${settings.turnSeconds}s · ${settings.wind} wind · ${DIFFICULTY[settings.difficulty].label}`;
 }
 
-export function configKeyFrom(settings: Pick<GameSettings, 'turnSeconds' | 'wind' | 'difficulty' | 'map' | 'mode' | 'loadout'>): string {
+export function configKeyFrom(settings: Pick<GameSettings, 'turnSeconds' | 'wind' | 'difficulty' | 'map' | 'mode' | 'loadout' | 'actionMode'>): string {
   return configKey(settings);
 }

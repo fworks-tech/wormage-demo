@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { DEFAULT_SETTINGS, sanitizeSettings } from '../../src/game/config';
+import { configKey, type GameSettings } from '../../src/game/types';
 import {
   SETTINGS_V1_KEY,
   SETTINGS_V2_KEY,
@@ -60,6 +61,29 @@ describe('migrateSettings', () => {
     const stored = migrateSettings(raw);
     expect(stored.match.turnSeconds).toBe(DEFAULT_SETTINGS.turnSeconds);
     expect(stored.preferences.sound).toBe(DEFAULT_SETTINGS.sound);
+  });
+});
+
+describe('actionMode plumbing (#513)', () => {
+  test('defaults off and only literal true enables it', () => {
+    expect(sanitizeSettings({}).actionMode).toBe(false);
+    expect(sanitizeSettings({ actionMode: true }).actionMode).toBe(true);
+    expect(sanitizeSettings({ actionMode: 'yes' } as unknown as Partial<GameSettings>).actionMode).toBe(false);
+  });
+
+  test('round-trips through split/flatten as a match setting', () => {
+    const stored = splitSettings(sanitizeSettings({ ...DEFAULT_SETTINGS, actionMode: true }));
+    expect(stored.match.actionMode).toBe(true);
+    expect(stored.preferences).not.toHaveProperty('actionMode');
+    expect(flattenSettings(stored).actionMode).toBe(true);
+    expect(migrateSettings(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+  });
+
+  test('configKey separates action matches and keeps duel keys byte-identical', () => {
+    const base = { turnSeconds: 45, wind: 'light' as const, difficulty: 'veteran' as const };
+    expect(configKey(base)).toBe('45s-light-veteran-island-deathmatch-default');
+    expect(configKey({ ...base, actionMode: false })).toBe(configKey(base));
+    expect(configKey({ ...base, actionMode: true })).toBe(`${configKey(base)}-action`);
   });
 });
 

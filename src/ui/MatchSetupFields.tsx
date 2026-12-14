@@ -251,6 +251,22 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
 
       {humans < teamCount && <CpuFields settings={settings} onChange={onChange} />}
 
+      <section className="setup-section" aria-labelledby="setup-style-game">
+        <h3 id="setup-style-game">Game style</h3>
+        <Segmented<'duel' | 'action'>
+          name="game-style"
+          value={settings.actionMode ? 'action' : 'duel'}
+          options={[
+            { value: 'duel', label: 'Duel', hint: 'Turn-based artillery duel.' },
+            { value: 'action', label: 'Action', hint: 'Real-time mode (prototype in development, #492).' },
+          ]}
+          onChange={(value) => onChange({ ...settings, actionMode: value === 'action' })}
+        />
+        <p className="muted small" data-testid="game-style-note">
+          {settings.actionMode ? 'Action style selected — real-time play arrives with the action-mode slices (#492).' : 'Turn-based duel.'}
+        </p>
+      </section>
+
       <section className="setup-section" aria-labelledby="setup-mode">
         <h3 id="setup-mode">Mode</h3>
         <Segmented<ModeId>

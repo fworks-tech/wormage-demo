@@ -21,6 +21,7 @@ function matchConfig(match) {
     map: settings.map || 'island',
     mode: settings.mode || 'deathmatch',
     loadout: settings.loadout || 'default',
+    actionMode: settings.actionMode === true,
     hotseat: true,
     teamCount: 2,
     teamNames: Array.isArray(settings.teamNames) ? settings.teamNames : undefined,
