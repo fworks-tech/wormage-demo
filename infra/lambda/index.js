@@ -272,6 +272,7 @@ async function getMatches(event, ddbClient = ddb, authenticatedPlayerId) {
     durationSeconds: m.durationSeconds,
     endReason: m.endReason,
     configKey: m.configKey,
+    actionMode: m.actionMode === true,
     turnSeconds: m.turnSeconds,
     wind: m.wind,
     difficulty: m.difficulty,
@@ -281,8 +282,9 @@ async function getMatches(event, ddbClient = ddb, authenticatedPlayerId) {
   return json(200, { items: pageItems, page, pageSize, total, totalPages });
 }
 
-function keyOf(turnSeconds, wind, difficulty, map, mode, loadout) {
-  return `${turnSeconds}s-${wind}-${difficulty}-${map || 'island'}-${mode || 'deathmatch'}-${loadout || 'default'}`;
+function keyOf(turnSeconds, wind, difficulty, map, mode, loadout, actionMode) {
+  // Mirror of the client's configKey: -action suffix only when true (#513).
+  return `${turnSeconds}s-${wind}-${difficulty}-${map || 'island'}-${mode || 'deathmatch'}-${loadout || 'default'}${actionMode === true ? '-action' : ''}`;
 }
 
 function toRecord(m) {
@@ -354,7 +356,7 @@ async function postMatch(event, ddbClient = ddb, authenticatedPlayerId) {
   }
 
   const now = new Date().toISOString();
-  const configKey = keyOf(body.turnSeconds, body.wind, body.difficulty, body.map, body.mode, body.loadout);
+  const configKey = keyOf(body.turnSeconds, body.wind, body.difficulty, body.map, body.mode, body.loadout, body.actionMode);
   const record = {
     id: `match-${crypto.randomUUID().slice(0, 8)}`,
     clientMatchId: body.clientMatchId,
@@ -370,6 +372,7 @@ async function postMatch(event, ddbClient = ddb, authenticatedPlayerId) {
     wind: body.wind,
     difficulty: body.difficulty,
     kills: Math.max(0, Math.round(Number(body.kills) || 0)),
+    actionMode: body.actionMode === true,
     createdAt: now,
   };
   const item = {
@@ -887,7 +890,7 @@ async function postOnlineMatch(event, ddbClient = ddb, authenticatedPlayerId) {
   }
   // DynamoDB rejects `undefined` values; keep only defined keys.
   const cleanSettings = {};
-  for (const k of ['turnSeconds', 'wind', 'difficulty', 'map', 'mode', 'loadout', 'wormsPerTeam', 'teamCount', 'teamNames', 'seed']) {
+  for (const k of ['turnSeconds', 'wind', 'difficulty', 'map', 'mode', 'loadout', 'actionMode', 'wormsPerTeam', 'teamCount', 'teamNames', 'seed']) {
     if (settings[k] !== undefined) cleanSettings[k] = settings[k];
   }
 

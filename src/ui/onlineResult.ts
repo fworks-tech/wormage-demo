@@ -95,6 +95,7 @@ export function buildSessionResult(
       map: engine.config.map ?? 'island',
       mode: engine.config.mode ?? 'deathmatch',
       loadout: engine.config.loadout ?? 'default',
+      actionMode: engine.config.actionMode === true,
       wormsPerTeam: engine.config.wormsPerTeam ?? 3,
       hotseat: engine.config.hotseat ?? false,
       humanCount: engine.config.humanCount,

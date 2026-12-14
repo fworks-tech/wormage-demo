@@ -116,6 +116,7 @@ export default function App() {
         map: finished.config.map,
         mode: finished.config.mode,
         loadout: finished.config.loadout,
+        actionMode: finished.config.actionMode === true,
         kills: finished.kills,
       });
     },

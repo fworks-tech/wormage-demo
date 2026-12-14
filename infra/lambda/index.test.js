@@ -279,6 +279,13 @@ test('leaderboard returns paginated shape', async () => {
   assert.equal(b.items[0].playerId, 'p1');
 });
 
+test('keyOf separates actionMode ranking identity, legacy key unchanged (#513)', () => {
+  const duel = L.keyOf(45, 'light', 'veteran', 'island', 'deathmatch', 'default');
+  assert.equal(duel, '45s-light-veteran-island-deathmatch-default');
+  assert.equal(L.keyOf(45, 'light', 'veteran', 'island', 'deathmatch', 'default', false), duel);
+  assert.equal(L.keyOf(45, 'light', 'veteran', 'island', 'deathmatch', 'default', true), `${duel}-action`);
+});
+
 test('matches requires playerId', async () => {
   const ddb = makeMockDdb();
   const r = await L.getMatches(ev('GET', '/api/matches', {}), ddb);
