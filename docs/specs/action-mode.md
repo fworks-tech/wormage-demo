@@ -7,8 +7,8 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 ## Decided
 
 ### Core match
-- **Camera (A1-a):** follows the player's worm with smoothing.
-- **Arena (A2-b):** medium, 2-3 screens.
+- **Camera (A1-a):** locked to the player's worm with smoothing, plus a light bias (~10-15%) toward the aim cursor so the player sees where they shoot. No projectile-follow in action mode, and no overview/minimap/zoom-out at any point: the camera belongs to the worm the player controls (#503 closed not-planned on this rule).
+- **Arena (A2-b):** the current six maps at current world size for the prototype (medium 2-3 screen arena deferred; the camera follows the worm regardless).
 - **Lives (A3-b):** one life plus one respawn, no rounds - a match is a single continuous game (Brawlhalla/Warzone style). On death the player respawns by parachute from the sky a few seconds later, then is out when that life ends.
 - **Victory (A4-a):** last player standing once lives are spent.
 - **Length (A5-b):** about 5 minutes per match.
@@ -40,7 +40,7 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 
 ### Modes and content
 - **Modes (F1-c):** 1v1, free-for-all 2-4 and teams.
-- **Hotseat (F2-a):** yes, for local testing.
+- **Hotseat (F2-a):** not in the first slice. The prototype is single-player vs CPU; a two-human scheme on one keyboard/mouse is a later decision.
 - **Maps (F3-a):** the six current presets.
 - **Objective (F4-a):** deathmatch only in the prototype.
 
@@ -56,7 +56,7 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 
 ### Delivery
 - **Flag (I1-a):** `MatchConfig.actionMode` (boolean, default false). Named `actionMode` because `MatchConfig.mode` already means the deathmatch ruleset (`deathmatch | assassinate | sudden-death | fort`).
-- **Prototype slice (I2):** hotseat 1v1 on a current map; movement and jump; shotgun, bazooka and grenade with cooldown and ammo; basic CPU; no online.
+- **Prototype slice (I2):** single-player vs continuous CPU on a current map; movement and jump; shotgun, bazooka and grenade with cooldown and ammo; no hotseat, no online.
 - **Engine version (I3):** any simulation change bumps `ENGINE_VERSION` and syncs `infra/lambda/replay.js`.
 
 ## Out of scope for the prototype
@@ -69,11 +69,14 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 ## Open questions
 - Loot table shape: crate rarity weights, which weapons/ammo/health each tier can roll, and spawn policy.
 - Respawn delay and parachute descent speed.
+- Match timer tie-break (kills vs damage vs lives left) if ~5 minutes elapse with no last-standing.
+- Mobile touch controls for action mode are unspecified (desktop-first stands; the prototype may simply not offer action mode on coarse pointers).
+- Online model contradiction: spec G3 says lockstep base, ADR 0003 rejects P2P lockstep in favour of server authority. Resolve by ADR amendment before any online slice; the local prototype does not depend on it.
 
 ## Implementation tasks
 1. `MatchConfig.actionMode` in types, validation, settings and the menu selector; off by default.
 2. Engine action loop: continuous update for all worms, no turn ownership, per-worm cooldown/ammo, concurrent projectiles, wipeout and lives.
-3. Input: mouse aim for all weapons, held movement keys, fire; keep rebindable actions.
+3. Input: full-360 mouse aim for all weapons (new clamp/facing rules), held movement keys, fire; camera bias toward the cursor; keep rebindable actions.
 4. Respawn by parachute descent.
 5. Action tuning for shotgun, bazooka and grenade in `config.ts`.
 6. Continuous CPU behaviour with the same sight rule.
@@ -82,5 +85,5 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 
 ## Acceptance
 - Turn-based matches behave exactly as before with `actionMode: false`.
-- `actionMode: true` runs a hotseat 1v1 without turns: move, jump, aim with the mouse, fire with cooldown and ammo, projectiles resolve while worms can move, lives respawn by parachute, last worm standing wins.
+- `actionMode: true` runs a continuous 1P-vs-CPU match without turns: move, jump, aim with the mouse, fire with cooldown and ammo, projectiles resolve while worms can move, lives respawn by parachute, last worm standing wins.
 - No new dependency; every number in `config.ts`.
