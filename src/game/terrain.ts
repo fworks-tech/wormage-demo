@@ -484,12 +484,13 @@ export class Terrain {
     };
 
     for (const level of levels) {
-      // Multi-level caves merge onto the ramp over a wider window (#495):
-      // with the shallow snap window the levels pass under the ramp behind
-      // slab seams and mobs stall at the junctions. The wide window breaks
-      // the single-level cave's working merge (mesa777), so it applies only
-      // when a second level exists.
-      const mergeMul = levels.length > 1 ? 8 : 4;
+      // The deepest level of a multi-level cave merges onto the ramp over a
+      // wider window (#495): with the shallow snap window it passes under
+      // the ramp behind a slab seam and mobs stall at the junction (desert
+      // 4242). Wider still, or applied to every level, breaks other merges
+      // (mesa777's working single-level merge, canyon424242's mouth walk),
+      // so the wide window is deepest-level-only.
+      const mergeMul = levels.length > 1 && level === Math.max(...levels) ? 8 : 4;
       // Tall winding tunnels: swelling radius plus harmonic sway, so worms hop
       // inside and 36px-tall mobs walk without clipping the roof.
       for (let x = 40; x <= WORLD_W - 40; x += 7) {
