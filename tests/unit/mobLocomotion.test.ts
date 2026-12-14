@@ -781,11 +781,11 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
 
   test('subsoil mobs reach a surface target on every cave map (#480)', () => {
     const flightsByMap = new Map<string, number>();
-    // Desert, canyon and highlands excluded: mobs settle at trench/tunnel
-    // junctions (desert4242 near x913,y794; desert777 near x1179,y630 and the
-    // east shaft; canyon4242 near x2743,y870) where the ramp/tunnel merge
-    // leaves a slab gap the planner's loose seat window accepts but the
-    // executor cannot continue from. Mesa and arctic still prove surfacing.
+    // Desert, canyon and highlands excluded from the full-map soak: desert777,
+    // canyon777 and highlands4242 still settle at trench/tunnel junctions
+    // where stacked tunnel bands meet the ramp behind slab seams (desert777
+    // near x2037,y690; canyon777 near x3504,y1062; highlands4242 near
+    // x2889,y630). Desert4242 is covered by its own regression test below.
     // Tracked in #495 (generation-merge geometry, not just executor tuning).
     for (const map of ['mesa', 'arctic'] as const) {
       for (const seed of [4242, 777]) {
@@ -847,6 +847,26 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
       expect(flightsByMap.get(map) ?? 0, `${map} produced no scripted jump flights in the soak`).toBeGreaterThan(0);
     }
   }, 180000);
+
+  test('desert4242 mobs climb out past the trench junction (#495)', () => {
+    const engine = new GameEngine(config({ map: 'desert', seed: 4242, wormsPerTeam: 2, hotseat: true }));
+    const skyGround = (x: number) => engine.terrain.surfaceGroundY(x);
+    for (const team of engine.teams) for (const worm of team.worms) worm.alive = false;
+    const target = engine.teams[0].worms[0];
+    target.alive = true; target.hp = 9999; target.x = 1920; target.y = skyGround(1920) ?? 400;
+    const distant = engine.teams[1].worms[0];
+    distant.alive = true; distant.hp = 9999; distant.x = 3600; distant.y = skyGround(3600) ?? 400;
+    const arrived = new Set<number>();
+    for (let turn = 0; turn < 60 && arrived.size < engine.mobs.length; turn += 1) {
+      engine.endTurn();
+      for (let tick = 0; tick < Math.round(2.5 / DT); tick += 1) engine.update(DT);
+      for (const mob of engine.mobs) {
+        const surface = skyGround(mob.x);
+        if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1) arrived.add(mob.id);
+      }
+    }
+    expect(arrived.size).toBe(engine.mobs.length);
+  }, 60000);
 
   test('every cave map fits the full mob count underground (#480)', () => {
     for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {

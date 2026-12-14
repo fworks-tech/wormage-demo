@@ -442,12 +442,12 @@ export class Terrain {
      * floor outright, so every level the descent passes opens into it with a
      * continuous walkable floor instead of a rock seam between passages.
      */
-    const tunnelCenter = (x: number, natural: number, radius: number): number => {
+    const tunnelCenter = (x: number, natural: number, radius: number, mergeMul = 4): number => {
       const ramp = rampAt(x);
       if (!ramp) return natural;
       const from = Math.max(natural, ramp.clearBottom + radius + 8);
       const merged = ramp.localBottom - radius;
-      if (Math.abs(natural - merged) <= radius * 4) return merged;
+      if (Math.abs(natural - merged) <= radius * mergeMul) return merged;
       return ramp.phase < 0 ? from : from + (merged - from) * ramp.phase;
     };
 
@@ -457,8 +457,8 @@ export class Terrain {
     const depthAt = (x: number): number => (bandNoise(x / WORLD_W) - 0.5) * layout.depthSway;
     // A cut must keep a full body of air above the water, crust included: a
     // rock wall is honest where the map is too shallow, a flooded tunnel is not.
-    const place = (x: number, natural: number, radius: number): number | null => {
-      const center = this.belowSurface(x, tunnelCenter(x, natural, radius), radius);
+    const place = (x: number, natural: number, radius: number, mergeMul = 4): number | null => {
+      const center = this.belowSurface(x, tunnelCenter(x, natural, radius, mergeMul), radius);
       return center > waterY - radius - 60 ? null : center;
     };
 
@@ -484,6 +484,13 @@ export class Terrain {
     };
 
     for (const level of levels) {
+      // The deepest level of a multi-level cave merges onto the ramp over a
+      // wider window (#495): with the shallow snap window it passes under
+      // the ramp behind a slab seam and mobs stall at the junction (desert
+      // 4242). Wider still, or applied to every level, breaks other merges
+      // (mesa777's working single-level merge, canyon424242's mouth walk),
+      // so the wide window is deepest-level-only.
+      const mergeMul = levels.length > 1 && level === Math.max(...levels) ? 8 : 4;
       // Tall winding tunnels: swelling radius plus harmonic sway, so worms hop
       // inside and 36px-tall mobs walk without clipping the roof.
       for (let x = 40; x <= WORLD_W - 40; x += 7) {
@@ -491,7 +498,7 @@ export class Terrain {
         const y = level + depthAt(x) + Math.sin(x * 0.004 + phase1) * 28 + Math.sin(x * 0.011 + phase2) * 10;
         // Keep the tunnel roof below the ramp floor, then raise its floor to
         // meet the ramp over the last few steps of the descent.
-        const center = place(x, y, radius);
+        const center = place(x, y, radius, mergeMul);
         if (center === null) continue;
         cut(x, center, radius);
         roughen(x, center, radius);
@@ -505,7 +512,7 @@ export class Terrain {
           const radius = radiusAt(hx + k * 30);
           const cy = hy + Math.sin(k * 1.2) * 8;
           const cx = hx + k * 30;
-          const center = place(cx, cy, radius);
+          const center = place(cx, cy, radius, mergeMul);
           if (center !== null) cut(cx, center, radius);
         }
       }
