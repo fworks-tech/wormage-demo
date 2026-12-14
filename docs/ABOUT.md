@@ -1,7 +1,7 @@
 # About Wormage
 
 > A turn-based artillery game for the browser, built in the open by one developer.
-> **Demo build.** This is the first playable version of Wormage. Campaign, progression and online play are on the [roadmap](ROADMAP.md).
+> **Demo build.** This is the first playable version of Wormage. Hotseat and authoritative online play have shipped; campaign, progression and multiplatform are on the [roadmap](ROADMAP.md).
 
 ## The developer
 
@@ -25,7 +25,7 @@ The live build is a **complete skirmish**, not a teaser: two to four teams of th
 
 Around the match there is a real product surface: menus, options, a ranking board, match history, mobile controls and a seeded, browser-driven test suite.
 
-It is also a **first version**. There are no accounts, no campaign and no online play yet. Match data lives in your browser. The game you can play today is the foundation the real Wormage is being built on.
+It is also a **first version**. There are no accounts and no campaign yet; online matches are server-authoritative, but match data still lives in your browser by default. The game you can play today is the foundation the real Wormage is being built on.
 
 ## What the real Wormage will be
 
