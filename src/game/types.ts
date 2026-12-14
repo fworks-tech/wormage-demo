@@ -153,6 +153,8 @@ export interface Worm {
   /** Action mode (#509): selected weapon, per-weapon cooldowns left (s). */
   actionWeapon?: WeaponId;
   cooldowns?: Partial<Record<WeaponId, number>>;
+  /** Action mode (#516 review): this worm's finite ammo; duel mode uses the team pool. */
+  actionAmmo?: Partial<Record<WeaponId, number>>;
   /** Lit grenade fuse held in hand (s left); null when not cooking. */
   litFuse?: number | null;
   actionFireHeld?: boolean;
@@ -188,6 +190,8 @@ export interface Projectile {
   age: number;
   fuse: number | null;
   trailTimer: number;
+  /** Firing worm; launch immunity excludes the shooter, not the active worm (#516 review). */
+  shooterId?: string;
   /** Shotgun only: closest enemy approach this pellet has made (near-miss mockery). */
   nearWormId?: string | null;
   nearDistance?: number;
@@ -226,6 +230,8 @@ export interface WormSnapshot {
   /** Action mode: selected weapon and its cooldown left (s). */
   actionWeapon?: WeaponId;
   cooldown?: number;
+  /** Action mode: this worm's finite ammo. */
+  actionAmmo?: Partial<Record<WeaponId, number>>;
 }
 
 export interface TeamSnapshot {

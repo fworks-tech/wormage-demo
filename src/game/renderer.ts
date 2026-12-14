@@ -1158,8 +1158,10 @@ export class ArenaRenderer {
     if (activeWorm.rope) return;
     // The CPU keeps its reticle hidden while walking; the aim animation is the tell.
     if (this.engine.teams[snapshot.activeTeam].isAi && !this.engine.aiAiming) return;
-    const weapon = WEAPONS[snapshot.weapon];
-    const power = Math.max(0.14, snapshot.power);
+    // Action mode fires the controlled worm's weapon at fixed speedMax,
+    // which is power 1 in the preview's speed interpolation.
+    const weapon = WEAPONS[this.engine.actionMode ? (activeWorm.actionWeapon ?? 'bazooka') : snapshot.weapon];
+    const power = this.engine.actionMode ? 1 : Math.max(0.14, snapshot.power);
     const angle = activeWorm.aimAngle;
 
     const muzzleX = activeWorm.x + Math.cos(angle) * 18;

@@ -530,7 +530,7 @@ export function Hud({
             type="button"
             className="ghost-btn end-turn"
             onClick={onEndTurn}
-            disabled={!playerTurn || snapshot.charging}
+            disabled={!playerTurn || snapshot.charging || snapshot.actionMode}
             data-testid="btn-end-turn"
           >
             End turn
