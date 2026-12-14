@@ -3723,8 +3723,12 @@ export class GameEngine {
         active: w.id === this.activeWormId,
         x: w.x,
         y: w.y,
-        actionWeapon: this.actionMode ? (w.actionWeapon ?? 'bazooka') : undefined,
-        cooldown: this.actionMode ? Math.max(0, w.cooldowns?.[w.actionWeapon ?? 'bazooka'] ?? 0) : undefined,
+        // Omitted entirely in duel mode: undefined values break DynamoDB
+        // marshalling of snapshots (infra test 143).
+        ...(this.actionMode ? {
+          actionWeapon: w.actionWeapon ?? 'bazooka',
+          cooldown: Math.max(0, w.cooldowns?.[w.actionWeapon ?? 'bazooka'] ?? 0),
+        } : {}),
       }));
       const hp = worms.reduce((sum, w, i) => sum + (team.worms[i].alive ? w.hp : 0), 0);
       return {
