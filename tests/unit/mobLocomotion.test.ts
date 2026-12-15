@@ -788,6 +788,8 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
     // west link and its loose seats strand the executor) and
     // highlands777 (one mob pockets at a tread switchback near x650).
     const excluded = new Set(['canyon/777', 'highlands/777']);
+    const nearTheatre = (x: number) =>
+      Math.abs(x - WORLD_W / 2) <= MOB.attackRange || Math.abs(x - (WORLD_W - 240)) <= MOB.attackRange;
     for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
       for (const seed of [4242, 777]) {
         if (excluded.has(`${map}/${seed}`)) continue;
@@ -836,7 +838,11 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
           }
           for (const mob of engine.mobs) {
             const surface = skyGround(mob.x);
-            if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1) arrived.add(mob.id);
+            // Count arrival only at a theatre the generation repair targets
+            // (centre or far-east), not at an isolated trench-tip surface.
+            if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1 && nearTheatre(mob.x)) {
+              arrived.add(mob.id);
+            }
           }
         }
         expect(violations, `${map} seed ${seed} planned-flight violations: ${violations.slice(0, 5).join('; ')}`).toEqual([]);

@@ -996,11 +996,13 @@ export class Terrain {
   carve(x: number, y: number, radius: number): void {
     this.revision += 1;
     const r2 = radius * radius;
+    const minCx = Math.max(0, Math.floor((x - radius - CELL / 2) / CELL));
+    const maxCx = Math.min(COLS - 1, Math.ceil((x + radius - CELL / 2) / CELL));
     for (let cy = 0; cy < ROWS; cy += 1) {
       const wy = cy * CELL + CELL / 2;
       const dy = wy - y;
       if (Math.abs(dy) > radius) continue;
-      for (let cx = 0; cx < COLS; cx += 1) {
+      for (let cx = minCx; cx <= maxCx; cx += 1) {
         const wx = cx * CELL + CELL / 2;
         const dx = wx - x;
         if (dx * dx + dy * dy <= r2) this.mask[cy * COLS + cx] = 0;

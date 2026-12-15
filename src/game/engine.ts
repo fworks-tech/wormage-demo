@@ -1586,6 +1586,15 @@ export class GameEngine {
       mob.vy = 0;
       mob.onGround = false;
       mob.fallDistance = 0;
+      // Nudge into the drop column so the next airborne step falls there
+      // instead of re-landing on the same floor (#495).
+      const dropNx = next.cx * 4 + 2;
+      const dropDx = Math.abs(dropNx - mob.x);
+      if (dropDx <= mob.moveLeft && !this.terrain.isSolid(dropNx, mob.y) && !this.terrain.isSolid(dropNx, mob.y + mob.radius * 0.35)) {
+        mob.x = dropNx;
+        mob.moveSpent += dropDx;
+        mob.moveLeft = Math.max(0, mob.moveLeft - dropDx);
+      }
       return;
     }
     // Planned jump edge (#480): when the mob stands on an edge's takeoff
@@ -2406,13 +2415,15 @@ export class GameEngine {
         const edgeX = nx + dir * mob.radius;
         // Samples at center and low body (worm jump uses one low sample too):
         // a high upper sample would block ledge mounts the apex clears (#480).
-        // While falling, only the center sample blocks: a tread protruding
-        // at low-body height otherwise traps a ledge walk-off against the
-        // face forever (highlands4242 east stall, #495); the landing check
-        // below seats the mob on that tread as it slides onto it.
+        // While falling, ignore a low-body obstruction only when the solid
+        // extends to foot level (a thick face/tread the landing check will
+        // seat the mob on) — a thin slab with air below it would be crossed
+        // by the center while feet never land on it (#495 review).
+        const lowBodyY = mob.y + mob.radius * 0.35;
         const blocked =
           this.terrain.isSolid(edgeX, mob.y) ||
-          (mob.vy <= 0 && this.terrain.isSolid(edgeX, mob.y + mob.radius * 0.35));
+          (this.terrain.isSolid(edgeX, lowBodyY) &&
+            !(mob.vy >= 0 && this.terrain.isSolid(edgeX, mob.y + mob.radius)));
         if (!blocked) {
           const travelled = Math.abs(nx - mob.x);
           mob.x = nx;

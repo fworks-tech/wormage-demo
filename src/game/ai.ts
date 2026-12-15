@@ -1556,12 +1556,12 @@ export function mobUnsurfacedFloors(
   const graph = mobGraphContext(terrain, new Map(), new Map());
   const keyOf = (cx: number, floor: number) => cx * 4096 + floor / 4;
   const nodeOf = (key: number) => ({ cx: Math.floor(key / 4096), floor: (key % 4096) * 4 });
-  const reverse = new Map<number, number[]>();
+  const reverse = new Map<number, Array<{ a: number; dir: number; loose: boolean }>>();
   const undirected = new Map<number, Set<number>>();
-  const link = (a: number, b: number) => {
+  const link = (a: number, b: number, dir: number, loose: boolean) => {
     let r = reverse.get(b);
     if (!r) { r = []; reverse.set(b, r); }
-    r.push(a);
+    r.push({ a, dir, loose });
     let s = undirected.get(a);
     if (!s) { s = new Set(); undirected.set(a, s); }
     s.add(b);
@@ -1574,20 +1574,41 @@ export function mobUnsurfacedFloors(
       for (const ncx of [cx - 1, cx + 1]) {
         if (ncx < 0 || ncx > graph.maxCx) continue;
         for (const nf of graph.floorsAt(ncx)) {
-          if (graph.canTraverse(cx, floor, ncx, nf)) link(keyOf(cx, floor), keyOf(ncx, nf));
+          const edge = graph.traverseEdge(cx, floor, ncx, nf);
+          if (edge.ok) link(keyOf(cx, floor), keyOf(ncx, nf), Math.sign(ncx - cx), edge.loose);
         }
       }
     }
   }
+  // Stateful reverse flood (#495): a floor is "reached" only when a planner
+  // route to a seed exists. The planner forbids an immediate reversal after a
+  // loose landing, so the flood carries the departure direction/loose state
+  // and rejects a predecessor edge that would form that forbidden turn.
+  const stateKey = (node: number, dirOut: number, looseOut: boolean) =>
+    (node * 3 + (dirOut + 1)) * 2 + (looseOut ? 1 : 0);
   const reachedKeys = new Set<number>();
-  const queue: number[] = [];
+  const seenStates = new Set<number>();
+  const queue: Array<{ key: number; dirOut: number; looseOut: boolean }> = [];
   for (const seed of seeds) {
     const k = keyOf(seed.cx, seed.floor);
-    if (!reachedKeys.has(k)) { reachedKeys.add(k); queue.push(k); }
+    const sk = stateKey(k, 0, false);
+    if (seenStates.has(sk)) continue;
+    seenStates.add(sk);
+    reachedKeys.add(k);
+    queue.push({ key: k, dirOut: 0, looseOut: false });
   }
   for (let head = 0; head < queue.length; head += 1) {
-    for (const p of reverse.get(queue[head]) ?? []) {
-      if (!reachedKeys.has(p)) { reachedKeys.add(p); queue.push(p); }
+    const cur = queue[head];
+    for (const pred of reverse.get(cur.key) ?? []) {
+      // pred.dir/loose describe the forward edge pred.a -> cur.key.
+      // Taking it then continuing cur.dirOut would reverse after a loose
+      // landing at cur when the two directions oppose.
+      if (cur.dirOut !== 0 && pred.dir === -cur.dirOut && pred.loose) continue;
+      const sk = stateKey(pred.a, pred.dir, pred.loose);
+      if (seenStates.has(sk)) continue;
+      seenStates.add(sk);
+      reachedKeys.add(pred.a);
+      queue.push({ key: pred.a, dirOut: pred.dir, looseOut: pred.loose });
     }
   }
   const stranded = new Set<number>();
