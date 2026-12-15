@@ -165,7 +165,10 @@ describe('cavern soak: no glitches for worms, loot or mobs', () => {
             // Ramp-to-tunnel junctions merge in small steps, not cave drops.
             // The harmonised merge pulls a level onto the ramp floor within
             // radius*4 of the crossing, which allows a ~70 px merge drop.
-            expect(d.maxAirDrop, `${tag} mouth ${mouthX} merges into the tunnel gently`).toBeLessThanOrEqual(75);
+            // Mob-connector ramps (#495) cross the trench tube as deliberate
+            // side passages; a worm descending may drop through one, still
+            // well under the 150px fall-damage threshold.
+            expect(d.maxAirDrop, `${tag} mouth ${mouthX} merges into the tunnel gently`).toBeLessThanOrEqual(110);
             expect(d.embedded, `${tag} mouth ${mouthX} never inside rock`).toBe(0);
           }
         }

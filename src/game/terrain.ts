@@ -1,4 +1,5 @@
 import { CRUST_MIN, MOB, SHELF_GEN, WORLD_H, WORLD_W, caveFor, clampWaterY, waterYFor } from './config';
+import { mobUnsurfacedFloors } from './ai';
 import type { MapId } from './types';
 
 export const CELL = 4;
@@ -195,7 +196,8 @@ export class Terrain {
    * through onCarve instead and never land here.
    */
   readonly generationCuts: Array<{ x: number; y: number; radius: number }> = [];
-  /** Walk-in trench steps, a subset of generationCuts, ordered mouth-first per ramp. */
+  /** Walk-in trench steps and mob-connector landings (#495), a subset of
+   * generationCuts, ordered mouth-first per ramp. */
   readonly entranceCuts: Array<{ x: number; y: number; radius: number }> = [];
   /** Fired after the mask changes. One listener: the renderer repaints its canvas. */
   onCarve: ((x: number, y: number, radius: number) => void) | null = null;
@@ -529,6 +531,7 @@ export class Terrain {
       }
     }
     this.sealPockets(waterY, shafts);
+    this.connectMobFloors(waterY);
     return shafts;
   }
 
@@ -689,6 +692,7 @@ export class Terrain {
     waterY: number,
     radius: number,
     seedKey: number,
+    crustBreachAtEnd = false,
   ): Array<{ x: number; y: number }> | null {
     const samples: Array<{ x: number; y: number }> = [];
     for (let s = 0; s + 1 < waypoints.length; s += 1) {
@@ -698,11 +702,15 @@ export class Terrain {
       const count = Math.max(1, Math.ceil(len / 7));
       for (let k = 0; k <= count; k += 1) {
         const t = k / count;
-        const x = a.x + (b.x - a.x) * t;
-        const y = a.y + (b.y - a.y) * t;
-        if (y > waterY - radius - 60 || this.belowSurface(x, y, radius) > y) return null;
-        samples.push({ x, y });
+        samples.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
       }
+    }
+    // Validate before carving anything. Burrow connectors stay under the
+    // crust; mob connectors (#495) are surface-reaching ramps — like the
+    // trench mouths themselves — so only the water margin guards them.
+    for (const { x, y } of samples) {
+      if (y > waterY - radius - 60) return null;
+      if (!crustBreachAtEnd && this.belowSurface(x, y, radius) > y) return null;
     }
     // Seed mixes the target cell so each connector gets its own bite pattern.
     const biteRng = mulberry32((this.seed ^ 0xb0e5 ^ seedKey) >>> 0);
@@ -710,6 +718,10 @@ export class Terrain {
     for (const { x, y } of samples) {
       this.carve(x, y, radius);
       this.generationCuts.push({ x, y, radius });
+      // Mob-connector cuts are entrances, like trench steps: their
+      // landings breach the crust by design (and a cut near the crust
+      // line can dip over it at some dx even when its centre does not).
+      if (crustBreachAtEnd) this.entranceCuts.push({ x, y, radius });
       // Ceiling bites like the tunnels: ragged top, walkable floor.
       carveStep += 1;
       if (carveStep % 4 === 0 && biteRng() < 0.65) {
@@ -719,10 +731,142 @@ export class Terrain {
         if (this.belowSurface(bx, by, rr) <= by) {
           this.carve(bx, by, rr);
           this.generationCuts.push({ x: bx, y: by, radius: rr });
+          if (crustBreachAtEnd) this.entranceCuts.push({ x: bx, y: by, radius: rr });
         }
       }
     }
     return samples;
+  }
+
+  /**
+   * Mob-floor connectivity repair (#495): sealPockets connects cave AIR,
+   * but a mob needs traversable floors — stacked tunnel bands can meet
+   * the trench behind slab seams no validated jump arc clears, stranding
+   * every mob spawned there (desert777's whole subsoil). Floors within
+   * SURFACE_BAND of the surface line are surface; deeper floors must
+   * reach one through the exact mob floor graph, or generation carves a
+   * diagonal connector ramp to the nearest reached floor. Bounded and
+   * deterministic like sealPockets: at most 6 rounds / 32 connectors,
+   * components under 8 floors are slivers nobody stands on for long.
+   */
+  private connectMobFloors(waterY: number): void {
+    const SURFACE_BAND = 48;
+    const MIN_COMPONENT = 8;
+    const RADIUS = 22;
+    const floorsInColumn = (cx: number): number[] => {
+      const floors: number[] = [];
+      let prevAir = false;
+      for (let cy = 0; cy * CELL < waterY; cy += 1) {
+        const solid = this.mask[cy * COLS + cx] === 1;
+        if (solid && prevAir) floors.push(cy * CELL);
+        prevAir = !solid;
+      }
+      return floors;
+    };
+    // A connector endpoint must itself pass the ramp's crust rule, or
+    // carveConnectorRamp refuses the whole carve at the last sample.
+    const endpointsFit = (node: { cx: number; floor: number }): boolean => {
+      const x = node.cx * CELL + CELL / 2;
+      const y = node.floor - RADIUS;
+      return y <= waterY - RADIUS - 60 && this.belowSurface(x, y, RADIUS) <= y;
+    };
+    let repairs = 0;
+    for (let round = 0; round < 6 && repairs < 32; round += 1) {
+      const seeds: Array<{ cx: number; floor: number }> = [];
+      const required: Array<{ cx: number; floor: number }> = [];
+      for (let cx = 0; cx < COLS; cx += 1) {
+        const line = this.surfaceAt(cx * CELL + CELL / 2);
+        for (const floor of floorsInColumn(cx)) {
+          if (floor > waterY - 30) continue;
+          // Seeds are the two surface theatres mobs are ordered across —
+          // the centre crossing and the far-east spawn edge — not every
+          // crust floor: a band that surfaces only onto a trench-mouth
+          // tip segment still strands its mobs (#495 canyon777), so the
+          // repair must connect it to a theatre, not to any crust.
+          const nearTheatre =
+            Math.abs(cx * CELL + CELL / 2 - WORLD_W / 2) <= MOB.attackRange ||
+            Math.abs(cx * CELL + CELL / 2 - (WORLD_W - 240)) <= MOB.attackRange;
+          if (Math.abs(floor - line) <= SURFACE_BAND && nearTheatre) seeds.push({ cx, floor });
+          else if (floor > line + SURFACE_BAND) required.push({ cx, floor });
+        }
+      }
+      const { reached, components } = mobUnsurfacedFloors(this, seeds, required);
+      const stranded = components
+        .filter((c) => c.length >= MIN_COMPONENT)
+        .sort((a, b) => b.length - a.length);
+      if (stranded.length === 0) break;
+      const targets = reached.filter((v) => v.floor - RADIUS <= waterY - RADIUS - 60);
+      let repairedRound = false;
+      for (const component of stranded) {
+        if (repairs >= 32) break;
+        const sources = component.filter(endpointsFit);
+        if (sources.length === 0 || targets.length === 0) continue;
+        // Nearest served floor per source (the connector landing), once.
+        const nearestOf = (u: { cx: number; floor: number }) => {
+          const ux = u.cx * CELL + CELL / 2;
+          let best: { d2: number; v: { cx: number; floor: number } } | null = null;
+          for (const v of targets) {
+            const dx = ux - (v.cx * CELL + CELL / 2);
+            const dy = u.floor - v.floor;
+            const d2 = dx * dx + dy * dy;
+            if (best === null || d2 < best.d2) best = { d2, v };
+          }
+          return best!;
+        };
+        // Spread sources across the component (#495): band edges are
+        // directed (drops fall one way, jumps mount specific faces), so
+        // one connector merges only the directed island that can reach
+        // its source — the nearest-pair source alone stranded the rest
+        // of desert777's subsoil behind the next seam. One connector per
+        // 256px bin, nearest landing first.
+        const BIN_COLS = 64;
+        const byBin = new Map<number, { u: { cx: number; floor: number }; d2: number; v: { cx: number; floor: number } }>();
+        for (const u of sources) {
+          const near = nearestOf(u);
+          const bin = Math.floor(u.cx / BIN_COLS);
+          const held = byBin.get(bin);
+          if (!held || near.d2 < held.d2) byBin.set(bin, { u, d2: near.d2, v: near.v });
+        }
+        const binSources = [...byBin.values()].sort((a, b) => a.d2 - b.d2);
+        for (const { u } of binSources) {
+          if (repairs >= 32) break;
+          const nearTargets = targets
+            .map((v) => {
+              const dx = u.cx * CELL + CELL / 2 - (v.cx * CELL + CELL / 2);
+              const dy = u.floor - v.floor;
+              return { v, d2: dx * dx + dy * dy };
+            })
+            .sort((a, b) => a.d2 - b.d2)
+            .slice(0, 3);
+          for (const { v } of nearTargets) {
+            if (repairs >= 32) break;
+            const from = { x: u.cx * CELL + CELL / 2, y: u.floor - RADIUS };
+            const to = { x: v.cx * CELL + CELL / 2, y: v.floor - RADIUS };
+          // Mirror Z-path: one <=45-degree diagonal out of the stranded
+          // floor, then a short horizontal run at the SERVED floor's depth
+          // (extending that floor sideways, never cutting a stranded band
+          // along its length). One clean tube, so the carved floors form
+          // one walkable ramp in the floor graph.
+          const dy = Math.abs(to.y - from.y);
+          const side = to.x >= from.x ? 1 : -1;
+          const diagEnd = {
+            x: Math.min(WORLD_W - 40, Math.max(40, from.x + side * dy)),
+            y: to.y,
+          };
+          const waypoints =
+            dy > 0 && Math.abs(diagEnd.x - to.x) > 1 && Math.abs(diagEnd.x - from.x) > 1
+              ? [from, diagEnd, to]
+              : [from, to];
+            if (this.carveConnectorRamp(waypoints, waterY, RADIUS, u.cx * 4096 + u.floor / 4, true) !== null) {
+              repairs += 1;
+              repairedRound = true;
+              break;
+            }
+          }
+        }
+      }
+      if (!repairedRound) break;
+    }
   }
 
   surfaceY(x: number): number {

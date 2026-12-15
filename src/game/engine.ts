@@ -33,8 +33,8 @@ import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
 import { Terrain, CELL, COLS, ROWS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
-import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb, simulateShot } from './ai';
-import type { AiTurnPlan } from './ai';
+import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobEdgeKey, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb, simulateShot } from './ai';
+import type { AiTurnPlan, MobArcCacheEntry } from './ai';
 import { configKey } from './types';
 import type {
   ActionInput,
@@ -199,12 +199,21 @@ export class GameEngine {
   mobs: Mob[] = [];
   /** Per-mob floor-graph routes from the last hostile phase (#480). */
   private readonly mobPaths = new Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>();
+  /** Jump edges a mob seated loose on at a route reversal (#495), per mob;
+   * cleared whenever the terrain changes (a blast may open a new line).
+   * Deterministic: entries derive from seats in the fixed-step sim. */
+  private readonly mobBlockedEdges = new Map<number, Set<string>>();
+  private mobBlockedRevision = -1;
   /** Stall tracker for mid-turn replans (#480): position sampled while pathed. */
   private readonly mobStall = new Map<number, { x: number; y: number; ticks: number }>();
   /** Scripted jump-arc targets: validated planned arcs fly until they seat (#480, #487 failsafe). */
   private readonly mobJumpTargets = new Map<number, { cx: number; floor: number }>();
   /** Walk-to-launch hints (#487): validated launch x per jump edge, cached per order. */
-  private readonly mobLaunchHints = new Map<number, { key: string; x: number | null; failed: number[] }>();
+  // Launch hints keyed by mob, then by jump edge (#495): a single slot per
+  // mob let two failing edges in one sweep overwrite each other's hint
+  // (and forget its failed points) every tick, oscillating the mob at the
+  // face forever instead of walking to a validated launch.
+  private readonly mobLaunchHints = new Map<number, Map<string, { x: number | null; failed: number[] }>>();
   /** Teams that start in the caverns, mapped to their chamber (#425). */
   readonly caveTeams: ReadonlyMap<number, TerrainChamber>;
   private mobId = 0;
@@ -1343,7 +1352,7 @@ export class GameEngine {
     // One floor-graph cache for every mob path planned this phase (#480);
     // terrain changes between turns, so it never outlives the phase.
     const mobFloorCache = new Map<number, number[]>();
-    const mobArcCache = new Map<string, boolean>();
+    const mobArcCache = new Map<string, MobArcCacheEntry>();
     for (const mob of this.mobs) {
       if (!mob.alive) continue;
       const seen = this.senseWorms(mob);
@@ -1472,15 +1481,22 @@ export class GameEngine {
     let bestDist = Infinity;
     for (let x = landX - edgeDir * 64; edgeDir > 0 ? x <= landX : x >= landX; x += edgeDir * 2) {
       if (failed.some((f) => Math.abs(f - x) <= 1)) continue;
-      let launchFeet: number | null = null;
-      for (const off of [0, -4, 4, -8, 8]) {
-        const top = takeoffFloor + off;
-        if (this.terrain.isSolid(x, top) && !this.terrain.isSolid(x, top - 4)) {
-          launchFeet = top;
-          break;
-        }
-      }
-      if (launchFeet === null) continue;
+      // Validate from the feet the mob will actually stand on at x (the
+      // grounded glue's probe, #495): probing segment tops ±8px found
+      // launch points the flown arc could never take (a hint inside the
+      // landing face, or arcs valid only from a feet level the mob's
+      // ground snap never gives), and the mob oscillated at the face
+      // between re-searched hints forever (highlands4242 west stall).
+      const launchFeet = this.terrain.groundY(
+        x,
+        Math.max(0, takeoffFloor - MOB.groundProbe),
+        MOB.supportRange + MOB.maxGroundStep,
+      );
+      if (launchFeet === null || Math.abs(launchFeet - takeoffFloor) > 8) continue;
+      // The mob must be able to stand at the hint: a point inside the
+      // landing face passes the feet probe from above but can never be
+      // stood on, and the mob presses the face forever (#495).
+      if (!mobBodyClear(this.terrain, x, launchFeet - MOB.radius)) continue;
       for (const candidate of mobJumpCarries(Math.abs(landX - x))) {
         if (mobJumpArcClear(this.terrain, x, launchFeet, edgeDir as -1 | 1, candidate, landX, landFloor) !== null) {
           const d = Math.abs(x - fromX);
@@ -1591,8 +1607,8 @@ export class GameEngine {
         const inWindow = Math.abs(distX) >= 20 && Math.abs(distX) <= 64 && Math.sign(distX) === edgeDir;
         const atTakeoff = Math.abs(cx - prev.cx) <= 3 && Math.abs(distX) <= 64;
         const edgeKey = `${prev.cx},${prev.floor}->${node.cx},${node.floor}`;
-        const hint = this.mobLaunchHints.get(mob.id);
-        const hasHint = hint?.key === edgeKey && hint.x !== null;
+        const hint = this.mobLaunchHints.get(mob.id)?.get(edgeKey);
+        const hasHint = hint !== undefined && hint.x !== null;
         // A known launch point keeps the mob heading there even outside
         // the launch window/gate (walking a slope approach); firing
         // itself still requires the window and the ±8px takeoff gate.
@@ -1645,10 +1661,15 @@ export class GameEngine {
           // slope-approach jumps whose only valid launch sits behind
           // the mob press the face forever.
           const landX = node.cx * 4 + 2;
-          let launchHint = this.mobLaunchHints.get(mob.id);
-          if (!launchHint || launchHint.key !== edgeKey) {
-            launchHint = { key: edgeKey, x: null, failed: [] };
-            this.mobLaunchHints.set(mob.id, launchHint);
+          let launchHint = this.mobLaunchHints.get(mob.id)?.get(edgeKey);
+          if (!launchHint) {
+            launchHint = { x: null, failed: [] };
+            let byEdge = this.mobLaunchHints.get(mob.id);
+            if (!byEdge) {
+              byEdge = new Map();
+              this.mobLaunchHints.set(mob.id, byEdge);
+            }
+            byEdge.set(edgeKey, launchHint);
           }
           if (launchHint.x !== null && Math.abs(launchHint.x - mob.x) <= 1) {
             // Arrived but the exact arc from the mob's actual feet did
@@ -1673,7 +1694,7 @@ export class GameEngine {
         mob.x = launchX;
         mob.moveDir = edgeDir as -1 | 1;
         mob.jumpAttempts += 1;
-        this.mobLaunchHints.delete(mob.id);
+        this.mobLaunchHints.get(mob.id)?.delete(edgeKey);
         mob.vx = mob.moveDir * carry;
         mob.vy = -MOB.jumpVelocity;
         mob.onGround = false;
@@ -1685,7 +1706,15 @@ export class GameEngine {
   }
 
   /** Walk toward the target, or bite it when in range, and log the order. */
-  private orderMob(mob: Mob, target: MobSenses, mobFloorCache?: Map<number, number[]>, seen?: MobSenses[], mobArcCache?: Map<string, boolean>): void {
+  private activeBlockedEdges(mob: Mob): ReadonlySet<string> {
+    if (this.terrain.revision !== this.mobBlockedRevision) {
+      this.mobBlockedEdges.clear();
+      this.mobBlockedRevision = this.terrain.revision;
+    }
+    return this.mobBlockedEdges.get(mob.id) ?? new Set();
+  }
+
+  private orderMob(mob: Mob, target: MobSenses, mobFloorCache?: Map<number, number[]>, seen?: MobSenses[], mobArcCache?: Map<string, MobArcCacheEntry>): void {
     // Only reached when fleeIfScared declined, so any order replaces a flee in progress.
     mob.fleeing = false;
     mob.jumpAttempts = 0;
@@ -1712,7 +1741,8 @@ export class GameEngine {
       this.mobPaths.delete(mob.id);
       mob.moveDir = 0;
     } else {
-      let path = mobPath(this.terrain, mob, target.w, mobFloorCache, mobArcCache);
+      const blockedEdges = this.activeBlockedEdges(mob);
+      let path = mobPath(this.terrain, mob, target.w, mobFloorCache, mobArcCache, blockedEdges);
       // An empty path also means "already at the graph goal" (same floor
       // within attackRange columns, but outside 2D bite range): keep the
       // local approach to that worm instead of routing around it.
@@ -1721,7 +1751,7 @@ export class GameEngine {
           .filter((v) => v.w !== target.w && !v.canAttack)
           .sort((a, b) => a.d - b.d);
         for (const alt of alternatives) {
-          const altPath = mobPath(this.terrain, mob, alt.w, mobFloorCache, mobArcCache);
+          const altPath = mobPath(this.terrain, mob, alt.w, mobFloorCache, mobArcCache, blockedEdges);
           if (altPath.length > 0) {
             path = altPath;
             routed = alt;
@@ -2257,6 +2287,7 @@ export class GameEngine {
             (actual >= jumpTarget.floor - MOB.maxGroundStep || !mobSeatCrossesRock(this.terrain, mob.x, mob.y, actual))
           ) {
             mob.y = actual - mob.radius;
+            const jumpDir = Math.sign(mob.vx);
             mob.vx = 0;
             mob.vy = 0;
             mob.onGround = true;
@@ -2274,9 +2305,42 @@ export class GameEngine {
               if (targetIdx >= 0) {
                 const postDir =
                   targetIdx + 1 < st.nodes.length ? Math.sign(st.nodes[targetIdx + 1].cx - st.nodes[targetIdx].cx) : 0;
+                // Loose seat on a reversal (#495): the arc seated well below
+                // the planned tread and the route turns back here, so the
+                // seat is not the node the route continues from (canyon4242
+                // tread jump seated 32px low 60px west; advancing stranded
+                // the route). Block the edge for this mob so the next plan
+                // routes around it, drop the route, and let greedy walking
+                // take the rest of the turn from the seat.
+                const prevNode = targetIdx > 0 ? st.nodes[targetIdx - 1] : null;
+                // Reversal at the target or one node past it (a tread
+                // switchback steps once along the tread, then turns back):
+                // the loose seat is never stood on by the continuation.
+                const afterNext =
+                  targetIdx + 2 < st.nodes.length
+                    ? Math.sign(st.nodes[targetIdx + 2].cx - st.nodes[targetIdx + 1].cx)
+                    : 0;
+                const reverses =
+                  jumpDir !== 0 &&
+                  (postDir === -jumpDir || (postDir === jumpDir && afterNext === -jumpDir));
+                if (prevNode && reverses && actual > jumpTarget.floor + MOB.collisionStep * 2) {
+                  const entries = this.mobBlockedEdges.get(mob.id) ?? new Set<string>();
+                  entries.add(mobEdgeKey(prevNode.cx, prevNode.floor, jumpTarget.cx, jumpTarget.floor));
+                  this.mobBlockedEdges.set(mob.id, entries);
+                  this.mobPaths.delete(mob.id);
+                  this.damageMobFall(mob);
+                  return;
+                }
                 let j = targetIdx;
-                if (postDir > 0) while (j < st.nodes.length && st.nodes[j].cx <= mobCx) j += 1;
-                else if (postDir < 0) while (j < st.nodes.length && st.nodes[j].cx >= mobCx) j += 1;
+                // Stay on the seat's floor band: overshoot seats land past
+                // the target column, and advancing by column alone skips
+                // nodes on other floors the mob never stood on (#495,
+                // highlands777 tread switchback seated 55px east).
+                if (postDir > 0) {
+                  while (j < st.nodes.length && st.nodes[j].cx <= mobCx && Math.abs(st.nodes[j].floor - actual) <= MOB.maxGroundStep) j += 1;
+                } else if (postDir < 0) {
+                  while (j < st.nodes.length && st.nodes[j].cx >= mobCx && Math.abs(st.nodes[j].floor - actual) <= MOB.maxGroundStep) j += 1;
+                }
                 else if (mobCx >= jumpTarget.cx) j = targetIdx + 1;
                 if (j > targetIdx) st.idx = j;
               }
@@ -2338,9 +2402,13 @@ export class GameEngine {
         const edgeX = nx + dir * mob.radius;
         // Samples at center and low body (worm jump uses one low sample too):
         // a high upper sample would block ledge mounts the apex clears (#480).
+        // While falling, only the center sample blocks: a tread protruding
+        // at low-body height otherwise traps a ledge walk-off against the
+        // face forever (highlands4242 east stall, #495); the landing check
+        // below seats the mob on that tread as it slides onto it.
         const blocked =
           this.terrain.isSolid(edgeX, mob.y) ||
-          this.terrain.isSolid(edgeX, mob.y + mob.radius * 0.35);
+          (mob.vy <= 0 && this.terrain.isSolid(edgeX, mob.y + mob.radius * 0.35));
         if (!blocked) {
           const travelled = Math.abs(nx - mob.x);
           mob.x = nx;
@@ -2450,7 +2518,7 @@ export class GameEngine {
           if (rec && Math.abs(mob.x - rec.x) < 4 && Math.abs(mob.y - rec.y) < 4) {
             rec.ticks += 1;
             if (rec.ticks > 30) {
-              const path = mobPath(this.terrain, mob, { x: stallState.tx, y: stallState.ty });
+              const path = mobPath(this.terrain, mob, { x: stallState.tx, y: stallState.ty }, undefined, undefined, this.activeBlockedEdges(mob));
               if (path.length > 0) this.mobPaths.set(mob.id, { nodes: path, idx: 0, tx: stallState.tx, ty: stallState.ty });
               else this.mobPaths.delete(mob.id);
               this.mobStall.delete(mob.id);
@@ -2504,8 +2572,10 @@ export class GameEngine {
         );
         // Only a ledge top well above the side cell and within a walk step
         // is a face to snap onto; on a slope the high probe is barely above
-        // the low one and the low snap is right.
-        if (high !== null && high < ground - 20 && high >= feet - MOB.maxGroundStep) ground = high;
+        // the low one and the low snap is right. The 8px margin matters:
+        // a face whose top sits 9-20px above the low probe's inside-the-face
+        // landing otherwise never snaps (canyon4242 (2743,888)->868, #495).
+        if (high !== null && high < ground - 8 && high >= feet - MOB.maxGroundStep) ground = high;
         // Wall-side snap guard (#482 review, narrowed #483): a floor kept
         // beside a rock face can have rock where the mob CENTER would
         // stand, and snapping there embeds the mob in the wall. Stop the
