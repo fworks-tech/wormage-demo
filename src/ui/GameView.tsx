@@ -106,6 +106,9 @@ export function GameView({
   const hudFireRef = useRef(false);
   const hudJumpQueuedRef = useRef(false);
   const hudAimRef = useRef<number | null>(null);
+  /** Action HUD rope state (#517): held toggle + reel direction. */
+  const hudRopeRef = useRef(false);
+  const hudReelRef = useRef<-1 | 0 | 1>(0);
   const lastUiPush = useRef(0);
   const accumulator = useRef(0);
   const dragRef = useRef<{ active: boolean; moved: boolean; startX: number; startY: number }>({
@@ -454,12 +457,15 @@ export function GameView({
               const aim = client ? renderer.toWorld(client.x, client.y) : null;
               if (aim) renderer.setAimPoint(aim.x, aim.y);
               const jumpHeld = keysRef.current.has(keymap.jump);
+              const reelHeld = (held('aimUp') ? -1 : held('aimDown') ? 1 : 0) as -1 | 0 | 1;
               engine.setActionInput(playerWorm.id, {
                 moveDir,
                 aimAngle: aim ? Math.atan2(aim.y - (playerWorm.y - 14), aim.x - playerWorm.x) : hudAimRef.current,
                 jump: (jumpHeld && !prevActionJumpRef.current) || hudJumpQueuedRef.current,
                 fire: keysRef.current.has(keymap.fire) || hudFireRef.current,
                 weapon: actionWeaponRef.current,
+                rope: keysRef.current.has(keymap.rope) || hudRopeRef.current,
+                reel: hudReelRef.current !== 0 ? hudReelRef.current : reelHeld,
               });
               prevActionJumpRef.current = jumpHeld;
               hudJumpQueuedRef.current = false;
@@ -860,6 +866,7 @@ export function GameView({
         return;
       }
       if (e.code === keys.rope) {
+        if (engine.actionMode) { keysRef.current.add(e.code); return; }
         if (!e.repeat && !snap.teams[snap.activeTeam]?.isAi) { if (online) engine.record({ type: 'rope' }); else engine.useRope(); }
         return;
       }
@@ -1154,8 +1161,8 @@ export function GameView({
           }}
           onAimStop={() => { if (online) { const e = engineRef.current; if (e?.activeWorm) e.record({ type: 'aimAt', angle: e.activeWorm.aimAngle }); } }}
           onJump={() => { if (engineRef.current?.actionMode) { hudJumpQueuedRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'jump' }); else e.jump(); }}
-          onRope={() => { if (engineRef.current?.actionMode) return; if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
-          onReel={(dir) => { if (engineRef.current?.actionMode) return; if (isMyTurnRef.current) engineRef.current?.recordReel(dir); }}
+          onRope={() => { if (engineRef.current?.actionMode) { hudRopeRef.current = !hudRopeRef.current; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
+          onReel={(dir) => { if (engineRef.current?.actionMode) { hudReelRef.current = dir; return; } if (isMyTurnRef.current) engineRef.current?.recordReel(dir); }}
           onChargeStart={() => { if (engineRef.current?.actionMode) { hudFireRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'startCharge' }); else e.startCharge(); }}
           onChargeEnd={() => { if (engineRef.current?.actionMode) { hudFireRef.current = false; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) { if (e.charging) { e.recordShotState(); e.record({ type: 'releaseCharge' }); } } else e.releaseCharge(); }}
           onChargeCancel={() => { if (engineRef.current?.actionMode) { hudFireRef.current = false; return; } engineRef.current?.cancelCharge(); }}

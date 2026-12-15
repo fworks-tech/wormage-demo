@@ -406,6 +406,63 @@ describe('action mode continuous loop (#509)', () => {
     expect(pathLength(cooked)).toBeLessThan(pathLength(full));
   });
 
+  test('player anchors, swings, reels and releases the rope in action mode (#517)', () => {
+    const { engine, player } = setup();
+    // Flat ground mock (see rope.test.ts): ceiling above gives a vertical
+    // 360° anchor for a straight-down hang.
+    Object.assign(engine.terrain, {
+      isSolid: (x: number, y: number) => y >= 500 || (x >= 300 && x <= 500 && y <= 300),
+      groundY: (_x: number, fromY: number, maxDown = 260) => (fromY <= 500 && fromY + maxDown >= 500 ? 500 : null),
+      waterY: 900,
+    });
+    player.x = 400;
+    player.y = 500;
+    player.onGround = true;
+    player.vx = 0;
+    player.vy = 0;
+    player.fallDistance = 0;
+    player.aimAngle = -Math.PI / 2;
+
+    step(engine, 0.05, { moveDir: 0, aimAngle: -Math.PI / 2, jump: false, fire: false, rope: true }, player.id);
+    expect(player.rope).not.toBeNull();
+    const anchor = { x: player.rope!.anchorX, y: player.rope!.anchorY };
+    expect(engine.terrain.isSolid(anchor.x, anchor.y)).toBe(true);
+
+    // Reeling in shortens the rope (W held = reel in).
+    const lenBefore = player.rope!.length;
+    step(engine, 0.5, { moveDir: 1, aimAngle: -Math.PI / 2, jump: false, fire: false, rope: true, reel: -1 }, player.id);
+    expect(player.rope).not.toBeNull();
+    expect(player.rope!.length).toBeLessThan(lenBefore);
+    // No NaN while swinging against rock.
+    expect(Number.isFinite(player.x)).toBe(true);
+    expect(Number.isFinite(player.y)).toBe(true);
+    expect(engine.terrain.isSolid(player.x, player.y - 6)).toBe(false);
+
+    // Releasing the rope key detaches.
+    step(engine, 0.05, { ...idle, rope: false }, player.id);
+    expect(player.rope).toBeNull();
+  });
+
+  test('jump releases the rope in action mode (#517)', () => {
+    const { engine, player } = setup();
+    Object.assign(engine.terrain, {
+      isSolid: (x: number, y: number) => y >= 500 || (x >= 300 && x <= 500 && y <= 300),
+      groundY: (_x: number, fromY: number, maxDown = 260) => (fromY <= 500 && fromY + maxDown >= 500 ? 500 : null),
+      waterY: 900,
+    });
+    player.x = 400;
+    player.y = 500;
+    player.onGround = true;
+    player.vx = 0;
+    player.vy = 0;
+    player.fallDistance = 0;
+    player.aimAngle = -Math.PI / 2;
+    step(engine, 0.05, { moveDir: 0, aimAngle: -Math.PI / 2, jump: false, fire: false, rope: true }, player.id);
+    expect(player.rope).not.toBeNull();
+    step(engine, 0.05, { ...idle, jump: true }, player.id);
+    expect(player.rope).toBeNull();
+  });
+
   test('mobs receive continuous orders with no turns involved', () => {
     const { engine } = setup();
     engine.mobs.forEach((m) => { m.alive = true; });

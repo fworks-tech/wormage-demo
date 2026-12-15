@@ -158,6 +158,8 @@ export interface Worm {
   /** Lit grenade fuse held in hand (s left); null when not cooking. */
   litFuse?: number | null;
   actionFireHeld?: boolean;
+  /** Rope key held last action tick, for rising-edge attach (#517). */
+  actionRopeHeld?: boolean;
   /** Action lives left, counting the current life (#512); duel worms carry one. */
   lives: number;
   /** Seconds until a scheduled parachute respawn; null when none is pending. */
@@ -175,6 +177,10 @@ export interface ActionInput {
   jump: boolean;
   fire: boolean;
   weapon?: WeaponId;
+  /** Rope held (#517): engine toggles attach on the rising edge, release when held low. */
+  rope?: boolean;
+  /** Reel while roped (#517): -1 in, 1 out, 0 keep. */
+  reel?: -1 | 0 | 1;
 }
 
 export interface Team {

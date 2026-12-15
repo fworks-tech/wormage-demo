@@ -305,6 +305,7 @@ export class GameEngine {
           cooldowns: {},
           litFuse: null,
           actionFireHeld: false,
+          actionRopeHeld: false,
           lives: this.actionMode ? ACTION.lives : 1,
           respawnLeft: null,
           parachuting: false,
@@ -678,22 +679,25 @@ export class GameEngine {
     this.record({ type: 'setPower', power: this.power });
   }
 
-  /** Player rope input. The AI attaches through the same private path. */
+  /** Player rope input (duel). Action mode drives the rope via ActionInput. */
   useRope(): void {
-    // shortcut: no rope in action mode until #517 lands the continuous path.
     if (this.actionMode) return;
     if (this.teams[this.activeTeam].isAi) return;
-    this.toggleRope();
+    this.toggleRope(this.activeWorm!);
   }
 
-  private toggleRope(): void {
-    const worm = this.activeWorm;
+  /**
+   * Attach or release a worm's rope (#517). Duel callers pass the active worm
+   * and keep the turn gates; action callers pass any controlled worm and the
+   * phase/charging gates are skipped (continuous play has no turn state).
+   */
+  private toggleRope(worm: Worm): void {
     if (!worm || !worm.alive || this.phase === 'gameover' || this.charging) return;
     if (worm.rope) {
-      this.releaseRope();
+      this.releaseRope(worm);
       return;
     }
-    if (this.phase !== 'aim' && !this.retreatActive) return;
+    if (!this.actionMode && this.phase !== 'aim' && !this.retreatActive) return;
     const anchor = this.ropeAnchor(worm);
     if (!anchor) return;
     const dx = worm.x - anchor.x;
@@ -711,7 +715,7 @@ export class GameEngine {
     worm.vy = 0;
     worm.onGround = false;
     worm.fallDistance = 0;
-    this.reelDir = 0;
+    if (!this.actionMode) this.reelDir = 0;
     this.events.push({ type: 'rope', x: anchor.x, y: anchor.y, wormId: worm.id });
   }
 
@@ -729,8 +733,8 @@ export class GameEngine {
     return null;
   }
 
-  private releaseRope(): void {
-    const worm = this.activeWorm;
+  private releaseRope(wormArg?: Worm): void {
+    const worm = wormArg ?? this.activeWorm;
     if (!worm?.rope) return;
     const rope = worm.rope;
     worm.rope = null;
@@ -738,7 +742,7 @@ export class GameEngine {
     worm.fallDistance = 0;
     worm.vx = rope.length * Math.cos(rope.angle) * rope.angularVelocity;
     worm.vy = -rope.length * Math.sin(rope.angle) * rope.angularVelocity;
-    this.reelDir = 0;
+    if (!this.actionMode) this.reelDir = 0;
   }
 
   private clearRopes(): void {
@@ -859,7 +863,7 @@ export class GameEngine {
     if (this.actionMode) return;
     if (this.teams[this.activeTeam].isAi) return;
     if (this.activeWorm?.rope) {
-      this.releaseRope();
+      this.releaseRope(this.activeWorm);
       return;
     }
     this.applyJump(dir);
@@ -889,7 +893,7 @@ export class GameEngine {
     if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm || !worm.alive || this.phase !== 'aim' || this.hasFired || worm.launched) return;
-    if (worm.rope) this.releaseRope();
+    if (worm.rope) this.releaseRope(worm);
     const team = this.teams[this.activeTeam];
     const weapon = WEAPONS[this.weapon];
     if (weapon.ammo !== null && team.ammo[this.weapon] <= 0) return;
@@ -2269,9 +2273,12 @@ export class GameEngine {
       return;
     }
 
+    // Duel reads the global pads (active worm only); action reads this worm's
+    // held input so any controlled worm can swing and reel (#517).
     const isActive = worm.id === this.activeWormId;
-    const swing = isActive ? this.moveDir : 0;
-    const reel = isActive ? this.reelDir : 0;
+    const actionInput = this.actionMode ? this.actionInputs.get(worm.id) : undefined;
+    const swing = actionInput ? actionInput.moveDir : isActive ? this.moveDir : 0;
+    const reel = actionInput ? (actionInput.reel ?? 0) : isActive ? this.reelDir : 0;
     const previous = { x: worm.x, y: worm.y, angle: rope.angle, length: rope.length };
     const accel = -(GRAVITY / rope.length) * Math.sin(rope.angle) + swing * ROPE.swingAccel;
     rope.angularVelocity = (rope.angularVelocity + accel * dt) * ROPE.damping;
@@ -3517,7 +3524,7 @@ export class GameEngine {
       ) {
         this.moveDir = 0;
         this.reelDir = 0;
-        this.releaseRope();
+        this.releaseRope(worm);
         this.aiStall = 0;
         this.aiLastX = worm.x;
       }
@@ -3641,7 +3648,7 @@ export class GameEngine {
         );
         if (ropePlan) {
           this.aimAt(ropePlan.angle, this.power);
-          this.toggleRope();
+          this.toggleRope(worm);
           if (worm.rope) {
             this.aiRopeCount += 1;
             this.logDebug('ai.rope', 'AI used rope to climb', { wormId: worm.id, ropeCount: this.aiRopeCount, fireX: plan.fireX, fromX: worm.x }, 'cpu', worm.id);
@@ -3693,7 +3700,7 @@ export class GameEngine {
             );
             if (ropePlan) {
               this.aimAt(ropePlan.angle, this.power);
-              this.toggleRope();
+              this.toggleRope(worm);
               if (worm.rope) {
                 this.logDebug('ai.rope', 'AI used rope after block', { wormId: worm.id, ropeCount: this.aiRopeCount, fromX: worm.x, fireX: plan.fireX }, 'cpu', worm.id);
                 this.aiStall = 0;
@@ -3820,6 +3827,16 @@ export class GameEngine {
     const dx = target.x - worm.x;
     const dir = (Math.abs(dx) > 220 ? Math.sign(dx) : 0) as -1 | 0 | 1;
     const blocked = dir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + dir * 30, worm.y - 12);
+    // Minimal rope use (#517; refined in #508): jump first; rope only as the
+    // tall-wall fallback (aim up toward the target side, hold, reel in).
+    // Full profile behaviour (when to rope, swing timing) lands with #508.
+    if (worm.rope) {
+      return { moveDir: dir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon: 'bazooka', rope: true, reel: -1 };
+    }
+    if (blocked && !worm.onGround) {
+      const ropeAngle = Math.atan2(-1, dir);
+      return { moveDir: dir, aimAngle: ropeAngle, jump: false, fire: false, weapon: 'bazooka', rope: true, reel: -1 };
+    }
     const los = this.terrain.lineOfSight(worm.x, worm.y - 14, target.x, target.y - 14);
     // Fixed-speed shots arc under gravity: pick the candidate angle whose
     // simulated endpoint lands closest to the target's chest.
@@ -3838,6 +3855,8 @@ export class GameEngine {
       jump: blocked,
       fire: los && this.canWormSee(worm, target.x, target.y - 14) && best < 550 && worm.onGround,
       weapon: 'bazooka',
+      rope: false,
+      reel: 0,
     };
   }
 
@@ -3907,6 +3926,18 @@ export class GameEngine {
           this.fireAction(worm, weaponId, null);
         }
         worm.actionFireHeld = input.fire;
+        // Rope (#517): rising edge attaches once; holding keeps the swing,
+        // letting go releases. Jump below releases instead of firing.
+        const ropeHeld = input.rope === true;
+        if (ropeHeld && !worm.actionRopeHeld && !worm.rope) {
+          this.toggleRope(worm);
+        } else if (!ropeHeld && worm.rope) {
+          this.releaseRope(worm);
+        }
+        worm.actionRopeHeld = ropeHeld;
+        if (input.jump && worm.rope) {
+          this.releaseRope(worm);
+        }
         if (input.jump && worm.onGround && !worm.rope) {
           const dir = input.moveDir !== 0 ? input.moveDir : worm.facing;
           worm.vx = dir * WORM.jumpPush;
