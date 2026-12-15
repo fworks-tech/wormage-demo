@@ -226,6 +226,16 @@ export class GameEngine {
   private readonly actionInputs = new Map<string, ActionInput>();
   private readonly actionExternalInputs = new Set<string>();
   private actionMobTimer = 0;
+  /** Per-worm continuous-bot brain (#508): next decision tick, target, strafe. */
+  private readonly actionCpuBrain = new Map<string, {
+    nextDecisionTick: number;
+    targetId: string | null;
+    strafeDir: -1 | 0 | 1;
+    strafeUntilTick: number;
+    fireAtTick: number;
+    lastX: number;
+    stuckSinceTick: number;
+  }>();
 
   constructor(config: MatchConfig) {
     this.config = config;
@@ -3811,8 +3821,70 @@ export class GameEngine {
     return true;
   }
 
-  /** Minimal continuous CPU (#509 slice; full profiles in #508). */
+  /**
+   * Continuous bot brain (#508): one Warzone-style bot for every CPU worm.
+   * Decisions run on a cadence (not per tick): pick/refresh the nearest
+   * visible enemy, choose weapon by range and ammo, lead the target with
+   * the shared simulateShot, strafe or retreat, and fire only after the
+   * reaction delay. Jump first on walls, rope as the tall fallback (#517).
+   * The duel difficulty setting is intentionally ignored in action mode.
+   */
   private actionCpuInput(worm: Worm): ActionInput {
+    let brain = this.actionCpuBrain.get(worm.id);
+    if (!brain) {
+      brain = {
+        nextDecisionTick: this.tick,
+        targetId: null,
+        strafeDir: 0,
+        strafeUntilTick: 0,
+        fireAtTick: -1,
+        lastX: worm.x,
+        stuckSinceTick: -1,
+      };
+      this.actionCpuBrain.set(worm.id, brain);
+    }
+
+    // Stuck tracking (cheap, per tick): no horizontal progress while trying
+    // to move means the next decision must jump/rope out.
+    const wantMove = worm.onGround && brain.strafeDir !== 0;
+    if (wantMove && Math.abs(worm.x - brain.lastX) < 0.5) {
+      if (brain.stuckSinceTick < 0) brain.stuckSinceTick = this.tick;
+    } else {
+      brain.stuckSinceTick = -1;
+      brain.lastX = worm.x;
+    }
+    const stuckTicks = Math.round(ACTION.cpuStuckSeconds * 60);
+    const stuck = brain.stuckSinceTick >= 0 && this.tick - brain.stuckSinceTick >= stuckTicks;
+
+    // Cadence gate: between decisions, repeat the last held movement and
+    // keep the current aim; fire is a single pulse at the reaction tick
+    // (fireAction enforces cooldown/ammo, the input must not spam held fire).
+    const held = this.actionInputs.get(worm.id);
+    // A remembered fire pulse must not outlive its decision window: if a new
+    // decision is due this tick the block below re-evaluates sight/ammo.
+    if (brain.targetId && this.tick < brain.nextDecisionTick && held) {
+      const targetNow = this.teams.flatMap((t) => t.worms).find((w) => w.id === brain!.targetId && w.alive);
+      if (targetNow) {
+        const blockedMove = held.moveDir !== 0 && worm.onGround &&
+          this.terrain.isSolid(worm.x + held.moveDir * 30, worm.y - 12);
+        const due = this.tick >= brain.fireAtTick &&
+          this.canWormSee(worm, targetNow.x, targetNow.y - 14);
+        if (this.tick >= brain.fireAtTick) brain.fireAtTick = Number.MAX_SAFE_INTEGER;
+        return {
+          moveDir: held.moveDir,
+          aimAngle: worm.aimAngle,
+          jump: stuck || blockedMove,
+          fire: due,
+          weapon: worm.actionWeapon ?? 'bazooka',
+          rope: worm.rope ? true : held.rope ?? false,
+          reel: worm.rope ? -1 : 0,
+        };
+      }
+      brain.nextDecisionTick = this.tick;
+    }
+
+    // --- Decision tick -----------------------------------------------------
+    brain.nextDecisionTick = this.tick + Math.max(1, Math.round(ACTION.cpuDecisionSeconds * 60));
     let target: Worm | null = null;
     let best = Infinity;
     for (const t of this.teams) {
@@ -3823,38 +3895,91 @@ export class GameEngine {
         if (d < best) { best = d; target = w; }
       }
     }
-    if (!target) return { moveDir: 0, aimAngle: worm.aimAngle, jump: false, fire: false, weapon: 'bazooka' };
+    if (!target) {
+      brain.targetId = null;
+      return { moveDir: 0, aimAngle: worm.aimAngle, jump: false, fire: false, weapon: 'bazooka', rope: false, reel: 0 };
+    }
+    brain.targetId = target.id;
     const dx = target.x - worm.x;
-    const dir = (Math.abs(dx) > 220 ? Math.sign(dx) : 0) as -1 | 0 | 1;
-    const blocked = dir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + dir * 30, worm.y - 12);
-    // Minimal rope use (#517; refined in #508): jump first; rope only as the
-    // tall-wall fallback (aim up toward the target side, hold, reel in).
-    // Full profile behaviour (when to rope, swing timing) lands with #508.
-    if (worm.rope) {
-      return { moveDir: dir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon: 'bazooka', rope: true, reel: -1 };
-    }
-    if (blocked && !worm.onGround) {
-      const ropeAngle = Math.atan2(-1, dir);
-      return { moveDir: dir, aimAngle: ropeAngle, jump: false, fire: false, weapon: 'bazooka', rope: true, reel: -1 };
-    }
+    const dy = target.y - worm.y;
+    const dist = Math.hypot(dx, dy);
+    const ammo = this.actionAmmoOf(worm);
+    const retreat = worm.hp < ACTION.cpuRetreatHp;
+
+    // Weapon by range and ammo: shotgun close, bazooka mid, grenade when the
+    // direct line is blocked (arc over cover).
     const los = this.terrain.lineOfSight(worm.x, worm.y - 14, target.x, target.y - 14);
-    // Fixed-speed shots arc under gravity: pick the candidate angle whose
-    // simulated endpoint lands closest to the target's chest.
-    const direct = Math.atan2(target.y - 14 - (worm.y - 14), target.x - worm.x);
-    let aimAngle = direct;
-    let aimBest = Infinity;
-    for (let off = -0.3; off <= 0.301; off += 0.025) {
-      const angle = direct + off;
-      const end = simulateShot(this.terrain, worm.x + Math.cos(angle) * 18, worm.y - 14 + Math.sin(angle) * 18, angle, 1, 'bazooka', this.wind, 1.5);
-      const d = Math.hypot(end.x - target.x, end.y - (target.y - 14));
-      if (d < aimBest) { aimBest = d; aimAngle = angle; }
+    const sightForWeapon = this.canWormSee(worm, target.x, target.y - 14);
+    let weapon: WeaponId = 'bazooka';
+    if (dist <= ACTION.cpuShotgunRange && (ammo.shotgun ?? 0) > 0 && los && sightForWeapon) weapon = 'shotgun';
+    else if (!los && sightForWeapon && (ammo.grenade ?? 0) > 0 && dist < ACTION.cpuBazookaRange) weapon = 'grenade';
+    worm.actionWeapon = weapon;
+
+    // Movement intent: hold standoff, strafe inside it, retreat when hurt.
+    const standoff = weapon === 'shotgun' ? 150 : weapon === 'grenade' ? 320 : 320;
+    const toward = Math.sign(dx) as -1 | 1;
+    let moveDir: -1 | 0 | 1 = 0;
+    if (retreat) {
+      moveDir = (toward === 1 ? -1 : 1) as -1 | 1;
+      brain.strafeDir = moveDir;
+    } else if (Math.abs(dx) > standoff) {
+      moveDir = toward;
+      brain.strafeDir = 0;
+    } else if (this.tick >= brain.strafeUntilTick) {
+      brain.strafeDir = (this.rng() < 0.5 ? -1 : 1) as -1 | 1;
+      brain.strafeUntilTick = this.tick + Math.round((0.7 + this.rng() * 0.8) * 60);
+      moveDir = brain.strafeDir;
+    } else {
+      moveDir = brain.strafeDir;
     }
+    const blocked = moveDir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + moveDir * 30, worm.y - 12);
+
+    if (worm.rope) {
+      return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
+    }
+    if ((blocked || stuck) && !worm.onGround) {
+      const ropeAngle = Math.atan2(-1, moveDir === 0 ? toward : moveDir);
+      return { moveDir, aimAngle: ropeAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
+    }
+
+    // Lead: predict where the target will be when the shot arrives. Airborne
+    // targets carry vx; grounded targets walk with their held moveDir.
+    const targetInput = this.actionInputs.get(target.id);
+    const targetVx = target.onGround
+      ? (targetInput?.moveDir ?? 0) * 74
+      : target.vx;
+    const flightTime = weapon === 'shotgun' ? dist / WEAPONS.shotgun.speedMax : dist / WEAPONS.bazooka.speedMax;
+    const leadX = target.x + targetVx * flightTime;
+    const direct = Math.atan2(target.y - 14 - (worm.y - 14), leadX - worm.x);
+    // Jitter before the search: the bot aims imperfectly, then the shared
+    // simulation picks the best nearby arc for that imperfect intent.
+    const jittered = direct + (this.rng() * 2 - 1) * ACTION.cpuAimJitter;
+    let aimAngle = jittered;
+    if (weapon === 'bazooka' || weapon === 'grenade') {
+      let aimBest = Infinity;
+      for (let off = -0.3; off <= 0.301; off += 0.025) {
+        const angle = jittered + off;
+        const end = simulateShot(this.terrain, worm.x + Math.cos(angle) * 18, worm.y - 14 + Math.sin(angle) * 18, angle, 1, weapon, this.wind, weapon === 'grenade' ? WEAPONS.grenade.fuse : 1.5);
+        const d = Math.hypot(end.x - leadX, end.y - (target.y - 14));
+        if (d < aimBest) { aimBest = d; aimAngle = angle; }
+      }
+    }
+    // Sight rule gates every weapon (including the arcing grenade): the bot
+    // only knows targets its worm can see (spec E1). Only a fireable decision
+    // schedules the reaction pulse; the cadence gate revalidates sight then.
+    const sightOk = this.canWormSee(worm, target.x, target.y - 14);
+    const canFire = weapon === 'shotgun'
+      ? los && sightOk && dist <= ACTION.cpuShotgunRange * 1.4
+      : sightOk && dist < ACTION.cpuBazookaRange && (los || weapon === 'grenade');
+    brain.fireAtTick = canFire
+      ? this.tick + Math.round(ACTION.cpuReactionSeconds * 60)
+      : Number.MAX_SAFE_INTEGER;
     return {
-      moveDir: dir,
+      moveDir,
       aimAngle,
-      jump: blocked,
-      fire: los && this.canWormSee(worm, target.x, target.y - 14) && best < 550 && worm.onGround,
-      weapon: 'bazooka',
+      jump: blocked || stuck,
+      fire: canFire && worm.onGround && !worm.launched && !worm.parachuting,
+      weapon,
       rope: false,
       reel: 0,
     };

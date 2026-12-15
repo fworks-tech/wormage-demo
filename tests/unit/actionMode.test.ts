@@ -124,7 +124,11 @@ describe('action mode continuous loop (#509)', () => {
     cpu.x = spot! + 200; cpu.y = surfaceY(engine, spot! + 200); cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
     engine.events.splice(0);
     step(engine, 1, { ...idle }, player.id);
-    expect(fireEvents(engine, 1)).toHaveLength(1);
+    // The #508 bot may swap weapons as range closes; the cooldown contract is
+    // per weapon: no second bazooka within its 1.5s cooldown.
+    const bazookaFires = fireEvents(engine, 1).filter((e) => (e as { weapon?: string }).weapon === 'bazooka');
+    expect(bazookaFires.length).toBeLessThanOrEqual(1);
+    expect(fireEvents(engine, 1).length).toBeGreaterThanOrEqual(1);
     // Fresh intact pair further east: the first blast scars the terrain
     // around the original spot and can mask the second shot's line of
     // sight, which is not what this test measures.

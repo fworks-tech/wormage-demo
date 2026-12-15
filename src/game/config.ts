@@ -295,6 +295,19 @@ export const ACTION = {
   plateDurability: 50,
   /** Fraction of incoming damage absorbed by the vest before hp. */
   vestAbsorbFraction: 0.5,
+  /** Continuous bot brain cadence (#508): seconds between full decisions. */
+  cpuDecisionSeconds: 0.45,
+  /** Seconds a bot waits after reaching its decision before firing. */
+  cpuReactionSeconds: 0.25,
+  /** Fixed aim jitter (rad) for the single action bot; difficulty is ignored. */
+  cpuAimJitter: 0.035,
+  /** Preferred standoff per weapon (px): inside shotgun range prefer pellets. */
+  cpuShotgunRange: 170,
+  cpuBazookaRange: 550,
+  /** Below this hp the bot retreats from its target. */
+  cpuRetreatHp: 35,
+  /** How long (s) the bot may fail to move before it jumps/ropes out. */
+  cpuStuckSeconds: 1.2,
 } as const;
 
 /** Hostile mob rules. Falling uses the shared GRAVITY constant. */
