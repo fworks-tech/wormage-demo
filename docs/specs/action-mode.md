@@ -66,10 +66,17 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - The Capywara reskin and capybara water behaviour (future).
 - XP, unlocks and cosmetic editing UI (progression after the prototype).
 
+## Implemented tuning (action slices #512–#511)
+- **Lives/respawn (#512):** 2 lives total (initial + 1 respawn), 2.5s delay, ~140px/s parachute descent from ~260px above the surface at a seeded point far from living enemies; no spawn iframes; reset to the default loadout with no vest on respawn.
+- **Ballistic vest (#512):** up to 3 plates × 50 durability; half of each hit is absorbed by the vest before HP (3 blue segments above the HP bar). Plate pickups are ignored at the cap; drowning bypasses the vest.
+- **Rope (#517):** continuous rope for player and CPU (W reel in / S reel out, jump releases); CPU ropes only as a tall-wall fallback (full decisions in the bot slice).
+- **CPU (#508):** one Warzone-style bot (no difficulty setting in action mode; duel difficulty ignored): cadence decisions, reaction delay, weapon by range, lead aim via `simulateShot`, strafe/retreat/stuck-escape. Sight gates every weapon.
+- **HUD/input (#510):** action HUD (clock, HP, vest, lives, weapon, cooldown); Action entry hidden on coarse pointers; difficulty/profiles hidden in action setup.
+- **Replay/soak (#511):** change-only held-input log; Lambda `replayActionMatch` driver reproduces the final snapshot; soak invariants in `tests/unit/actionReplay.test.ts`.
+
 ## Open questions
 - Loot table shape: crate rarity weights, which weapons/ammo/health each tier can roll, and spawn policy.
-- Respawn delay and parachute descent speed.
-- Match timer tie-break (kills vs damage vs lives left) if ~5 minutes elapse with no last-standing.
+- Match timer tie-break (kills vs damage vs lives left) if ~5 minutes elapse with no last-standing. Current: kills, then HP (unchanged).
 - Mobile touch controls for action mode are unspecified (desktop-first stands; the prototype may simply not offer action mode on coarse pointers).
 - Online model contradiction: spec G3 says lockstep base, ADR 0003 rejects P2P lockstep in favour of server authority. Resolve by ADR amendment before any online slice; the local prototype does not depend on it.
 
