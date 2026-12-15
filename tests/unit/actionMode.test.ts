@@ -332,6 +332,9 @@ describe('action mode continuous loop (#509)', () => {
     const { engine, player, cpu } = setup();
     player.hp = 10;
     cpu.hp = 10;
+    // One life left (#512): the first death must end the match for the guard.
+    player.lives = 1;
+    cpu.lives = 1;
     player.litFuse = 0.01;
     cpu.litFuse = 0.01;
     player.actionFireHeld = true;
@@ -346,6 +349,8 @@ describe('action mode continuous loop (#509)', () => {
 
   test('worm stepping stops when a fall death ends the match', () => {
     const { engine, player, cpu } = setup();
+    player.lives = 1;
+    cpu.lives = 1;
     // Both worms land lethally this tick; the player is stepped first.
     for (const worm of [player, cpu]) {
       worm.hp = 10;
@@ -369,6 +374,8 @@ describe('action mode continuous loop (#509)', () => {
     const { engine, player, cpu } = setup();
     player.hp = 10;
     cpu.hp = 10;
+    player.lives = 1;
+    cpu.lives = 1;
     engine.loot.push({ id: 9998, x: player.x, y: player.y - 12, vx: 0, vy: 0, kind: 'mine', armed: true, fuse: 0.01, ammoGrant: 0, armedByTeam: player.teamId });
     engine.loot.push({ id: 9999, x: cpu.x, y: cpu.y - 12, vx: 0, vy: 0, kind: 'mine', armed: true, fuse: 0.01, ammoGrant: 0, armedByTeam: cpu.teamId });
     engine.update(DT);

@@ -158,6 +158,14 @@ export interface Worm {
   /** Lit grenade fuse held in hand (s left); null when not cooking. */
   litFuse?: number | null;
   actionFireHeld?: boolean;
+  /** Action lives left, counting the current life (#512); duel worms carry one. */
+  lives: number;
+  /** Seconds until a scheduled parachute respawn; null when none is pending. */
+  respawnLeft: number | null;
+  /** True while descending by parachute after a respawn. */
+  parachuting: boolean;
+  /** Vest durability left (action only); each plate adds ACTION.plateDurability. */
+  vest: number;
 }
 
 /** Per-tick input for one worm in action mode (#509); sampled every fixed step. */
@@ -232,6 +240,12 @@ export interface WormSnapshot {
   cooldown?: number;
   /** Action mode: this worm's finite ammo. */
   actionAmmo?: Partial<Record<WeaponId, number>>;
+  /** Action mode: lives left, counting the current life (#512). */
+  lives?: number;
+  /** Action mode: vest durability left (#512). */
+  vest?: number;
+  /** Action mode: per-weapon cooldowns left (s) for the HUD bars (#510). */
+  cooldowns?: Partial<Record<WeaponId, number>>;
 }
 
 export interface TeamSnapshot {
@@ -290,7 +304,7 @@ export interface GameSnapshot {
   ropeAttached: boolean;
   /** Shortest lit fuse among projectiles in flight, or null. */
   fuseLeft: number | null;
-  loot: { x: number; y: number; kind: 'ammo' | 'mine' | 'secret'; armed: boolean; fuse: number }[];
+  loot: { x: number; y: number; kind: 'ammo' | 'mine' | 'secret' | 'plate'; armed: boolean; fuse: number }[];
   mobs: { x: number; y: number; hp: number }[];
   /** Water level used for drowning checks. */
   waterLevel: number;

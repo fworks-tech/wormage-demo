@@ -281,6 +281,20 @@ export const ACTION = {
   cameraBias: 0.12,
   /** Max camera bias offset in px. */
   cameraBiasMaxPx: 180,
+  /** Lives per worm in action mode: initial life + one respawn (#512). */
+  lives: 2,
+  /** Seconds between a death with a life left and the parachute drop. */
+  respawnDelay: 2.5,
+  /** Descent speed cap while parachuting, in px/s. */
+  parachuteSpeed: 140,
+  /** Drop altitude above the surface ground at the spawn x, in px. */
+  parachuteAltitude: 260,
+  /** Ballistic vest plates a worm can carry at most (#512). */
+  maxVestPlates: 3,
+  /** Durability granted by one plate pickup. */
+  plateDurability: 50,
+  /** Fraction of incoming damage absorbed by the vest before hp. */
+  vestAbsorbFraction: 0.5,
 } as const;
 
 /** Hostile mob rules. Falling uses the shared GRAVITY constant. */

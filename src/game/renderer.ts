@@ -80,6 +80,7 @@ class WormView {
   private lastWeapon: WeaponId | null = null;
   private lastHp = -1;
   private lastActive = false;
+  private lastVest = -1;
   private readonly flash = new ColorMatrixFilter();
   private flashLeft = 0;
   private bob = Math.random() * Math.PI * 2;
@@ -214,7 +215,8 @@ class WormView {
     this.bar.visible = worm.alive;
     this.marker.visible = worm.alive && active;
 
-    if (worm.hp !== this.lastHp || active !== this.lastActive) {
+    const vestMax = ACTION.maxVestPlates * ACTION.plateDurability;
+    if (worm.hp !== this.lastHp || active !== this.lastActive || worm.vest !== this.lastVest) {
       // A hit flashes the worm; the filter only exists for those few frames.
       if (this.lastHp >= 0 && worm.hp < this.lastHp) {
         this.flashLeft = 0.18;
@@ -222,7 +224,22 @@ class WormView {
       }
       this.lastHp = worm.hp;
       this.lastActive = active;
+      this.lastVest = worm.vest;
       this.bar.clear();
+      // Vest plates (#512): three blue segments above the hp bar, draining
+      // left to right with remaining durability. Action mode only.
+      if (vestMax > 0 && worm.vest > 0) {
+        const segW = 34 / ACTION.maxVestPlates;
+        for (let i = 0; i < ACTION.maxVestPlates; i += 1) {
+          const segLeft = -17 + i * segW;
+          const segDurability = Math.max(0, Math.min(ACTION.plateDurability, worm.vest - i * ACTION.plateDurability));
+          const segRatio = segDurability / ACTION.plateDurability;
+          this.bar.roundRect(segLeft, -44, segW - 1.5, 3, 1.5).fill({ color: 0x0a0f10, alpha: 0.7 });
+          if (segRatio > 0) {
+            this.bar.roundRect(segLeft + 0.5, -43.5, (segW - 2.5) * segRatio, 2, 1).fill(0x4da3ff);
+          }
+        }
+      }
       this.bar.roundRect(-18, -38, 36, 4, 2).fill({ color: 0x0a0f10, alpha: 0.7 });
       const ratio = Math.max(0, worm.hp / worm.maxHp);
       const color = ratio > 0.55
@@ -981,6 +998,12 @@ export class ArenaRenderer {
         this.lootGfx.roundRect(x - 6, y - 4, 12, 8, 2).fill(0x8a6a3a);
         this.lootGfx.roundRect(x - 6, y - 4, 12, 8, 2).stroke({ width: 1, color: 0x15201f, alpha: 0.8 });
         this.lootGfx.rect(x - 3, y - 2, 6, 4).fill(0xffd166);
+      } else if (item.kind === 'plate') {
+        // Vest plate (#512): small blue slab, distinct from ammo/secret.
+        this.lootGfx.ellipse(x, y + 8, 7, 2.5).fill({ color: 0x000000, alpha: 0.25 });
+        this.lootGfx.roundRect(x - 6, y - 5, 12, 10, 2).fill(0x2a4a6b);
+        this.lootGfx.roundRect(x - 6, y - 5, 12, 10, 2).stroke({ width: 1, color: 0x15201f, alpha: 0.8 });
+        this.lootGfx.rect(x - 4, y - 2, 8, 3).fill(0x4da3ff);
       } else {
         // secret
         this.lootGfx.ellipse(x, y + 8, 7, 2.5).fill({ color: 0x000000, alpha: 0.25 });
