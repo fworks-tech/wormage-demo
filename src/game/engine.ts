@@ -2415,15 +2415,18 @@ export class GameEngine {
         const edgeX = nx + dir * mob.radius;
         // Samples at center and low body (worm jump uses one low sample too):
         // a high upper sample would block ledge mounts the apex clears (#480).
-        // While falling, ignore a low-body obstruction only when the solid
-        // extends to foot level (a thick face/tread the landing check will
-        // seat the mob on) — a thin slab with air below it would be crossed
-        // by the center while feet never land on it (#495 review).
+        // While falling, ignore a low-body obstruction only when solid rock
+        // is continuous to foot level (a thick face/tread the landing check
+        // will seat the mob on). A thin slab, or two separate bands with air
+        // between them, must still block: the center would cross while feet
+        // never land on it (#495 review).
         const lowBodyY = mob.y + mob.radius * 0.35;
+        const footY = mob.y + mob.radius;
+        const midBodyY = (lowBodyY + footY) * 0.5;
         const blocked =
           this.terrain.isSolid(edgeX, mob.y) ||
           (this.terrain.isSolid(edgeX, lowBodyY) &&
-            !(mob.vy >= 0 && this.terrain.isSolid(edgeX, mob.y + mob.radius)));
+            !(mob.vy >= 0 && this.terrain.isSolid(edgeX, footY) && this.terrain.isSolid(edgeX, midBodyY)));
         if (!blocked) {
           const travelled = Math.abs(nx - mob.x);
           mob.x = nx;
