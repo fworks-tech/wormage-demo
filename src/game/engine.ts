@@ -63,6 +63,19 @@ const WORM_NAMES = [
 ];
 
 /** Blast damage at a distance: linear falloff, floored at 22% inside the radius. */
+/** Held-input equality for change-only replay logging (#511). */
+function sameActionInput(a: ActionInput, b: ActionInput): boolean {
+  return (
+    a.moveDir === b.moveDir &&
+    a.aimAngle === b.aimAngle &&
+    a.jump === b.jump &&
+    a.fire === b.fire &&
+    a.weapon === b.weapon &&
+    (a.rope ?? false) === (b.rope ?? false) &&
+    (a.reel ?? 0) === (b.reel ?? 0)
+  );
+}
+
 export function blastFalloff(distance: number, radius: number): number {
   return Math.max(0.22, 1 - distance / radius);
 }
@@ -223,6 +236,8 @@ export class GameEngine {
   private readonly hasActed = new Set<number>();
   /** Real-time action mode (#509): per-worm held inputs, sampled per fixed step. */
   readonly actionMode: boolean;
+  /** Change-only continuous input log for replay (#511); external inputs only. */
+  readonly actionLog: import('./types').ActionInputLogEntry[] = [];
   private readonly actionInputs = new Map<string, ActionInput>();
   private readonly actionExternalInputs = new Set<string>();
   private actionMobTimer = 0;
@@ -3765,8 +3780,15 @@ export class GameEngine {
   /** Record one worm's held input for the next fixed step(s) in action mode (#509). */
   setActionInput(wormId: string, input: ActionInput): void {
     if (!this.actionMode) return;
-    this.actionInputs.set(wormId, { ...input });
+    const prev = this.actionInputs.get(wormId);
+    const next = { ...input };
+    this.actionInputs.set(wormId, next);
     this.actionExternalInputs.add(wormId);
+    // Change-only logging (#511): identical held state is not re-recorded,
+    // so a replay stays compact and a held key streams one entry.
+    if (!prev || !sameActionInput(prev, next)) {
+      this.actionLog.push({ tick: this.tick, wormId, input: { ...next } });
+    }
   }
 
   /** A worm's finite action ammo, lazily seeded from the weapon defaults. */

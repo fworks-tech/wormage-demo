@@ -79,4 +79,39 @@ function replayActionLog({ GameEngine, match, actions, maxTicks = MAX_TICKS, sto
   };
 }
 
-module.exports = { replayActionLog, matchConfig, entryTick, sortActions, DT, MAX_TICKS, ENGINE_VERSION };
+function sortActionInputs(inputs) {
+  return [...(Array.isArray(inputs) ? inputs : [])].sort((a, b) => {
+    const ta = a && typeof a.tick === 'number' ? a.tick : 0;
+    const tb = b && typeof b.tick === 'number' ? b.tick : 0;
+    if (ta !== tb) return ta - tb;
+    return String((a && a.wormId) || '').localeCompare(String((b && b.wormId) || ''));
+  });
+}
+
+/**
+ * Continuous action-mode replay (#511): feeds change-only held inputs by
+ * tick via setActionInput. CPU worms regenerate inside the engine, so only
+ * externally driven worms appear in the log.
+ */
+function replayActionMatch({ GameEngine, config, inputs, maxTicks = MAX_TICKS }) {
+  const engine = new GameEngine(config);
+  const log = sortActionInputs(inputs);
+  let cursor = 0;
+  while (engine.phase !== 'gameover' && engine.tick < maxTicks) {
+    while (cursor < log.length && log[cursor].tick === engine.tick) {
+      engine.setActionInput(log[cursor].wormId, log[cursor].input);
+      cursor += 1;
+    }
+    engine.update(DT);
+  }
+  return {
+    tick: engine.tick,
+    engineVersion: ENGINE_VERSION,
+    snapshot: engine.snapshot(),
+    winnerTeam: engine.winnerTeam,
+    endReason: engine.endReason,
+    kills: engine.kills,
+  };
+}
+
+module.exports = { replayActionLog, replayActionMatch, matchConfig, entryTick, sortActions, DT, MAX_TICKS, ENGINE_VERSION };

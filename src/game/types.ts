@@ -37,6 +37,18 @@ export interface ActionLogEntry {
   action: GameAction;
 }
 
+/**
+ * One recorded continuous input (#511): the tick it becomes held, the worm
+ * it drives, and the full held state. Logged change-only, so a replay
+ * re-applies entries at their tick and the held state persists between
+ * them. CPU inputs are never logged: the bot regenerates from the seed.
+ */
+export interface ActionInputLogEntry {
+  tick: number;
+  wormId: string;
+  input: ActionInput;
+}
+
 export interface GameSettings {
   turnSeconds: number;
   wind: WindSetting;
