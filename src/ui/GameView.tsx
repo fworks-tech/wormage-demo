@@ -839,7 +839,9 @@ export function GameView({
         return;
       }
       if (pausedRef.current) {
-        if (e.code === 'Enter' || e.code === 'Space') {
+        // Held fire auto-repeats keydown (e.g. Space held while Esc pauses);
+        // only a fresh press resumes, never the repeat stream (#510).
+        if (!e.repeat && (e.code === 'Enter' || e.code === 'Space')) {
           e.preventDefault();
           setPause(false);
         }

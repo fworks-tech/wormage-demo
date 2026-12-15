@@ -231,41 +231,67 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
   const teamCount = settings.teamCount ?? 2;
   const humans = humanCountFor({ ...settings, teamCount });
   const mode = MODES.find((entry) => entry.value === (settings.mode ?? 'deathmatch')) ?? MODES[0];
+  // Action is desktop-first (#510): hide the entry on coarse pointers instead
+  // of shipping half-broken touch controls for the mode.
+  const coarsePointer =
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  const actionAvailable = !coarsePointer;
 
   return (
     <div className="match-setup">
       {/* Primary choices: always visible */}
       <section className="setup-section" aria-labelledby="setup-opponent">
         <h3 id="setup-opponent">Opponent</h3>
-        <Segmented
-          name="humans"
-          value={humans}
-          options={[
-            { value: 1, label: 'vs CPU', hint: 'You play against the computer.' },
-            { value: 2, label: 'Shared device', hint: 'Two players take turns on this device.' },
-          ]}
-          onChange={(count) => onChange({ ...settings, humanCount: count, hotseat: count === 2 })}
-        />
-        <p className="muted small">{teamMixLabel(humans, teamCount)}</p>
+        {settings.actionMode ? (
+          <p className="muted small" data-testid="action-opponent-note">
+            Action is single-player vs the continuous bot.
+          </p>
+        ) : (
+          <>
+            <Segmented
+              name="humans"
+              value={humans}
+              options={[
+                { value: 1, label: 'vs CPU', hint: 'You play against the computer.' },
+                { value: 2, label: 'Shared device', hint: 'Two players take turns on this device.' },
+              ]}
+              onChange={(count) => onChange({ ...settings, humanCount: count, hotseat: count === 2 })}
+            />
+            <p className="muted small">{teamMixLabel(humans, teamCount)}</p>
+          </>
+        )}
       </section>
 
-      {humans < teamCount && <CpuFields settings={settings} onChange={onChange} />}
+      {/* In action mode the opponent is always the single continuous bot and
+          the player controls one worm: hide difficulty/profiles and lock the
+          opponent picker to vs CPU (#510). */}
+      {!settings.actionMode && humans < teamCount && <CpuFields settings={settings} onChange={onChange} />}
+      {settings.actionMode && (
+        <section className="setup-section" aria-labelledby="setup-cpu-style">
+          <h3 id="setup-cpu-style">CPU</h3>
+          <p className="muted small" data-testid="action-cpu-note">
+            One real-time bot, no difficulty setting. You control a single worm.
+          </p>
+        </section>
+      )}
 
-      <section className="setup-section" aria-labelledby="setup-style-game">
-        <h3 id="setup-style-game">Game style</h3>
-        <Segmented<'duel' | 'action'>
-          name="game-style"
-          value={settings.actionMode ? 'action' : 'duel'}
-          options={[
-            { value: 'duel', label: 'Duel', hint: 'Turn-based artillery duel.' },
-            { value: 'action', label: 'Action', hint: 'Real-time mode (prototype in development, #492).' },
-          ]}
-          onChange={(value) => onChange({ ...settings, actionMode: value === 'action' })}
-        />
-        <p className="muted small" data-testid="game-style-note">
-          {settings.actionMode ? 'Action style selected — real-time play arrives with the action-mode slices (#492).' : 'Turn-based duel.'}
-        </p>
-      </section>
+      {actionAvailable && (
+        <section className="setup-section" aria-labelledby="setup-style-game">
+          <h3 id="setup-style-game">Game style</h3>
+          <Segmented<'duel' | 'action'>
+            name="game-style"
+            value={settings.actionMode ? 'action' : 'duel'}
+            options={[
+              { value: 'duel', label: 'Duel', hint: 'Turn-based artillery duel.' },
+              { value: 'action', label: 'Action', hint: 'Real-time mode (prototype in development, #492).' },
+            ]}
+            onChange={(value) => onChange({ ...settings, actionMode: value === 'action' })}
+          />
+          <p className="muted small" data-testid="game-style-note">
+            {settings.actionMode ? 'Action style selected — real-time play arrives with the action-mode slices (#492).' : 'Turn-based duel.'}
+          </p>
+        </section>
+      )}
 
       <section className="setup-section" aria-labelledby="setup-mode">
         <h3 id="setup-mode">Mode</h3>
