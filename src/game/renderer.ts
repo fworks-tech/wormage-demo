@@ -1,5 +1,5 @@
 import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture, Ticker } from 'pixi.js';
-import { MOB, SIGHT, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
+import { ACTION, MOB, SIGHT, SPEECH, WEAPONS, WORM, WORLD_H, WORLD_W, arenaScale, windLabel } from './config';
 import { aimPoint } from './aim';
 import type { GameEngine, Mob } from './engine';
 import type { GameEvent, GameSnapshot, WeaponId, Worm } from './types';
@@ -428,6 +428,8 @@ export class ArenaRenderer {
   private cameraX = 0;
   private cameraY = 0;
   private lastSnapshot: GameSnapshot | null = null;
+  /** Action mode (#509): latest pointer world point for the camera bias. */
+  private aimPointWorld: { x: number; y: number } | null = null;
 
   private constructor(app: Application, engine: GameEngine) {
     this.app = app;
@@ -537,6 +539,14 @@ export class ArenaRenderer {
 
   get scale(): number {
     return this.baseScale;
+  }
+
+  setAimPoint(x: number, y: number): void {
+    this.aimPointWorld = { x, y };
+  }
+
+  clearAimPoint(): void {
+    this.aimPointWorld = null;
   }
 
   worldToScreen(x: number, y: number): { x: number; y: number } {
@@ -875,7 +885,22 @@ export class ArenaRenderer {
     const viewH = height / this.baseScale;
     let targetX = 0; let targetY = 0;
     const projs = this.engine.projectilesInFlight;
-    if (projs.length) {
+    if (this.engine.actionMode) {
+      // Action mode (#509): stay on the local player's worm with a light
+      // bias toward the aim cursor; projectiles never yank the camera.
+      const local = this.engine.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive) ?? this.engine.activeWorm;
+      if (local) {
+        targetX = local.x; targetY = local.y;
+        if (this.aimPointWorld) {
+          const dx = (this.aimPointWorld.x - local.x) * ACTION.cameraBias;
+          const dy = (this.aimPointWorld.y - local.y) * ACTION.cameraBias;
+          const len = Math.hypot(dx, dy);
+          const scale = len > ACTION.cameraBiasMaxPx ? ACTION.cameraBiasMaxPx / len : 1;
+          targetX += dx * scale;
+          targetY += dy * scale;
+        }
+      }
+    } else if (projs.length) {
       targetX = projs.reduce((a, p) => a + p.x, 0) / projs.length;
       targetY = projs.reduce((a, p) => a + p.y, 0) / projs.length;
     } else {
@@ -1137,8 +1162,11 @@ export class ArenaRenderer {
     if (activeWorm.rope) return;
     // The CPU keeps its reticle hidden while walking; the aim animation is the tell.
     if (this.engine.teams[snapshot.activeTeam].isAi && !this.engine.aiAiming) return;
-    const weapon = WEAPONS[snapshot.weapon];
-    const power = Math.max(0.14, snapshot.power);
+    // Action mode fires the controlled worm's weapon at fixed speedMax,
+    // which is power 1 in the preview's speed interpolation. A lit grenade
+    // previews as a grenade even if another weapon is now selected.
+    const weapon = WEAPONS[this.engine.actionMode ? (activeWorm.litFuse != null ? 'grenade' : (activeWorm.actionWeapon ?? 'bazooka')) : snapshot.weapon];
+    const power = this.engine.actionMode ? 1 : Math.max(0.14, snapshot.power);
     const angle = activeWorm.aimAngle;
 
     const muzzleX = activeWorm.x + Math.cos(angle) * 18;
@@ -1150,7 +1178,7 @@ export class ArenaRenderer {
 
     if (weapon.kind === 'drop') return;
 
-    const preview = previewFlight(this.engine.terrain, muzzleX, muzzleY, angle, power, weapon.id, this.engine.wind);
+    const preview = previewFlight(this.engine.terrain, muzzleX, muzzleY, angle, power, weapon.id, this.engine.wind, 16, activeWorm.litFuse ?? undefined);
     for (const [index, point] of preview.entries()) {
       const t = (index + 1) / preview.length;
       this.aim.circle(point.x, point.y, 1.6).fill({ color: 0xffe08a, alpha: 0.32 + t * 0.4 });

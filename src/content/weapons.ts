@@ -4,7 +4,7 @@ import type { WeaponDef } from '../game/types';
 const raw = {
   bazooka: {
     id: 'bazooka', kind: 'projectile', name: 'Bazooka', ammo: null, damage: 42, radius: 48, terrainRadius: 42,
-    speedMin: 260, speedMax: 830, gravityScale: 1, windScale: 1, fuse: null, bounces: false, life: null,
+    speedMin: 260, speedMax: 830, gravityScale: 1, windScale: 1, fuse: null, bounces: false, life: null, cooldown: 1.5,
     color: 0xffd166, blurb: 'Reliable arc, unlimited rockets. Mind the wind.',
   },
   grenade: {
@@ -14,7 +14,7 @@ const raw = {
   },
   shotgun: {
     id: 'shotgun', kind: 'projectile', name: 'Shotgun', ammo: 4, damage: 24, radius: 12, terrainRadius: 9,
-    speedMin: 1500, speedMax: 1500, gravityScale: 0.08, windScale: 0, fuse: null, bounces: false, life: 0.34,
+    speedMin: 1500, speedMax: 1500, gravityScale: 0.08, windScale: 0, fuse: null, bounces: false, life: 0.34, cooldown: 0.4,
     color: 0xf2b8a2, blurb: 'Flat and fast. No arc, no excuses.',
   },
   dynamite: {

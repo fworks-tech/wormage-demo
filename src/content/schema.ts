@@ -21,6 +21,7 @@ export const WeaponSchema = z.object({
   blurb: z.string(),
   heal: z.number().min(0).optional(),
   shield: z.number().min(0).optional(),
+  cooldown: z.number().min(0).max(10).optional(),
 });
 
 export const MapThemeSchema = z.enum(['island', 'mesa', 'canyon', 'desert', 'arctic', 'highlands']);

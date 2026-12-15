@@ -1,4 +1,5 @@
 import {
+  ACTION,
   AI,
   AIM,
   BOUNCE,
@@ -32,10 +33,11 @@ import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
 import { Terrain, CELL, COLS, ROWS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
-import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb } from './ai';
+import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb, simulateShot } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
 import type {
+  ActionInput,
   ActionLogEntry,
   CpuProfile,
   DebugLogEntry,
@@ -75,6 +77,8 @@ interface LootItem {
   armed: boolean;
   fuse: number;
   ammoGrant: number;
+  /** Team whose worm armed the proximity fuse; action-mode kill credit source. */
+  armedByTeam?: number | null;
 }
 
 export interface Mob {
@@ -208,9 +212,15 @@ export class GameEngine {
   private readonly lastWormByTeam: Record<number, string> = {};
   /** Teams that already began a turn, so mobs cannot hit a cave team before it plays (#425). */
   private readonly hasActed = new Set<number>();
+  /** Real-time action mode (#509): per-worm held inputs, sampled per fixed step. */
+  readonly actionMode: boolean;
+  private readonly actionInputs = new Map<string, ActionInput>();
+  private readonly actionExternalInputs = new Set<string>();
+  private actionMobTimer = 0;
 
   constructor(config: MatchConfig) {
     this.config = config;
+    this.actionMode = config.actionMode === true;
     this.terrain = new Terrain(config.seed, config.map);
     this.rng = mulberry32(config.seed ^ 0x9e3779b9);
     this.timeLeft = config.turnSeconds;
@@ -281,6 +291,11 @@ export class GameEngine {
           launched: false,
           rotation: 0,
           spin: 0,
+          actionWeapon: 'bazooka',
+          actionAmmo: { grenade: WEAPONS.grenade.ammo ?? 0, shotgun: WEAPONS.shotgun.ammo ?? 0 },
+          cooldowns: {},
+          litFuse: null,
+          actionFireHeld: false,
         });
       }
       const isAi = teamIndex >= humanCountFor(config);
@@ -652,6 +667,8 @@ export class GameEngine {
 
   /** Player rope input. The AI attaches through the same private path. */
   useRope(): void {
+    // shortcut: no rope in action mode until #517 lands the continuous path.
+    if (this.actionMode) return;
     if (this.teams[this.activeTeam].isAi) return;
     this.toggleRope();
   }
@@ -716,6 +733,7 @@ export class GameEngine {
   }
 
   aimBy(delta: number): void {
+    if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm || !worm.alive || this.phase !== 'aim') return;
     worm.aimAngle = clampAngle(worm.aimAngle + delta);
@@ -724,6 +742,7 @@ export class GameEngine {
 
   /** Absolute aim in radians, clamped to the same arc as pointer input. */
   setAim(angle: number): void {
+    if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm || !worm.alive || this.phase !== 'aim') return;
     worm.aimAngle = clampAngle(angle);
@@ -732,6 +751,7 @@ export class GameEngine {
 
   /** Charge level, clamped to the range pointer input can produce. */
   setPower(power: number): void {
+    if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm || !worm.alive || this.phase !== 'aim') return;
     this.power = Math.min(1, Math.max(0, power));
@@ -786,6 +806,7 @@ export class GameEngine {
   }
 
   setAimFromPoint(x: number, y: number): void {
+    if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm || !worm.alive || this.phase !== 'aim') return;
     const angle = Math.atan2(y - (worm.y - 14), x - worm.x);
@@ -794,6 +815,7 @@ export class GameEngine {
   }
 
   startCharge(): void {
+    if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm?.alive || this.phase !== 'aim' || this.teams[this.activeTeam].isAi || this.hasFired || worm.rope) return;
     this.charging = true;
@@ -801,7 +823,7 @@ export class GameEngine {
   }
 
   releaseCharge(): void {
-    if (!this.charging) return;
+    if (this.actionMode || !this.charging) return;
     this.charging = false;
     this.fire();
   }
@@ -812,6 +834,7 @@ export class GameEngine {
   }
 
   selectWeapon(id: WeaponId): void {
+    if (this.actionMode) return;
     if (this.phase !== 'aim' || this.activeWorm?.rope) return;
     const ammo = this.teams[this.activeTeam].ammo[id];
     if (WEAPONS[id].ammo !== null && ammo <= 0) return;
@@ -820,6 +843,7 @@ export class GameEngine {
 
   /** Player jump input. The AI uses `aiJump`; this guard is authoritative against stale UI snapshots. */
   jump(dir: -1 | 0 | 1 = this.moveDir): void {
+    if (this.actionMode) return;
     if (this.teams[this.activeTeam].isAi) return;
     if (this.activeWorm?.rope) {
       this.releaseRope();
@@ -849,6 +873,7 @@ export class GameEngine {
   }
 
   fire(): void {
+    if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm || !worm.alive || this.phase !== 'aim' || this.hasFired || worm.launched) return;
     if (worm.rope) this.releaseRope();
@@ -882,6 +907,7 @@ export class GameEngine {
         id: (this.projectileId += 1),
         weapon: this.weapon,
         teamId: team.id,
+        shooterId: worm.id,
         x: worm.x,
         y: worm.y - 8,
         vx: 0,
@@ -898,6 +924,7 @@ export class GameEngine {
         id: (this.projectileId += 1),
         weapon: this.weapon,
         teamId: team.id,
+        shooterId: worm.id,
         x: muzzleX,
         y: muzzleY,
         vx: Math.cos(angle) * speed,
@@ -916,6 +943,7 @@ export class GameEngine {
           id: (this.projectileId += 1),
           weapon: this.weapon,
           teamId: team.id,
+          shooterId: worm.id,
           x: muzzleX,
           y: muzzleY,
           vx: Math.cos(angle + spread) * speed2,
@@ -931,6 +959,7 @@ export class GameEngine {
   }
 
   endTurn(): void {
+    if (this.actionMode) return;
     if (this.phase !== 'aim' || this.charging) return;
     this.finishTurn();
   }
@@ -1070,13 +1099,17 @@ export class GameEngine {
             // Proximity fuse with line of sight: a worm in a tunnel below
             // must not set off a mine on the surface through solid rock.
             // The chest (not the feet grazing the floor) is the seen point.
-            if (Math.hypot(dx, dy) <= 80 && this.losClear(item.x, item.y, w.x, w.y - 12)) item.armed = true;
+            if (Math.hypot(dx, dy) <= 80 && this.losClear(item.x, item.y, w.x, w.y - 12)) {
+              if (!item.armed) item.armedByTeam = w.teamId;
+              item.armed = true;
+            }
           }
         }
         if (item.armed) {
           item.fuse -= dt;
           if (item.fuse <= 0) {
-            this.detonateMine(item, new Set());
+            this.detonateMine(item, new Set(), this.actionMode ? (item.armedByTeam ?? null) : this.activeTeam);
+            if ((this.phase as string) === 'gameover') return;
           }
         }
       }
@@ -1090,9 +1123,13 @@ export class GameEngine {
         const d = Math.hypot(w.x - item.x, w.y - item.y);
         if (d <= 28) {
           if (item.kind === 'ammo') {
-            const ammo = teamOf(w).ammo;
             // Grant a finite weapon (grenade) so crates are not a no-op.
-            ammo.grenade = ammo.grenade + item.ammoGrant;
+            if (this.actionMode) {
+              const ammo = this.actionAmmoOf(w);
+              ammo.grenade = (ammo.grenade ?? 0) + item.ammoGrant;
+            } else {
+              teamOf(w).ammo.grenade += item.ammoGrant;
+            }
           } else if (item.kind === 'secret') {
             w.hp = Math.min(w.maxHp, w.hp + 20);
           }
@@ -1965,7 +2002,7 @@ export class GameEngine {
     const def = WEAPONS[weapon];
     this.logDebug('combat.explosion', 'Explosion', { x: Math.round(x), y: Math.round(y), weapon, sourceTeam, terrainRadius: def.terrainRadius }, 'system');
     this.blast(x, y, def.damage, def.radius, def.terrainRadius, sourceTeam, 'explosion');
-    this.chainMines(x, y, def.radius, new Set());
+    this.chainMines(x, y, def.radius, new Set(), sourceTeam);
   }
 
   /** Shared blast logic used by weapons and mines. */
@@ -2038,16 +2075,16 @@ export class GameEngine {
   }
 
   /** Detonate any mine within radius of a blast (chain reaction). */
-  private chainMines(x: number, y: number, radius: number, visited: Set<number>): void {
+  private chainMines(x: number, y: number, radius: number, visited: Set<number>, sourceTeam: number | null): void {
     for (const item of this.loot) {
       if (item.kind !== 'mine' || item.x < 0) continue;
       if (visited.has(item.id)) continue;
       if (Math.hypot(item.x - x, item.y - y) > radius) continue;
-      this.detonateMine(item, visited);
+      this.detonateMine(item, visited, sourceTeam);
     }
   }
 
-  private detonateMine(item: LootItem, visited: Set<number>): void {
+  private detonateMine(item: LootItem, visited: Set<number>, sourceTeam: number | null): void {
     if (item.x < 0 || item.kind !== 'mine') return;
     if (visited.has(item.id)) return;
     visited.add(item.id);
@@ -2055,9 +2092,8 @@ export class GameEngine {
     // consume first to prevent re-entry
     item.kind = 'ammo';
     item.x = -10000;
-    const sourceTeam = this.activeTeam;
     this.blast(x, y, 40, 60, 40, sourceTeam, 'mineExplosion');
-    this.chainMines(x, y, 60, visited);
+    this.chainMines(x, y, 60, visited, sourceTeam);
   }
 
   /** Pendulum around the anchor, with gravity pulling the worm toward straight down. */
@@ -2691,14 +2727,17 @@ export class GameEngine {
     }
     const isActive = worm.id === this.activeWormId;
     const keepPlannedAim = isActive && this.teams[worm.teamId].isAi && this.aiPlan !== null;
+    // Action mode (#509): every worm is driven by its own sampled input, no
+    // turn ownership or phase gate. Turn mode keeps the active-worm rules.
+    const actionInput = this.actionMode ? this.actionInputs.get(worm.id) : undefined;
+    const controlDir = actionInput ? actionInput.moveDir : this.moveDir;
     const canWalk =
-      isActive &&
       worm.onGround &&
-      (this.phase === 'aim' || this.retreatActive) &&
-      this.moveDir !== 0;
+      controlDir !== 0 &&
+      (this.actionMode || (isActive && (this.phase === 'aim' || this.retreatActive)));
 
     if (canWalk) {
-      const dir = this.moveDir;
+      const dir = controlDir;
       worm.vx = 0;
       const nx = worldClamp(worm.x + dir * WORM.walkSpeed * dt, 12, WORLD_W - 12);
       const bodyBlocked = this.terrain.isSolid(nx, worm.y - 12);
@@ -2708,7 +2747,7 @@ export class GameEngine {
         worm.x = nx;
         if (worm.facing !== dir && !keepPlannedAim) {
           worm.facing = dir as 1 | -1;
-          if (!this.charging) worm.aimAngle = mirrorAngle(worm.aimAngle);
+          if (!this.charging && !this.actionMode) worm.aimAngle = mirrorAngle(worm.aimAngle);
         }
         if (ahead !== null) {
           worm.y = ahead;
@@ -2725,13 +2764,12 @@ export class GameEngine {
     // still clear a ledge sideways. Disabled while launched (ragdoll) so the
     // explosion impulse is not fought.
     if (
-      isActive &&
       !worm.onGround &&
       !worm.launched &&
-      (this.phase === 'aim' || this.retreatActive) &&
-      this.moveDir !== 0
+      controlDir !== 0 &&
+      (this.actionMode || (isActive && (this.phase === 'aim' || this.retreatActive)))
     ) {
-      worm.vx = this.moveDir * WORM.jumpPush;
+      worm.vx = controlDir * WORM.jumpPush;
     }
 
     // Ragdoll spin integration while off the ground.
@@ -2930,7 +2968,7 @@ export class GameEngine {
               .find(
                 (w) =>
                   w.alive &&
-                  !(w.id === this.activeWormId && p.age < 0.14) &&
+                  !(w.id === (p.shooterId ?? this.activeWormId) && p.age < 0.14) &&
                   Math.hypot(w.x - nx, w.y - 13 - ny) < 14 + WORM.radius * 0.4,
               );
         if (victim) {
@@ -3486,10 +3524,215 @@ export class GameEngine {
     this.fire();
   }
 
+  /** Record one worm's held input for the next fixed step(s) in action mode (#509). */
+  setActionInput(wormId: string, input: ActionInput): void {
+    if (!this.actionMode) return;
+    this.actionInputs.set(wormId, { ...input });
+    this.actionExternalInputs.add(wormId);
+  }
+
+  /** A worm's finite action ammo, lazily seeded from the weapon defaults. */
+  private actionAmmoOf(worm: Worm): Partial<Record<WeaponId, number>> {
+    worm.actionAmmo ??= { grenade: WEAPONS.grenade.ammo ?? 0, shotgun: WEAPONS.shotgun.ammo ?? 0 };
+    return worm.actionAmmo;
+  }
+
+  private fireAction(worm: Worm, weaponId: WeaponId, fuseOverride: number | null): boolean {
+    const def = WEAPONS[weaponId];
+    const team = this.teams[worm.teamId];
+    const ammo = this.actionAmmoOf(worm);
+    if (def.ammo !== null && (ammo[weaponId] ?? 0) <= 0) return false;
+    if (worm.launched || worm.rope) return false;
+    const angle = worm.aimAngle;
+    const speed = def.speedMax;
+    if (def.ammo !== null) ammo[weaponId] = (ammo[weaponId] ?? 0) - 1;
+    const muzzleX = worm.x + Math.cos(angle) * 18;
+    const muzzleY = worm.y - 14 + Math.sin(angle) * 18;
+    this.projectiles.push({
+      id: (this.projectileId += 1),
+      weapon: weaponId,
+      teamId: team.id,
+      shooterId: worm.id,
+      x: muzzleX,
+      y: muzzleY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      age: 0,
+      fuse: fuseOverride ?? def.fuse,
+      trailTimer: 0,
+    });
+    this.events.push({ type: 'fire', x: muzzleX, y: muzzleY, angle, weapon: weaponId, teamId: team.id, wormId: worm.id });
+    if (weaponId === 'shotgun') {
+      this.events.push({ type: 'shotgun', x: muzzleX, y: muzzleY, angle });
+      this.projectiles.push({
+        id: (this.projectileId += 1),
+        weapon: weaponId,
+        teamId: team.id,
+        shooterId: worm.id,
+        x: muzzleX,
+        y: muzzleY,
+        vx: Math.cos(angle + SHOTGUN.spread) * speed,
+        vy: Math.sin(angle + SHOTGUN.spread) * speed,
+        age: 0,
+        fuse: def.fuse,
+        trailTimer: 0,
+      });
+    }
+    worm.cooldowns = { ...worm.cooldowns, [weaponId]: def.cooldown ?? 0 };
+    this.alertNearbyMobs(worm.x, worm.y - 14, MOB.shotNoiseThreat, team.id);
+    return true;
+  }
+
+  /** Minimal continuous CPU (#509 slice; full profiles in #508). */
+  private actionCpuInput(worm: Worm): ActionInput {
+    let target: Worm | null = null;
+    let best = Infinity;
+    for (const t of this.teams) {
+      if (t.id === worm.teamId) continue;
+      for (const w of t.worms) {
+        if (!w.alive) continue;
+        const d = Math.hypot(w.x - worm.x, w.y - worm.y);
+        if (d < best) { best = d; target = w; }
+      }
+    }
+    if (!target) return { moveDir: 0, aimAngle: worm.aimAngle, jump: false, fire: false, weapon: 'bazooka' };
+    const dx = target.x - worm.x;
+    const dir = (Math.abs(dx) > 220 ? Math.sign(dx) : 0) as -1 | 0 | 1;
+    const blocked = dir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + dir * 30, worm.y - 12);
+    const los = this.terrain.lineOfSight(worm.x, worm.y - 14, target.x, target.y - 14);
+    // Fixed-speed shots arc under gravity: pick the candidate angle whose
+    // simulated endpoint lands closest to the target's chest.
+    const direct = Math.atan2(target.y - 14 - (worm.y - 14), target.x - worm.x);
+    let aimAngle = direct;
+    let aimBest = Infinity;
+    for (let off = -0.3; off <= 0.301; off += 0.025) {
+      const angle = direct + off;
+      const end = simulateShot(this.terrain, worm.x + Math.cos(angle) * 18, worm.y - 14 + Math.sin(angle) * 18, angle, 1, 'bazooka', this.wind, 1.5);
+      const d = Math.hypot(end.x - target.x, end.y - (target.y - 14));
+      if (d < aimBest) { aimBest = d; aimAngle = angle; }
+    }
+    return {
+      moveDir: dir,
+      aimAngle,
+      jump: blocked,
+      fire: los && this.canWormSee(worm, target.x, target.y - 14) && best < 550 && worm.onGround,
+      weapon: 'bazooka',
+    };
+  }
+
+  private updateAction(dt: number): void {
+    // The controlled worm is the local player's first living worm; keep the
+    // observer identity (sight/camera) on it when the previous one dies.
+    const controlled = this.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
+    if (controlled && this.activeWormId !== controlled.id) {
+      this.activeTeam = controlled.teamId;
+      this.activeWormId = controlled.id;
+    }
+    for (const t of this.teams) this.hasActed.add(t.id);
+    // CPU worms without externally scripted input get the minimal controller.
+    for (const t of this.teams) {
+      if (!t.isAi) continue;
+      for (const w of t.worms) {
+        if (w.alive && !this.actionExternalInputs.has(w.id)) this.actionInputs.set(w.id, this.actionCpuInput(w));
+      }
+    }
+    // Mobs are independent NPCs here (#509): orders on their own clock, no
+    // turn ownership, never a camera target.
+    this.actionMobTimer -= dt;
+    if (this.actionMobTimer <= 0) {
+      this.actionMobTimer = MOB.orderSeconds;
+      this.hostilePhase();
+      if (this.phase === 'gameover') return;
+    }
+    for (const t of this.teams) {
+      for (const worm of t.worms) {
+        if (!worm.alive) continue;
+        const input = this.actionInputs.get(worm.id) ?? { moveDir: 0 as const, aimAngle: null, jump: false, fire: false };
+        if (input.weapon && (input.weapon === 'bazooka' || input.weapon === 'grenade' || input.weapon === 'shotgun')) {
+          const ammo = this.actionAmmoOf(worm)[input.weapon] ?? 0;
+          if (WEAPONS[input.weapon].ammo === null || ammo > 0) worm.actionWeapon = input.weapon;
+        }
+        if (input.aimAngle !== null) {
+          worm.aimAngle = input.aimAngle;
+          worm.facing = Math.cos(input.aimAngle) >= 0 ? 1 : -1;
+        }
+        if (worm.cooldowns) {
+          for (const k of Object.keys(worm.cooldowns) as WeaponId[]) {
+            worm.cooldowns[k] = Math.max(0, (worm.cooldowns[k] ?? 0) - dt);
+          }
+        }
+        if (worm.litFuse != null) {
+          worm.litFuse -= dt;
+          if (worm.litFuse <= 0) {
+            worm.litFuse = null;
+            const owned = this.actionAmmoOf(worm);
+            if ((owned.grenade ?? 0) > 0) owned.grenade = (owned.grenade ?? 0) - 1;
+            this.explode(worm.x, worm.y - 8, 'grenade', worm.teamId);
+            if (this.phase === 'gameover') return;
+          }
+        }
+        const weaponId = worm.actionWeapon ?? 'bazooka';
+        if (worm.litFuse != null) {
+          // Release resolves regardless of the selected weapon, and the fuse
+          // stays lit until the throw succeeds (e.g. after a launch).
+          if (!input.fire && this.fireAction(worm, 'grenade', worm.litFuse)) worm.litFuse = null;
+        } else if (weaponId === 'grenade') {
+          if (input.fire && !worm.actionFireHeld && (this.actionAmmoOf(worm).grenade ?? 0) > 0) {
+            worm.litFuse = WEAPONS.grenade.fuse ?? 3;
+          }
+        } else if (input.fire && (worm.cooldowns?.[weaponId] ?? 0) <= 0) {
+          this.fireAction(worm, weaponId, null);
+        }
+        worm.actionFireHeld = input.fire;
+        if (input.jump && worm.onGround && !worm.rope) {
+          const dir = input.moveDir !== 0 ? input.moveDir : worm.facing;
+          worm.vx = dir * WORM.jumpPush;
+          worm.vy = -WORM.jumpVelocity;
+          worm.onGround = false;
+          worm.fallDistance = 0;
+          this.events.push({ type: 'jump', x: worm.x, y: worm.y, wormId: worm.id });
+        }
+      }
+    }
+    this.actionExternalInputs.clear();
+    for (const t of this.teams) {
+      for (const w of t.worms) {
+        if ((this.phase as string) === 'gameover') break;
+        this.stepWorm(w, dt);
+      }
+    }
+    if (this.phase === 'gameover') return;
+    this.stepMobs(dt);
+    if ((this.phase as string) === 'gameover') return;
+    this.updateLoot(dt);
+    if ((this.phase as string) === 'gameover') return;
+    this.stepProjectiles(dt);
+    if ((this.phase as string) === 'gameover') return;
+    this.checkWipeout();
+    if ((this.phase as string) === 'gameover') return;
+    if (this.elapsed >= ACTION.matchSeconds) {
+      let winner: number | null = null;
+      let bestKills = -1;
+      let bestHp = -1;
+      for (const t of this.teams) {
+        const kills = this.kills[t.id] ?? 0;
+        const hp = t.worms.reduce((sum, w) => sum + (w.alive ? w.hp : 0), 0);
+        if (kills > bestKills || (kills === bestKills && hp > bestHp)) {
+          bestKills = kills; bestHp = hp; winner = t.id;
+        }
+      }
+      this.finish(winner, 'time');
+    }
+  }
+
   update(dt: number): void {
     if (this.phase === 'gameover') return;
     this.tick += 1;
     this.elapsed += dt;
+    if (this.actionMode) {
+      this.updateAction(dt);
+      return;
+    }
 
     if (this.charging) {
       this.power = Math.min(1, this.power + dt / CHARGE_SECONDS);
@@ -3541,6 +3784,13 @@ export class GameEngine {
         active: w.id === this.activeWormId,
         x: w.x,
         y: w.y,
+        // Omitted entirely in duel mode: undefined values break DynamoDB
+        // marshalling of snapshots (infra test 143).
+        ...(this.actionMode ? {
+          actionWeapon: w.actionWeapon ?? 'bazooka',
+          cooldown: Math.max(0, w.cooldowns?.[w.actionWeapon ?? 'bazooka'] ?? 0),
+          actionAmmo: { ...this.actionAmmoOf(w) },
+        } : {}),
       }));
       const hp = worms.reduce((sum, w, i) => sum + (team.worms[i].alive ? w.hp : 0), 0);
       return {
@@ -3557,8 +3807,8 @@ export class GameEngine {
     return {
       phase: this.phase,
       turn: this.turn,
-      timeLeft: this.timeLeft,
-      turnSeconds: this.config.turnSeconds,
+      timeLeft: this.actionMode ? Math.max(0, ACTION.matchSeconds - this.elapsed) : this.timeLeft,
+      turnSeconds: this.actionMode ? ACTION.matchSeconds : this.config.turnSeconds,
       wind: this.wind,
       windLabel: '',
       activeTeam: this.activeTeam,
@@ -3575,6 +3825,7 @@ export class GameEngine {
       retreatLeft: this.retreatActive ? this.retreatTimer : 0,
       activeOnGround: active?.onGround ?? true,
       ropeAttached: Boolean(active?.rope),
+      actionMode: this.actionMode,
       loot: this.loot.filter(l=>l.x>=0).map(l=>({x:l.x,y:l.y,kind:l.kind,armed:l.armed,fuse:l.fuse})),
       mobs: this.mobs.filter(m=>m.alive).map(m=>({x:m.x,y:m.y,hp:m.hp})),
       waterLevel: this.terrain.waterY,

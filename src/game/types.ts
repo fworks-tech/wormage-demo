@@ -114,6 +114,8 @@ export interface WeaponDef {
   blurb: string;
   heal?: number;
   shield?: number;
+  /** Action-mode refire delay in seconds (#509); turn mode ignores it. */
+  cooldown?: number;
 }
 
 /** A hanging rope. `angle` is measured from straight down; the pivot is the chest. */
@@ -148,6 +150,23 @@ export interface Worm {
   rotation: number;
   /** Angular velocity in rad/s. */
   spin: number;
+  /** Action mode (#509): selected weapon, per-weapon cooldowns left (s). */
+  actionWeapon?: WeaponId;
+  cooldowns?: Partial<Record<WeaponId, number>>;
+  /** Action mode (#516 review): this worm's finite ammo; duel mode uses the team pool. */
+  actionAmmo?: Partial<Record<WeaponId, number>>;
+  /** Lit grenade fuse held in hand (s left); null when not cooking. */
+  litFuse?: number | null;
+  actionFireHeld?: boolean;
+}
+
+/** Per-tick input for one worm in action mode (#509); sampled every fixed step. */
+export interface ActionInput {
+  moveDir: -1 | 0 | 1;
+  aimAngle: number | null;
+  jump: boolean;
+  fire: boolean;
+  weapon?: WeaponId;
 }
 
 export interface Team {
@@ -171,6 +190,8 @@ export interface Projectile {
   age: number;
   fuse: number | null;
   trailTimer: number;
+  /** Firing worm; launch immunity excludes the shooter, not the active worm (#516 review). */
+  shooterId?: string;
   /** Shotgun only: closest enemy approach this pellet has made (near-miss mockery). */
   nearWormId?: string | null;
   nearDistance?: number;
@@ -206,6 +227,11 @@ export interface WormSnapshot {
   active: boolean;
   x: number;
   y: number;
+  /** Action mode: selected weapon and its cooldown left (s). */
+  actionWeapon?: WeaponId;
+  cooldown?: number;
+  /** Action mode: this worm's finite ammo. */
+  actionAmmo?: Partial<Record<WeaponId, number>>;
 }
 
 export interface TeamSnapshot {
@@ -268,6 +294,8 @@ export interface GameSnapshot {
   mobs: { x: number; y: number; hp: number }[];
   /** Water level used for drowning checks. */
   waterLevel: number;
+  /** True when this match runs the real-time action mode (#509). */
+  actionMode: boolean;
   /** Active revenge focus per team, when any. */
   revengeByTeam: Record<number, { x: number; y: number } | null>;
 }
