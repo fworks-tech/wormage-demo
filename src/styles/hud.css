@@ -336,7 +336,7 @@ html:fullscreen {
   transition: width 180ms linear;
 }
 
-/* Action HUD (#510): continuous match readouts for the controlled worm. */
+/* Action HUD: continuous match readouts for the controlled worm. */
 .hud-action .action-block {
   min-width: 190px;
 }
@@ -370,7 +370,7 @@ html:fullscreen {
 .action-vest-fill {
   display: block;
   height: 100%;
-  background: #4da3ff;
+  background: var(--vest-plate);
   transition: width 120ms linear;
 }
 

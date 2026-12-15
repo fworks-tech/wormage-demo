@@ -49,7 +49,11 @@ test('game sources run the game units and the gameplay specs', () => {
   const result = selection(['src/game/engine.ts']);
   expect(result.full).toBe(false);
   expect(result.unit).toEqual([
+    'tests/unit/actionCpu.test.ts',
+    'tests/unit/actionHud.test.ts',
     'tests/unit/actionMode.test.ts',
+    'tests/unit/actionReplay.test.ts',
+    'tests/unit/actionRespawn.test.ts',
     'tests/unit/ai.test.ts',
     'tests/unit/authoritativeInputs.test.ts',
     'tests/unit/caveAwareness.test.ts',
@@ -82,7 +86,7 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/subsoilVisibility.test.ts',
     'tests/unit/wind.test.ts',
   ]);
-  expect(result.e2e).toEqual(['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts']);
+  expect(result.e2e).toEqual(['tests/action.spec.ts', 'tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts']);
 });
 
 test('a changed unit test runs itself and a shared fixture runs the unit suite', () => {
