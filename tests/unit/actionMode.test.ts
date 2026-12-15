@@ -49,6 +49,7 @@ describe('action mode continuous loop (#509)', () => {
   test('snapshot reports actionMode off by default in duel mode', () => {
     const duel = new GameEngine({ ...config, actionMode: false });
     expect(duel.snapshot().actionMode).toBe(false);
+    expect(duel.snapshot().turnSeconds).toBe(config.turnSeconds);
     const { engine } = setup();
     expect(engine.snapshot().actionMode).toBe(true);
   });
@@ -380,8 +381,11 @@ describe('action mode continuous loop (#509)', () => {
   test('snapshot timeLeft counts down the action match', () => {
     const { engine, player } = setup();
     expect(engine.snapshot().timeLeft).toBeCloseTo(300);
+    // The HUD divides timeLeft by turnSeconds; both must use the match duration.
+    expect(engine.snapshot().turnSeconds).toBe(300);
     step(engine, 2, { ...idle }, player.id);
     expect(engine.snapshot().timeLeft).toBeCloseTo(298);
+    expect(engine.snapshot().turnSeconds).toBe(300);
   });
 
   test('grenade preview can use the remaining lit fuse', () => {

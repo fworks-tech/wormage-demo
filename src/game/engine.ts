@@ -3808,7 +3808,7 @@ export class GameEngine {
       phase: this.phase,
       turn: this.turn,
       timeLeft: this.actionMode ? Math.max(0, ACTION.matchSeconds - this.elapsed) : this.timeLeft,
-      turnSeconds: this.config.turnSeconds,
+      turnSeconds: this.actionMode ? ACTION.matchSeconds : this.config.turnSeconds,
       wind: this.wind,
       windLabel: '',
       activeTeam: this.activeTeam,

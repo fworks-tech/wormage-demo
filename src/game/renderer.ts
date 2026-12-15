@@ -545,6 +545,10 @@ export class ArenaRenderer {
     this.aimPointWorld = { x, y };
   }
 
+  clearAimPoint(): void {
+    this.aimPointWorld = null;
+  }
+
   worldToScreen(x: number, y: number): { x: number; y: number } {
     return {
       x: x * this.baseScale + this.root.position.x,

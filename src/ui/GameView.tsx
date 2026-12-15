@@ -1145,6 +1145,7 @@ export function GameView({
               // HUD aim takes over from the stored pointer until the next
               // canvas pointer movement restores pointer ownership.
               pointerClientRef.current = null;
+              rendererRef.current?.clearAimPoint();
               const w = e.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
               if (w) hudAimRef.current = (hudAimRef.current ?? w.aimAngle) + dir * 0.06;
               return;
