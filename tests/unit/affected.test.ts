@@ -37,6 +37,14 @@ test('a config change runs the game units and every UI spec', () => {
   expect(result.e2e).toEqual(selection(['src/ui/SomeNewScreen.tsx']).e2e);
 });
 
+test('a weapon content change runs the action regressions', () => {
+  expect(selection(['src/content/weapons.ts']).unit).toEqual([
+    'tests/unit/actionMode.test.ts',
+    'tests/unit/content.test.ts',
+    'tests/unit/mobThreat.test.ts',
+  ]);
+});
+
 test('game sources run the game units and the gameplay specs', () => {
   const result = selection(['src/game/engine.ts']);
   expect(result.full).toBe(false);

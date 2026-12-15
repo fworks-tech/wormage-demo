@@ -243,9 +243,10 @@ export function previewFlight(
   weapon: WeaponId,
   wind: number,
   steps = 16,
+  horizonSeconds?: number,
 ): Array<{ x: number; y: number }> {
   const def = WEAPONS[weapon];
-  const horizon = def.fuse ?? def.life ?? PREVIEW_SECONDS;
+  const horizon = horizonSeconds ?? def.fuse ?? def.life ?? PREVIEW_SECONDS;
   const points: Array<{ x: number; y: number }> = [];
   for (let i = 1; i <= steps; i += 1) {
     const point = simulateShot(

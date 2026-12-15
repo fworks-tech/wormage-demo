@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { WEAPONS } from '../../src/content/weapons';
+import { previewFlight, simulateShot } from '../../src/game/ai';
 import { GameEngine } from '../../src/game/engine';
-import type { ActionInput, MatchConfig } from '../../src/game/types';
+import type { ActionInput, MatchConfig, Worm } from '../../src/game/types';
 
 const DT = 1 / 60;
 const config: MatchConfig = {
@@ -267,7 +268,10 @@ describe('action mode continuous loop (#509)', () => {
     const { engine, player, cpu } = setup({ ...config, map: 'highlands' });
     // Search for a discriminating pair: terrain line of sight open, but the
     // sight rule denies it (surface CPU, subsoil player near a cave floor).
-    const internals = engine as any;
+    const internals = engine as unknown as {
+      isSubsoil(x: number, y: number): boolean;
+      canWormSee(worm: Worm, x: number, y: number): boolean;
+    };
     let placed: { px: number; y: number; cx: number; cy: number } | null = null;
     for (let px = 300; px < 3400 && !placed; px += 10) {
       const base = engine.terrain.surfaceY(px);
@@ -295,6 +299,66 @@ describe('action mode continuous loop (#509)', () => {
     engine.events.splice(0);
     step(engine, 1.5, { ...idle }, player.id);
     expect(fireEvents(engine, 1)).toHaveLength(0);
+  });
+
+  test('CPU aim compensates gravity through the shared simulation', () => {
+    const { engine, player, cpu } = setup();
+    let spot: number | null = null;
+    for (let x = 600; x < 2600 && spot === null; x += 10) {
+      const a = surfaceY(engine, x);
+      const b = surfaceY(engine, x + 500);
+      if (Math.abs(a - b) <= 40 && engine.terrain.lineOfSight(x, a - 14, x + 500, b - 14)) spot = x;
+    }
+    expect(spot).not.toBeNull();
+    player.x = spot!; player.y = surfaceY(engine, spot!); player.onGround = true; player.vx = 0; player.vy = 0;
+    cpu.x = spot! + 500; cpu.y = surfaceY(engine, spot! + 500); cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
+    const cpuInput = (engine as unknown as { actionCpuInput(worm: Worm): ActionInput }).actionCpuInput(cpu);
+    const angle = cpuInput.aimAngle!;
+    const end = simulateShot(
+      engine.terrain,
+      cpu.x + Math.cos(angle) * 18,
+      cpu.y - 14 + Math.sin(angle) * 18,
+      angle,
+      1,
+      'bazooka',
+      0,
+      1.5,
+    );
+    expect(Math.hypot(end.x - player.x, end.y - (player.y - 14))).toBeLessThan(40);
+  });
+
+  test('action processing stops when an explosion finishes the match', () => {
+    const { engine, player, cpu } = setup();
+    player.hp = 10;
+    cpu.hp = 10;
+    player.litFuse = 0.01;
+    cpu.litFuse = 0.01;
+    player.actionFireHeld = true;
+    cpu.actionFireHeld = true;
+    engine.update(DT);
+    expect(player.alive).toBe(false);
+    // The CPU fuse must not be processed after the match already ended.
+    expect(cpu.alive).toBe(true);
+    expect(engine.phase).toBe('gameover');
+    expect(engine.winnerTeam).toBe(1);
+  });
+
+  test('snapshot timeLeft counts down the action match', () => {
+    const { engine, player } = setup();
+    expect(engine.snapshot().timeLeft).toBeCloseTo(300);
+    step(engine, 2, { ...idle }, player.id);
+    expect(engine.snapshot().timeLeft).toBeCloseTo(298);
+  });
+
+  test('grenade preview can use the remaining lit fuse', () => {
+    const { engine, player } = setup();
+    const sx = player.x;
+    const sy = player.y - 14;
+    const pathLength = (pts: ReadonlyArray<{ x: number; y: number }>) =>
+      pts.reduce((sum, pt, i) => (i === 0 ? sum : sum + Math.hypot(pt.x - pts[i - 1].x, pt.y - pts[i - 1].y)), 0);
+    const full = previewFlight(engine.terrain, sx, sy, -0.9, 1, 'grenade', 0);
+    const cooked = previewFlight(engine.terrain, sx, sy, -0.9, 1, 'grenade', 0, 16, 0.5);
+    expect(pathLength(cooked)).toBeLessThan(pathLength(full));
   });
 
   test('mobs receive continuous orders with no turns involved', () => {

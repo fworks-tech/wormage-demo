@@ -1159,8 +1159,9 @@ export class ArenaRenderer {
     // The CPU keeps its reticle hidden while walking; the aim animation is the tell.
     if (this.engine.teams[snapshot.activeTeam].isAi && !this.engine.aiAiming) return;
     // Action mode fires the controlled worm's weapon at fixed speedMax,
-    // which is power 1 in the preview's speed interpolation.
-    const weapon = WEAPONS[this.engine.actionMode ? (activeWorm.actionWeapon ?? 'bazooka') : snapshot.weapon];
+    // which is power 1 in the preview's speed interpolation. A lit grenade
+    // previews as a grenade even if another weapon is now selected.
+    const weapon = WEAPONS[this.engine.actionMode ? (activeWorm.litFuse != null ? 'grenade' : (activeWorm.actionWeapon ?? 'bazooka')) : snapshot.weapon];
     const power = this.engine.actionMode ? 1 : Math.max(0.14, snapshot.power);
     const angle = activeWorm.aimAngle;
 
@@ -1173,7 +1174,7 @@ export class ArenaRenderer {
 
     if (weapon.kind === 'drop') return;
 
-    const preview = previewFlight(this.engine.terrain, muzzleX, muzzleY, angle, power, weapon.id, this.engine.wind);
+    const preview = previewFlight(this.engine.terrain, muzzleX, muzzleY, angle, power, weapon.id, this.engine.wind, 16, activeWorm.litFuse ?? undefined);
     for (const [index, point] of preview.entries()) {
       const t = (index + 1) / preview.length;
       this.aim.circle(point.x, point.y, 1.6).fill({ color: 0xffe08a, alpha: 0.32 + t * 0.4 });

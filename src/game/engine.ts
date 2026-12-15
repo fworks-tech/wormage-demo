@@ -33,7 +33,7 @@ import { TEAM_COLOR_TOKENS, cssColorVariable } from './palette';
 import type { TeamColorToken } from './palette';
 import { Terrain, CELL, COLS, ROWS, mulberry32 } from './terrain';
 import type { TerrainChamber } from './terrain';
-import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb } from './ai';
+import { clampAngle, isUsefulAiShot, mirrorAngle, mobAtGraphGoal, mobBodyClear, mobJumpArcClear, mobJumpCarries, mobPath, mobReachable, mobSeatCrossesRock, planAiShot, planAiTurn, planRopeClimb, simulateShot } from './ai';
 import type { AiTurnPlan } from './ai';
 import { configKey } from './types';
 import type {
@@ -3599,9 +3599,20 @@ export class GameEngine {
     const dir = (Math.abs(dx) > 220 ? Math.sign(dx) : 0) as -1 | 0 | 1;
     const blocked = dir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + dir * 30, worm.y - 12);
     const los = this.terrain.lineOfSight(worm.x, worm.y - 14, target.x, target.y - 14);
+    // Fixed-speed shots arc under gravity: pick the candidate angle whose
+    // simulated endpoint lands closest to the target's chest.
+    const direct = Math.atan2(target.y - 14 - (worm.y - 14), target.x - worm.x);
+    let aimAngle = direct;
+    let aimBest = Infinity;
+    for (let off = -0.3; off <= 0.301; off += 0.025) {
+      const angle = direct + off;
+      const end = simulateShot(this.terrain, worm.x + Math.cos(angle) * 18, worm.y - 14 + Math.sin(angle) * 18, angle, 1, 'bazooka', this.wind, 1.5);
+      const d = Math.hypot(end.x - target.x, end.y - (target.y - 14));
+      if (d < aimBest) { aimBest = d; aimAngle = angle; }
+    }
     return {
       moveDir: dir,
-      aimAngle: Math.atan2(target.y - 14 - (worm.y - 14), target.x - worm.x),
+      aimAngle,
       jump: blocked,
       fire: los && this.canWormSee(worm, target.x, target.y - 14) && best < 550 && worm.onGround,
       weapon: 'bazooka',
@@ -3656,6 +3667,7 @@ export class GameEngine {
             const owned = this.actionAmmoOf(worm);
             if ((owned.grenade ?? 0) > 0) owned.grenade = (owned.grenade ?? 0) - 1;
             this.explode(worm.x, worm.y - 8, 'grenade', worm.teamId);
+            if (this.phase === 'gameover') return;
           }
         }
         const weaponId = worm.actionWeapon ?? 'bazooka';
@@ -3683,10 +3695,13 @@ export class GameEngine {
     }
     this.actionExternalInputs.clear();
     for (const t of this.teams) for (const w of t.worms) this.stepWorm(w, dt);
-    if (this.phase !== 'gameover') this.stepMobs(dt);
-    this.updateLoot(dt);
-    this.stepProjectiles(dt);
     if (this.phase === 'gameover') return;
+    this.stepMobs(dt);
+    if ((this.phase as string) === 'gameover') return;
+    this.updateLoot(dt);
+    if ((this.phase as string) === 'gameover') return;
+    this.stepProjectiles(dt);
+    if ((this.phase as string) === 'gameover') return;
     this.checkWipeout();
     if ((this.phase as string) === 'gameover') return;
     if (this.elapsed >= ACTION.matchSeconds) {
@@ -3786,7 +3801,7 @@ export class GameEngine {
     return {
       phase: this.phase,
       turn: this.turn,
-      timeLeft: this.timeLeft,
+      timeLeft: this.actionMode ? Math.max(0, ACTION.matchSeconds - this.elapsed) : this.timeLeft,
       turnSeconds: this.config.turnSeconds,
       wind: this.wind,
       windLabel: '',
