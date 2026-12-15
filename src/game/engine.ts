@@ -1109,6 +1109,7 @@ export class GameEngine {
           item.fuse -= dt;
           if (item.fuse <= 0) {
             this.detonateMine(item, new Set(), this.actionMode ? (item.armedByTeam ?? null) : this.activeTeam);
+            if ((this.phase as string) === 'gameover') return;
           }
         }
       }
@@ -3694,7 +3695,12 @@ export class GameEngine {
       }
     }
     this.actionExternalInputs.clear();
-    for (const t of this.teams) for (const w of t.worms) this.stepWorm(w, dt);
+    for (const t of this.teams) {
+      for (const w of t.worms) {
+        if ((this.phase as string) === 'gameover') break;
+        this.stepWorm(w, dt);
+      }
+    }
     if (this.phase === 'gameover') return;
     this.stepMobs(dt);
     if ((this.phase as string) === 'gameover') return;

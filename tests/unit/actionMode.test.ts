@@ -343,6 +343,40 @@ describe('action mode continuous loop (#509)', () => {
     expect(engine.winnerTeam).toBe(1);
   });
 
+  test('worm stepping stops when a fall death ends the match', () => {
+    const { engine, player, cpu } = setup();
+    // Both worms land lethally this tick; the player is stepped first.
+    for (const worm of [player, cpu]) {
+      worm.hp = 10;
+      worm.y = surfaceY(engine, worm.x) - 30;
+      worm.vx = 0;
+      worm.vy = 2000;
+      worm.onGround = false;
+      worm.fallDistance = 1000;
+    }
+    engine.setActionInput(player.id, { ...idle });
+    engine.setActionInput(cpu.id, { ...idle });
+    engine.update(DT);
+    expect(player.alive).toBe(false);
+    // The winner must not be stepped (and killed) after the match ended.
+    expect(cpu.alive).toBe(true);
+    expect(engine.phase).toBe('gameover');
+    expect(engine.winnerTeam).toBe(1);
+  });
+
+  test('loot processing stops when a mine detonation finishes the match', () => {
+    const { engine, player, cpu } = setup();
+    player.hp = 10;
+    cpu.hp = 10;
+    engine.loot.push({ id: 9998, x: player.x, y: player.y - 12, vx: 0, vy: 0, kind: 'mine', armed: true, fuse: 0.01, ammoGrant: 0, armedByTeam: player.teamId });
+    engine.loot.push({ id: 9999, x: cpu.x, y: cpu.y - 12, vx: 0, vy: 0, kind: 'mine', armed: true, fuse: 0.01, ammoGrant: 0, armedByTeam: cpu.teamId });
+    engine.update(DT);
+    expect(player.alive).toBe(false);
+    expect(cpu.alive).toBe(true);
+    expect(engine.phase).toBe('gameover');
+    expect(engine.winnerTeam).toBe(1);
+  });
+
   test('snapshot timeLeft counts down the action match', () => {
     const { engine, player } = setup();
     expect(engine.snapshot().timeLeft).toBeCloseTo(300);
