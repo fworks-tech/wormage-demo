@@ -2324,6 +2324,10 @@ export class GameEngine {
                   jumpDir !== 0 &&
                   (postDir === -jumpDir || (postDir === jumpDir && afterNext === -jumpDir));
                 if (prevNode && reverses && actual > jumpTarget.floor + MOB.collisionStep * 2) {
+                  // Sync the revision stamp first: a blast during the flight
+                  // advanced it, and recording under the stale stamp would
+                  // let the next order clear this failure unread.
+                  this.activeBlockedEdges(mob);
                   const entries = this.mobBlockedEdges.get(mob.id) ?? new Set<string>();
                   entries.add(mobEdgeKey(prevNode.cx, prevNode.floor, jumpTarget.cx, jumpTarget.floor));
                   this.mobBlockedEdges.set(mob.id, entries);

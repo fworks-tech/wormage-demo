@@ -1485,8 +1485,12 @@ export function mobPath(
   // tread there and cannot continue the route onward from it (canyon4242).
   // Same-direction tread progressions (the loose seats mobs legitimately
   // walk on) and well-seated jumps are unaffected.
-  const stateKeyOf = (cx: number, floor: number, dirIn: number) => keyOf(cx, floor) * 3 + (dirIn + 1);
-  const startState = stateKeyOf(startCx, startFloor, 0);
+  // looseIn is part of the state: a tight walk and a loose jump can reach
+  // the same tread in the same direction, but only the tight arrival may
+  // reverse out of it — collapsing them would drop that route.
+  const stateKeyOf = (cx: number, floor: number, dirIn: number, looseIn: boolean) =>
+    (keyOf(cx, floor) * 3 + (dirIn + 1)) * 2 + (looseIn ? 1 : 0);
+  const startState = stateKeyOf(startCx, startFloor, 0, false);
   const parent = new Map<number, number>([[startState, -1]]);
   const queue: Array<{ cx: number; floor: number; dirIn: number; looseIn: boolean }> = [
     { cx: startCx, floor: startFloor, dirIn: 0, looseIn: false },
@@ -1502,9 +1506,9 @@ export function mobPath(
         // Edge rules live in mobGraphContext (shared with generation repair).
         const edge = graph.traverseEdge(cur.cx, cur.floor, ncx, nf);
         if (!edge.ok) continue;
-        const sk = stateKeyOf(ncx, nf, dir);
+        const sk = stateKeyOf(ncx, nf, dir, edge.loose);
         if (parent.has(sk)) continue;
-        parent.set(sk, stateKeyOf(cur.cx, cur.floor, cur.dirIn));
+        parent.set(sk, stateKeyOf(cur.cx, cur.floor, cur.dirIn, cur.looseIn));
         if (isGoal(ncx, nf)) {
           goalState = sk;
           break;
@@ -1526,7 +1530,7 @@ export function mobPath(
   states.push(startState);
   states.reverse();
   return states.map((state) => {
-    const key = Math.floor(state / 3);
+    const key = Math.floor(state / 6);
     return { cx: Math.floor(key / 4096), floor: (key % 4096) * 4 };
   });
 }

@@ -853,6 +853,10 @@ export class Terrain {
             x: Math.min(WORLD_W - 40, Math.max(40, from.x + side * dy)),
             y: to.y,
           };
+          // Clamping the bend at the world edge can shorten the run below
+          // the rise, steepening the diagonal past 45° into an unclimbable
+          // tube that still burns a repair slot. Try the next target.
+          if (dy > 0 && Math.abs(diagEnd.x - from.x) < dy) continue;
           const waypoints =
             dy > 0 && Math.abs(diagEnd.x - to.x) > 1 && Math.abs(diagEnd.x - from.x) > 1
               ? [from, diagEnd, to]
