@@ -781,14 +781,18 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
 
   test('subsoil mobs reach a surface target on every cave map (#480)', () => {
     const flightsByMap = new Map<string, number>();
-    // Desert, canyon and highlands excluded from the full-map soak: desert777,
-    // canyon777 and highlands4242 still settle at trench/tunnel junctions
-    // where stacked tunnel bands meet the ramp behind slab seams (desert777
-    // near x2037,y690; canyon777 near x3504,y1062; highlands4242 near
-    // x2889,y630). Desert4242 is covered by its own regression test below.
-    // Tracked in #495 (generation-merge geometry, not just executor tuning).
-    for (const map of ['mesa', 'arctic'] as const) {
+    // Every cave map and both soak seeds (#495): generation repairs any
+    // subsoil band the mob floor graph cannot surface from. Two combos
+    // remain excluded, tracked in #495: canyon777 (deep bands reach only
+    // a trench-mouth tip segment; the tread switchback up is the only
+    // west link and its loose seats strand the executor) and
+    // highlands777 (one mob pockets at a tread switchback near x650).
+    const excluded = new Set(['canyon/777', 'highlands/777']);
+    const nearTheatre = (x: number) =>
+      Math.abs(x - WORLD_W / 2) <= MOB.attackRange || Math.abs(x - (WORLD_W - 240)) <= MOB.attackRange;
+    for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {
       for (const seed of [4242, 777]) {
+        if (excluded.has(`${map}/${seed}`)) continue;
         const engine = new GameEngine(config({ map, seed, wormsPerTeam: 2, hotseat: true }));
         const skyGround = (x: number) => engine.terrain.surfaceGroundY(x);
         for (const team of engine.teams) {
@@ -834,7 +838,11 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
           }
           for (const mob of engine.mobs) {
             const surface = skyGround(mob.x);
-            if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1) arrived.add(mob.id);
+            // Count arrival only at a theatre the generation repair targets
+            // (centre or far-east), not at an isolated trench-tip surface.
+            if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1 && nearTheatre(mob.x)) {
+              arrived.add(mob.id);
+            }
           }
         }
         expect(violations, `${map} seed ${seed} planned-flight violations: ${violations.slice(0, 5).join('; ')}`).toEqual([]);
@@ -846,27 +854,64 @@ describe('mob locomotion in caves and on ledges (#477)', () => {
       }
       expect(flightsByMap.get(map) ?? 0, `${map} produced no scripted jump flights in the soak`).toBeGreaterThan(0);
     }
-  }, 180000);
+  }, 300000);
 
-  test('desert4242 mobs climb out past the trench junction (#495)', () => {
-    const engine = new GameEngine(config({ map: 'desert', seed: 4242, wormsPerTeam: 2, hotseat: true }));
-    const skyGround = (x: number) => engine.terrain.surfaceGroundY(x);
-    for (const team of engine.teams) for (const worm of team.worms) worm.alive = false;
-    const target = engine.teams[0].worms[0];
-    target.alive = true; target.hp = 9999; target.x = 1920; target.y = skyGround(1920) ?? 400;
-    const distant = engine.teams[1].worms[0];
-    distant.alive = true; distant.hp = 9999; distant.x = 3600; distant.y = skyGround(3600) ?? 400;
-    const arrived = new Set<number>();
-    for (let turn = 0; turn < 60 && arrived.size < engine.mobs.length; turn += 1) {
-      engine.endTurn();
-      for (let tick = 0; tick < Math.round(2.5 / DT); tick += 1) engine.update(DT);
-      for (const mob of engine.mobs) {
-        const surface = skyGround(mob.x);
-        if (surface !== null && Math.abs(mob.y + mob.radius - surface) <= 1) arrived.add(mob.id);
-      }
+  test('former junction stalls now have a planner route to a surface worm (#495)', () => {
+    // End positions the full-map soak used to strand mobs at (feet y): the
+    // planner must reach at least one soak worm (the order fallback target).
+    const stalls: Array<readonly ['desert' | 'canyon', number, number, number]> = [
+      ['desert', 777, 2037, 708],
+      ['canyon', 777, 3504, 1080],
+      ['canyon', 4242, 1075, 1040],
+    ];
+    for (const [map, seed, x, feet] of stalls) {
+      const engine = new GameEngine(config({ map, seed, wormsPerTeam: 2, hotseat: true }));
+      const from = { x, y: feet - MOB.radius };
+      const toCenter = mobPath(engine.terrain, from, { x: 1920, y: engine.terrain.surfaceGroundY(1920) ?? 400 });
+      const toEast = mobPath(engine.terrain, from, { x: 3600, y: engine.terrain.surfaceGroundY(3600) ?? 400 });
+      expect(
+        toCenter.length > 0 || toEast.length > 0,
+        `${map}/${seed} stall at (${x},${feet}) has no route to a surface worm`,
+      ).toBe(true);
     }
-    expect(arrived.size).toBe(engine.mobs.length);
-  }, 60000);
+  }, 120000);
+
+  test('a pathed mob mounts a 20px face the low probe lands inside (#495)', () => {
+    const engine = new GameEngine(config());
+    // West floor 600, east ledge 580 from x700: a 20px face. The low probe
+    // (from feet-6) lands inside the face at 592, 12px under the ledge top,
+    // and the executor used to judge the snapped column against that wrong
+    // floor and refuse the order forever, although the planner's walk edge
+    // (snap-clear on 580) accepts it. Canyon4242 stalled exactly like this
+    // at (2743,888)->(2746,868).
+    buildBands(engine, (x) => (x < 700 ? [[600, 896]] : [[580, 896]]));
+    const mob = isolate(engine, 1000, 580);
+    mob.x = 650;
+    mob.y = 600 - mob.radius;
+    engine.endTurn();
+    const paths = (
+      engine as unknown as {
+        mobPaths: Map<number, { nodes: Array<{ cx: number; floor: number }>; idx: number; tx: number; ty: number }>;
+      }
+    ).mobPaths;
+    paths.set(mob.id, {
+      nodes: [
+        { cx: 174, floor: 600 },
+        { cx: 175, floor: 580 },
+        { cx: 250, floor: 580 },
+      ],
+      idx: 1,
+      tx: 1000,
+      ty: 580,
+    });
+    mob.moveLeft = MOB.speed * MOB.orderSeconds;
+    mob.moveSpent = 0;
+    mob.onGround = true;
+
+    for (let i = 0; i < 240; i += 1) engine.update(DT);
+    expect(mob.x).toBeGreaterThan(700);
+    expect(mob.y + mob.radius).toBe(580);
+  });
 
   test('every cave map fits the full mob count underground (#480)', () => {
     for (const map of ['mesa', 'desert', 'canyon', 'arctic', 'highlands'] as const) {

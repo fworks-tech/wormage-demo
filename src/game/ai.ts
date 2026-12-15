@@ -1183,6 +1183,22 @@ export function mobSeatCrossesRock(terrain: ShotTerrain, x: number, fromY: numbe
   return crossed && mobBodyClear(terrain, x, toY);
 }
 
+/** Standable floors in one 4px column (mobPath's floorsAt, shared). */
+function floorsAtColumn(terrain: AiTerrain, cx: number, cache: Map<number, number[]>): number[] {
+  const cached = cache.get(cx);
+  if (cached) return cached;
+  const x = cx * 4 + 2;
+  const floors: number[] = [];
+  let prevAir = false;
+  for (let y = 0; y < terrain.waterY; y += 4) {
+    const solid = terrain.isSolid(x, y);
+    if (solid && prevAir) floors.push(y);
+    prevAir = !solid;
+  }
+  cache.set(cx, floors);
+  return floors;
+}
+
 /**
  * Exact simulation of a scripted mob jump arc (#487): integrates with the
  * same 60 Hz Euler tick and MOB.collisionStep substeps as the executor's
@@ -1195,7 +1211,7 @@ export function mobSeatCrossesRock(terrain: ShotTerrain, x: number, fromY: numbe
  * this replaces drifted up to ~7px from the flown arc, and the
  * center-only check let heads/feet embed in slabs the center had cleared.
  */
-export function mobJumpArcClear(
+function jumpArcSeat(
   terrain: AiTerrain,
   launchX: number,
   launchFeet: number,
@@ -1203,7 +1219,7 @@ export function mobJumpArcClear(
   carry: number,
   landX: number,
   landFloor: number,
-): number | null {
+): { dist: number; actual: number } | null {
   const dt = 1 / 60;
   let x = launchX;
   let y = launchFeet - MOB.radius;
@@ -1237,13 +1253,26 @@ export function mobJumpArcClear(
           // planned height enter from the side/below by design.
           (actual >= landFloor - MOB.maxGroundStep || !mobSeatCrossesRock(terrain, x, y, actual))
         ) {
-          return Math.abs(x - launchX);
+          return { dist: Math.abs(x - launchX), actual };
         }
       }
       if (!mobBodyClear(terrain, x, y)) return null;
     }
   }
   return null;
+}
+
+export function mobJumpArcClear(
+  terrain: AiTerrain,
+  launchX: number,
+  launchFeet: number,
+  dir: -1 | 1,
+  carry: number,
+  landX: number,
+  landFloor: number,
+): number | null {
+  const seat = jumpArcSeat(terrain, launchX, launchFeet, dir, carry, landX, landFloor);
+  return seat === null ? null : seat.dist;
 }
 
 /**
@@ -1262,6 +1291,154 @@ export function mobJumpCarries(dist: number): number[] {
   return [formula, ...grid.filter((c) => Math.abs(c - formula) > 0.01).sort((a, b) => Math.abs(a - formula) - Math.abs(b - formula))];
 }
 
+/** Identity of one directed floor-graph edge, for the executor's blocked
+ * set (#495): planner and executor must key edges identically. */
+export function mobEdgeKey(fromCx: number, fromFloor: number, toCx: number, toFloor: number): string {
+  return `${fromCx},${fromFloor}->${toCx},${toFloor}`;
+}
+
+/** Shared mob floor graph (#480, extracted for generation repair #495):
+ * per-column standable floors plus the exact edge rules mobPath routes on
+ * (walk steps, jump rises validated by simulating the executor's arcs,
+ * drops with a full-body-clear takeoff column). One definition, used by
+ * the planner and by terrain generation's connectivity repair, so the two
+ * can never drift apart. Caches are caller-owned and shared per phase. */
+export interface MobArcCacheEntry {
+  clear: boolean;
+  /** Every accepted arc seats well below the planned floor (#495): safe
+   * to continue through in the jump direction, unsafe to reverse on. */
+  loose: boolean;
+}
+
+interface MobGraphContext {
+  floorsAt(cx: number): number[];
+  canTraverse(fromCx: number, fromFloor: number, toCx: number, toFloor: number): boolean;
+  traverseEdge(
+    fromCx: number,
+    fromFloor: number,
+    toCx: number,
+    toFloor: number,
+  ): { ok: boolean; loose: boolean };
+}
+
+function mobGraphContext(
+  terrain: AiTerrain,
+  floorCache: Map<number, number[]>,
+  arcCache: Map<string, MobArcCacheEntry>,
+  blockedEdges?: ReadonlySet<string>,
+): MobGraphContext & { maxCx: number } {
+  const maxCx = Math.ceil(WORLD_W / 4) - 1;
+  const columnOf = (x: number) => Math.max(0, Math.min(maxCx, Math.floor(x / 4)));
+  const centerOf = (cx: number) => cx * 4 + 2;
+  // Every air-to-solid transition is a standable top (#480): trench
+  // slopes pinch vertically below any full-body check, yet walkMob
+  // traverses them along the diagonal in its normal branch.
+  const floorsAt = (cx: number): number[] => floorsAtColumn(terrain, cx, floorCache);
+  // Jump-edge validation (#483, #487): simulate the exact discrete arcs
+  // the executor can launch (steerMobByPath fires 20-64px before the
+  // landing column, revalidating the precise launch before firing) and
+  // require the mob BODY (head/center samples, see mobBodyClear) to stay
+  // out of solid terrain until descending onto the landing floor for at
+  // least one launch in the window. Edges no launch can fly clear never
+  // enter the graph, so BFS routes around through ramps and merges
+  // instead of through rock.
+  const jumpArcClear = (
+    fromCx: number,
+    fromFloor: number,
+    landCx: number,
+    landFloor: number,
+  ): MobArcCacheEntry => {
+    // Shared across one hostile phase (like floorCache): exact-arc
+    // validation is the planner's hot path, and every mob routes over
+    // the same unchanged terrain in the same phase.
+    const cacheKey = `${fromCx},${fromFloor},${landCx},${landFloor}`;
+    const cached = arcCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+    let result: MobArcCacheEntry = { clear: false, loose: false };
+    const dir = Math.sign(landCx - fromCx);
+    if (dir === 0) {
+      result = { clear: true, loose: false };
+    } else {
+      const landX = centerOf(landCx);
+      let minActual = Infinity;
+      outer: for (const dist of [64, 52, 40, 28, 20, 16, 12, 8, 4]) {
+        const launchX = landX - dir * dist;
+        // Launches are simulated from the floor at the launch column
+        // nearest the takeoff floor, but only within the executor's ±8px
+        // takeoff gate (#487): the executor walks to a validated launch
+        // point in the window when its current position does not validate
+        // (steerMobByPath), so existence over the window is the planner's
+        // contract. (Simulating from the takeoff floor itself validated
+        // arcs the flown launch, starting a few px lower on the approach
+        // slope, could not fly.)
+        const launchFeet = floorsAt(columnOf(launchX)).reduce<number | null>(
+          (best, f) => (best === null || Math.abs(f - fromFloor) < Math.abs(best - fromFloor) ? f : best),
+          null,
+        );
+        if (launchFeet === null || Math.abs(launchFeet - fromFloor) > 8) continue;
+        for (const carry of mobJumpCarries(dist)) {
+          const seat = jumpArcSeat(terrain, launchX, launchFeet, dir as -1 | 1, carry, landX, landFloor);
+          if (seat === null) continue;
+          result.clear = true;
+          minActual = Math.min(minActual, seat.actual);
+          // A well-seated arc is the best this edge can do; stop early.
+          if (seat.actual <= landFloor + MOB.collisionStep * 2) break outer;
+        }
+      }
+      result.loose = result.clear && minActual > landFloor + MOB.collisionStep * 2;
+    }
+    arcCache.set(cacheKey, result);
+    return result;
+  };
+  const traverseEdge = (
+    cx: number,
+    floor: number,
+    ncx: number,
+    nf: number,
+  ): { ok: boolean; loose: boolean } => {
+    const blocked = { ok: false, loose: false };
+    if (blockedEdges?.has(mobEdgeKey(cx, floor, ncx, nf))) return blocked;
+    const rise = floor - nf;
+    if (rise > MOB_JUMP_REACH || nf > terrain.waterY - 30) return blocked;
+    // No intermediate floor in the neighbor column between takeoff and
+    // landing (#480): a drop beside a continuing slab is a wall, and a
+    // jump past an intermediate floor would land on it instead.
+    if (floorsAt(ncx).some((f) => f > Math.min(floor, nf) && f < Math.max(floor, nf))) return blocked;
+    // Drop edges need open air at takeoff-feet level in the neighbor
+    // column (#480): a floor far below beside continuous rock is not a
+    // ledge to walk off, it is a wall. The whole body pose at takeoff
+    // height must clear too: stepping toward a band whose underside
+    // hangs at head height bonks the executor forever (#495).
+    // Full column at takeoff height, not just center samples: the
+    // executor's side probes refuse a band hanging at body-side
+    // height even when the center samples pass (#495).
+    if (nf > floor && (terrain.isSolid(centerOf(ncx), floor) || !columnClearAt(terrain, centerOf(ncx), floor))) return blocked;
+    // Walk-up edges must be traversed the way followMobPath walks them
+    // (#487): either the snapped pose on the new floor has a clear
+    // center, or the pinch skim can slide at the incoming height. A
+    // floor whose snapped center is inside an overhead band and whose
+    // incoming-height center is inside the face slab (a diagonal-slope
+    // tread the executor refuses) never enters the graph, so BFS routes
+    // around it instead of dead-ending the mob at the face.
+    if (rise > 0 && rise <= MOB.maxGroundStep) {
+      const nx = centerOf(ncx);
+      const snapClear = columnClearAt(terrain, nx, nf);
+      if (!snapClear && terrain.isSolid(nx, floor - MOB.radius)) return blocked;
+    }
+    // Jump edges must be flyable by their own arc (#483): if every
+    // sampled launch passes its body through rock, the edge never
+    // enters the graph and BFS routes around it.
+    if (rise > MOB.maxGroundStep) {
+      const arc = jumpArcClear(cx, floor, ncx, nf);
+      return { ok: arc.clear, loose: arc.clear && arc.loose };
+    }
+    return { ok: true, loose: false };
+  };
+  const canTraverse = (cx: number, floor: number, ncx: number, nf: number): boolean =>
+    traverseEdge(cx, floor, ncx, nf).ok;
+  return { maxCx, floorsAt, canTraverse, traverseEdge };
+}
+
 /**
  * Floor-graph BFS route for a mob (#480): nodes are standable floors per 4px
  * column (mob-height air above), edges mirror walkMob transitions (walk
@@ -1277,30 +1454,14 @@ export function mobPath(
   from: { x: number; y: number },
   to: { x: number; y: number },
   floorCache: Map<number, number[]> = new Map(),
-  arcCache: Map<string, boolean> = new Map(),
+  arcCache: Map<string, MobArcCacheEntry> = new Map(),
+  blockedEdges?: ReadonlySet<string>,
 ): Array<{ cx: number; floor: number }> {
-  const maxCx = Math.ceil(WORLD_W / 4) - 1;
+  const graph = mobGraphContext(terrain, floorCache, arcCache, blockedEdges);
+  const { floorsAt } = graph;
+  const maxCx = graph.maxCx;
   const columnOf = (x: number) => Math.max(0, Math.min(maxCx, Math.floor(x / 4)));
   const centerOf = (cx: number) => cx * 4 + 2;
-  const floorsAt = (cx: number): number[] => {
-    const cached = floorCache.get(cx);
-    if (cached) return cached;
-    const x = centerOf(cx);
-    const floors: number[] = [];
-    let prevAir = false;
-    for (let y = 0; y < terrain.waterY; y += 4) {
-      const solid = terrain.isSolid(x, y);
-      if (solid && prevAir) {
-        // Every air-to-solid transition is a standable top (#480): trench
-        // slopes pinch vertically below any full-body check, yet walkMob
-        // traverses them along the diagonal in its normal branch.
-        floors.push(y);
-      }
-      prevAir = !solid;
-    }
-    floorCache.set(cx, floors);
-    return floors;
-  };
   const nearestFloor = (cx: number, feetY: number): number | null => {
     let best: number | null = null;
     for (const f of floorsAt(cx)) {
@@ -1318,120 +1479,160 @@ export function mobPath(
   if (isGoal(startCx, startFloor)) return [];
 
   const keyOf = (cx: number, floor: number) => cx * 4096 + floor / 4;
-  const startKey = keyOf(startCx, startFloor);
-  const parent = new Map<number, number>([[startKey, -1]]);
-  const queue: Array<{ cx: number; floor: number }> = [{ cx: startCx, floor: startFloor }];
-  // Jump-edge validation (#483, #487): simulate the exact discrete arcs
-  // the executor can launch (steerMobByPath fires 20–64px before the
-  // landing column, revalidating the precise launch before firing) and
-  // require the mob BODY (head/center samples, see mobBodyClear) to stay
-  // out of solid terrain until descending onto the landing floor for at
-  // least one launch in the window. Edges no launch can fly clear never
-  // enter the graph, so BFS routes around through ramps and merges
-  // instead of through rock.
-  const jumpArcClear = (fromCx: number, fromFloor: number, landCx: number, landFloor: number): boolean => {
-    // Shared across one hostile phase (like floorCache): exact-arc
-    // validation is the planner's hot path, and every mob routes over
-    // the same unchanged terrain in the same phase.
-    const cacheKey = `${fromCx},${fromFloor},${landCx},${landFloor}`;
-    const cached = arcCache.get(cacheKey);
-    if (cached !== undefined) return cached;
-    const result = jumpArcClearUncached(fromCx, fromFloor, landCx, landFloor);
-    arcCache.set(cacheKey, result);
-    return result;
-  };
-  const jumpArcClearUncached = (fromCx: number, fromFloor: number, landCx: number, landFloor: number): boolean => {
-    const dir = Math.sign(landCx - fromCx);
-    if (dir === 0) return true;
-    const landX = centerOf(landCx);
-    // The executor launches 20–64px before the landing column from the
-    // approach floor there; validate every launch in that window, plus
-    // the short atTakeoff launches below 20px (mob already at the takeoff
-    // node when the order lands, dist 4–16px), which wider candidates
-    // miss when their window starts inside a wall west of a pocket.
-    for (const dist of [64, 52, 40, 28, 20, 16, 12, 8, 4]) {
-      const launchX = landX - dir * dist;
-      // Launches are simulated from the floor at the launch column
-      // nearest the takeoff floor, but only within the executor's ±8px
-      // takeoff gate (#487): the executor walks to a validated launch
-      // point in the window when its current position does not validate
-      // (steerMobByPath), so existence over the window is the planner's
-      // contract. (Simulating from the takeoff floor itself validated
-      // arcs the flown launch, starting a few px lower on the approach
-      // slope, could not fly.)
-      const launchFeet = floorsAt(columnOf(launchX)).reduce<number | null>(
-        (best, f) => (best === null || Math.abs(f - fromFloor) < Math.abs(best - fromFloor) ? f : best),
-        null,
-      );
-      if (launchFeet === null || Math.abs(launchFeet - fromFloor) > 8) continue;
-      for (const carry of mobJumpCarries(dist)) {
-        if (mobJumpArcClear(terrain, launchX, launchFeet, dir as -1 | 1, carry, landX, landFloor) !== null) return true;
-      }
-    }
-    return false;
-  };
-  let goalKey: number | null = null;
-  for (let head = 0; head < queue.length && goalKey === null; head += 1) {
+  // Directional BFS (#495): the state carries the incoming direction and
+  // whether the arriving jump seated loose, so a reversal right after a
+  // loose-seat jump is pruned — the executor seats below the planned
+  // tread there and cannot continue the route onward from it (canyon4242).
+  // Same-direction tread progressions (the loose seats mobs legitimately
+  // walk on) and well-seated jumps are unaffected.
+  // looseIn is part of the state: a tight walk and a loose jump can reach
+  // the same tread in the same direction, but only the tight arrival may
+  // reverse out of it — collapsing them would drop that route.
+  const stateKeyOf = (cx: number, floor: number, dirIn: number, looseIn: boolean) =>
+    (keyOf(cx, floor) * 3 + (dirIn + 1)) * 2 + (looseIn ? 1 : 0);
+  const startState = stateKeyOf(startCx, startFloor, 0, false);
+  const parent = new Map<number, number>([[startState, -1]]);
+  const queue: Array<{ cx: number; floor: number; dirIn: number; looseIn: boolean }> = [
+    { cx: startCx, floor: startFloor, dirIn: 0, looseIn: false },
+  ];
+  let goalState: number | null = null;
+  for (let head = 0; head < queue.length && goalState === null; head += 1) {
     const cur = queue[head];
     for (const ncx of [cur.cx - 1, cur.cx + 1]) {
       if (ncx < 0 || ncx > maxCx) continue;
+      const dir = Math.sign(ncx - cur.cx);
+      if (cur.dirIn !== 0 && dir === -cur.dirIn && cur.looseIn) continue;
       for (const nf of floorsAt(ncx)) {
-        const rise = cur.floor - nf;
-        if (rise > MOB_JUMP_REACH || nf > terrain.waterY - 30) continue;
-        // No intermediate floor in the neighbor column between takeoff and
-        // landing (#480): a drop beside a continuing slab is a wall, and a
-        // jump past an intermediate floor would land on it instead.
-        if (floorsAt(ncx).some((f) => f > Math.min(cur.floor, nf) && f < Math.max(cur.floor, nf))) continue;
-        // Drop edges need open air at takeoff-feet level in the neighbor
-        // column (#480): a floor far below beside continuous rock is not a
-        // ledge to walk off, it is a wall. The whole body pose at takeoff
-        // height must clear too: stepping toward a band whose underside
-        // hangs at head height bonks the executor forever (#495).
-        // Full column at takeoff height, not just center samples: the
-        // executor's side probes refuse a band hanging at body-side
-        // height even when the center samples pass (#495).
-        if (nf > cur.floor && (terrain.isSolid(centerOf(ncx), cur.floor) || !columnClearAt(terrain, centerOf(ncx), cur.floor))) continue;
-        // Walk-up edges must be traversable the way followMobPath walks
-        // them (#487): either the snapped pose on the new floor has a
-        // clear center, or the pinch skim can slide at the incoming
-        // height. A floor whose snapped center is inside an overhead
-        // band and whose incoming-height center is inside the face slab
-        // (a diagonal-slope tread the executor refuses) never enters
-        // the graph, so BFS routes around it instead of dead-ending
-        // the mob at the face turn after turn.
-        if (rise > 0 && rise <= MOB.maxGroundStep) {
-          const nx = centerOf(ncx);
-          const snapClear = columnClearAt(terrain, nx, nf);
-          if (!snapClear && terrain.isSolid(nx, cur.floor - MOB.radius)) continue;
-        }
-        // Jump edges must be flyable by their own arc (#483): if every
-        // sampled launch passes its body through rock, the edge never
-        // enters the graph and BFS routes around it.
-        if (rise > MOB.maxGroundStep && !jumpArcClear(cur.cx, cur.floor, ncx, nf)) continue;
-        const nk = keyOf(ncx, nf);
-        if (parent.has(nk)) continue;
-        parent.set(nk, keyOf(cur.cx, cur.floor));
+        // Edge rules live in mobGraphContext (shared with generation repair).
+        const edge = graph.traverseEdge(cur.cx, cur.floor, ncx, nf);
+        if (!edge.ok) continue;
+        const sk = stateKeyOf(ncx, nf, dir, edge.loose);
+        if (parent.has(sk)) continue;
+        parent.set(sk, stateKeyOf(cur.cx, cur.floor, cur.dirIn, cur.looseIn));
         if (isGoal(ncx, nf)) {
-          goalKey = nk;
+          goalState = sk;
           break;
         }
-        queue.push({ cx: ncx, floor: nf });
+        queue.push({ cx: ncx, floor: nf, dirIn: dir, looseIn: edge.loose });
       }
-      if (goalKey !== null) break;
+      if (goalState !== null) break;
     }
   }
-  if (goalKey === null) return [];
-  const keys: number[] = [];
-  let k = goalKey;
-  while (k !== startKey) {
-    keys.push(k);
-    const p = parent.get(k);
+  if (goalState === null) return [];
+  const states: number[] = [];
+  let sk = goalState;
+  while (sk !== startState) {
+    states.push(sk);
+    const p = parent.get(sk);
     if (p === undefined || p < 0) return [];
-    k = p;
+    sk = p;
   }
-  keys.push(startKey);
-  keys.reverse();
-  return keys.map((key) => ({ cx: Math.floor(key / 4096), floor: (key % 4096) * 4 }));
+  states.push(startState);
+  states.reverse();
+  return states.map((state) => {
+    const key = Math.floor(state / 6);
+    return { cx: Math.floor(key / 4096), floor: (key % 4096) * 4 };
+  });
+}
+
+/**
+ * Subsoil floors that cannot reach any seed floor through the exact mob
+ * floor graph (#495): stacked tunnel bands can meet the trench behind
+ * slab seams no validated jump arc clears, stranding mobs whose planner
+ * then has no route to a surface worm. Terrain generation calls this with
+ * crust floors as seeds and repairs each stranded component with a
+ * connector ramp to the nearest reached floor; returns the reached floors
+ * (connector targets) and the stranded components (undirected groups of
+ * required floors, largest first by caller sorting). Deterministic.
+ */
+export function mobUnsurfacedFloors(
+  terrain: AiTerrain,
+  seeds: ReadonlyArray<{ cx: number; floor: number }>,
+  required: ReadonlyArray<{ cx: number; floor: number }>,
+): {
+  reached: Array<{ cx: number; floor: number }>;
+  components: Array<Array<{ cx: number; floor: number }>>;
+} {
+  const graph = mobGraphContext(terrain, new Map(), new Map());
+  const keyOf = (cx: number, floor: number) => cx * 4096 + floor / 4;
+  const nodeOf = (key: number) => ({ cx: Math.floor(key / 4096), floor: (key % 4096) * 4 });
+  const reverse = new Map<number, Array<{ a: number; dir: number; loose: boolean }>>();
+  const undirected = new Map<number, Set<number>>();
+  const link = (a: number, b: number, dir: number, loose: boolean) => {
+    let r = reverse.get(b);
+    if (!r) { r = []; reverse.set(b, r); }
+    r.push({ a, dir, loose });
+    let s = undirected.get(a);
+    if (!s) { s = new Set(); undirected.set(a, s); }
+    s.add(b);
+    s = undirected.get(b);
+    if (!s) { s = new Set(); undirected.set(b, s); }
+    s.add(a);
+  };
+  for (let cx = 0; cx <= graph.maxCx; cx += 1) {
+    for (const floor of graph.floorsAt(cx)) {
+      for (const ncx of [cx - 1, cx + 1]) {
+        if (ncx < 0 || ncx > graph.maxCx) continue;
+        for (const nf of graph.floorsAt(ncx)) {
+          const edge = graph.traverseEdge(cx, floor, ncx, nf);
+          if (edge.ok) link(keyOf(cx, floor), keyOf(ncx, nf), Math.sign(ncx - cx), edge.loose);
+        }
+      }
+    }
+  }
+  // Stateful reverse flood (#495): a floor is "reached" only when a planner
+  // route to a seed exists. The planner forbids an immediate reversal after a
+  // loose landing, so the flood carries the departure direction/loose state
+  // and rejects a predecessor edge that would form that forbidden turn.
+  const stateKey = (node: number, dirOut: number, looseOut: boolean) =>
+    (node * 3 + (dirOut + 1)) * 2 + (looseOut ? 1 : 0);
+  const reachedKeys = new Set<number>();
+  const seenStates = new Set<number>();
+  const queue: Array<{ key: number; dirOut: number; looseOut: boolean }> = [];
+  for (const seed of seeds) {
+    const k = keyOf(seed.cx, seed.floor);
+    const sk = stateKey(k, 0, false);
+    if (seenStates.has(sk)) continue;
+    seenStates.add(sk);
+    reachedKeys.add(k);
+    queue.push({ key: k, dirOut: 0, looseOut: false });
+  }
+  for (let head = 0; head < queue.length; head += 1) {
+    const cur = queue[head];
+    for (const pred of reverse.get(cur.key) ?? []) {
+      // pred.dir/loose describe the forward edge pred.a -> cur.key.
+      // Taking it then continuing cur.dirOut would reverse after a loose
+      // landing at cur when the two directions oppose.
+      if (cur.dirOut !== 0 && pred.dir === -cur.dirOut && pred.loose) continue;
+      const sk = stateKey(pred.a, pred.dir, pred.loose);
+      if (seenStates.has(sk)) continue;
+      seenStates.add(sk);
+      reachedKeys.add(pred.a);
+      queue.push({ key: pred.a, dirOut: pred.dir, looseOut: pred.loose });
+    }
+  }
+  const stranded = new Set<number>();
+  for (const node of required) {
+    const k = keyOf(node.cx, node.floor);
+    if (!reachedKeys.has(k)) stranded.add(k);
+  }
+  const seen = new Set<number>();
+  const components: Array<Array<{ cx: number; floor: number }>> = [];
+  for (const k of stranded) {
+    if (seen.has(k)) continue;
+    const members: Array<{ cx: number; floor: number }> = [];
+    const stack = [k];
+    seen.add(k);
+    while (stack.length) {
+      const cur = stack.pop()!;
+      members.push(nodeOf(cur));
+      for (const n of undirected.get(cur) ?? []) {
+        if (stranded.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); }
+      }
+    }
+    components.push(members);
+  }
+  return { reached: [...reachedKeys].map(nodeOf), components };
 }
 
 /**
