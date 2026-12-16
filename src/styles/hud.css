@@ -354,6 +354,7 @@ html:fullscreen {
 }
 
 .action-vest {
+  width: 100%;
   display: flex;
   gap: 4px;
   margin-top: 4px;

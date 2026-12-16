@@ -1477,7 +1477,9 @@ export class ArenaRenderer {
     const cell = ((((worm.y - WORM.radius) / CELL) | 0) * COLS) + ((worm.x / CELL) | 0);
     const depth = worm.y - this.engine.terrain.surfaceY(worm.x);
     const dist = cell >= 0 && cell < this.entranceDistances.length ? this.entranceDistances[cell] : -1;
-    if (this.engine.activeSubsoil || (depth > WORM.radius && dist >= 0)) {
+    if (worm.parachuting) {
+      this.sightArmed = false;
+    } else if (this.engine.activeSubsoil || (depth > WORM.radius && dist >= 0)) {
       this.sightArmed = true;
     } else if (worm.onGround && dist < 4 && (depth <= WORM.radius || (dist < 0 && !this.engine.activeSubsoil))) {
       this.sightArmed = false;

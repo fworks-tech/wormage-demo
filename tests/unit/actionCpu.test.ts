@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
-import { ACTION } from '../../src/game/config';
+import { ACTION, WEAPONS, WORM } from '../../src/game/config';
+import { simulateShot } from '../../src/game/ai';
 import { GameEngine } from '../../src/game/engine';
 import type { MatchConfig } from '../../src/game/types';
 
@@ -90,22 +91,24 @@ describe('continuous CPU bot (#508)', () => {
     player.x = spot!.x + 300; player.y = surfaceY(engine, spot!.x + 300); player.onGround = true;
     player.hp = 10000;
     player.maxHp = 10000;
-    const chestAim = Math.atan2(player.y - 14 - (cpu.y - 14), player.x - cpu.x);
-
-    let leadErr = Infinity;
+    let maxLeadErr = 0;
+    let sampledEnd: ReturnType<typeof simulateShot> | null = null;
     for (let i = 0; i < Math.round(3 / DT); i += 1) {
       // Player walks right at full speed so lead matters.
       engine.setActionInput(player.id, { moveDir: 1, aimAngle: null, jump: false, fire: false });
       engine.update(DT);
-      if (cpu.actionWeapon === 'bazooka' && i > 30) {
-        // Angle error vs straight-at-current-chest should exceed the jitter band
-        // once the bot aims ahead of the runner.
-        const err = Math.abs(cpu.aimAngle - chestAim);
-        leadErr = Math.min(leadErr, err);
+      if (cpu.actionWeapon === 'bazooka' && i > 30 && cpu.onGround && !cpu.rope && !cpu.launched) {
+        const chestAim = Math.atan2(player.y - 14 - (cpu.y - 14), player.x - cpu.x);
+        maxLeadErr = Math.max(maxLeadErr, Math.abs(cpu.aimAngle - chestAim));
+        sampledEnd = simulateShot(engine.terrain, cpu.x + Math.cos(cpu.aimAngle) * 18, cpu.y - 14 + Math.sin(cpu.aimAngle) * 18, cpu.aimAngle, 1, 'bazooka', engine.wind, 1.5);
       }
     }
-    // The bot must still fire at (or near) the runner, not freeze.
-    expect(leadErr).toBeLessThan(ACTION.cpuAimJitter * 2 + 0.05);
+    // At some decision the aim sits outside the jitter band from the runner's
+    // instantaneous chest line — i.e. aimed ahead of the mover, not at him.
+    // (The arc search also bends aim for terrain, so this is a lead signal,
+    // not an impact guarantee; sampledEnd just proves the arc is simulable.)
+    expect(sampledEnd).not.toBeNull();
+    expect(maxLeadErr).toBeGreaterThan(ACTION.cpuAimJitter);
     expect(engine.events.some((e) => e.type === 'fire' && e.teamId === 1)).toBe(true);
   });
 
@@ -144,6 +147,12 @@ describe('continuous CPU bot (#508)', () => {
     // At 60Hz a per-tick controller re-aims almost every tick; the cadence
     // controller only changes at decision ticks (well under half the ticks).
     expect(changes).toBeLessThan(angles.length / 2);
+    expect(changes).toBeGreaterThan(0);
+    expect(changes).toBeLessThanOrEqual(Math.ceil(1.2 / ACTION.cpuDecisionSeconds) + 2);
+    // Aim holds steady between decisions (no per-tick drift).
+    const firstChange = angles.findIndex((a, i) => i > 0 && a !== angles[0]);
+    expect(firstChange).toBeGreaterThan(0);
+    expect(angles.slice(0, firstChange).every((a) => a === angles[0])).toBe(true);
   });
 
   test('ignores the duel difficulty setting in action mode', () => {
@@ -156,13 +165,15 @@ describe('continuous CPU bot (#508)', () => {
         s.engine.setActionInput(s.player.id, { moveDir: 0, aimAngle: -0.4, jump: false, fire: false });
         s.engine.update(DT);
       }
-      return { x: s.cpu.x, y: s.cpu.y, weapon: s.cpu.actionWeapon };
+      return { x: s.cpu.x, y: s.cpu.y, weapon: s.cpu.actionWeapon, aim: s.cpu.aimAngle, fires: s.engine.events.filter((e) => e.type === 'fire' && e.teamId === 1).length };
     };
     const a = run(rookie);
     const b = run(elite);
     expect(a.x).toBeCloseTo(b.x, 6);
     expect(a.y).toBeCloseTo(b.y, 6);
     expect(a.weapon).toBe(b.weapon);
+    expect(a.aim).toBeCloseTo(b.aim, 6);
+    expect(a.fires).toBe(b.fires);
   });
 
   test('completes a shortened match without NaN or stuck-in-wall states', () => {

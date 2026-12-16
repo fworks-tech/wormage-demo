@@ -275,7 +275,7 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
         </section>
       )}
 
-      {actionAvailable && (
+      {(actionAvailable || settings.actionMode) && (
         <section className="setup-section" aria-labelledby="setup-style-game">
           <h3 id="setup-style-game">Game style</h3>
           <Segmented<'duel' | 'action'>
@@ -283,12 +283,12 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
             value={settings.actionMode ? 'action' : 'duel'}
             options={[
               { value: 'duel', label: 'Duel', hint: 'Turn-based artillery duel.' },
-              { value: 'action', label: 'Action', hint: 'Real-time mode (prototype in development, #492).' },
+              ...(actionAvailable ? [{ value: 'action', label: 'Action', hint: 'Real-time action: one worm vs the continuous CPU bot.' } as const] : []),
             ]}
-            onChange={(value) => onChange({ ...settings, actionMode: value === 'action' })}
+            onChange={(value) => onChange(value === 'action' ? { ...settings, actionMode: true, hotseat: false, humanCount: 1 } : { ...settings, actionMode: false })}
           />
           <p className="muted small" data-testid="game-style-note">
-            {settings.actionMode ? 'Action style selected — real-time play arrives with the action-mode slices (#492).' : 'Turn-based duel.'}
+            {settings.actionMode ? 'Action selected — real-time play, one worm against the CPU bot.' : 'Turn-based duel.'}
           </p>
         </section>
       )}

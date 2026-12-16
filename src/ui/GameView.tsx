@@ -354,9 +354,9 @@ export function GameView({
       map: (serverSettings?.map as GameSettings['map']) ?? (online ? undefined : urlMapRef.current) ?? settings.map ?? 'island',
       mode: (serverSettings?.mode as GameSettings['mode']) ?? settings.mode ?? 'deathmatch',
       loadout: (serverSettings?.loadout as GameSettings['loadout']) ?? settings.loadout ?? 'default',
-      actionMode: online ? false : settings.actionMode === true,
-      hotseat: online ? true : settings.hotseat ?? false,
-      humanCount: online ? 2 : settings.humanCount,
+      actionMode: online ? false : settings.actionMode === true && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches),
+      hotseat: online ? true : settings.actionMode === true ? false : settings.hotseat ?? false,
+      humanCount: online ? 2 : settings.actionMode === true ? 1 : settings.humanCount,
       cpuProfile: online ? undefined : settings.cpuProfile,
       cpuProfiles: online ? undefined : settings.cpuProfiles,
       teamCount: online ? 2 : settings.teamCount ?? 2,
@@ -449,6 +449,8 @@ export function GameView({
             // driven continuously; turn ownership and phases do not apply.
             const playerWorm = engine.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
             if (playerWorm) {
+              if (playerWorm.parachuting) actionWeaponRef.current = 'bazooka';
+              if (!playerWorm.rope && !keysRef.current.has(keymap.rope)) hudRopeRef.current = false;
               const hudDir = hudMoveRef.current;
               const moveDir = (hudDir !== 0 ? hudDir : held('left') ? -1 : held('right') ? 1 : 0) as -1 | 0 | 1;
               // Reproject the stored client point: the camera moves as the
@@ -1163,7 +1165,7 @@ export function GameView({
           }}
           onAimStop={() => { if (online) { const e = engineRef.current; if (e?.activeWorm) e.record({ type: 'aimAt', angle: e.activeWorm.aimAngle }); } }}
           onJump={() => { if (engineRef.current?.actionMode) { hudJumpQueuedRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'jump' }); else e.jump(); }}
-          onRope={() => { if (engineRef.current?.actionMode) { hudRopeRef.current = !hudRopeRef.current; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
+          onRope={() => { if (engineRef.current?.actionMode) { const e = engineRef.current; const w = e?.teams.find((t) => !t.isAi)?.worms.find((x) => x.alive); hudRopeRef.current = w ? !w.rope : !hudRopeRef.current; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
           onReel={(dir) => { if (engineRef.current?.actionMode) { hudReelRef.current = dir; return; } if (isMyTurnRef.current) engineRef.current?.recordReel(dir); }}
           onChargeStart={() => { if (engineRef.current?.actionMode) { hudFireRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'startCharge' }); else e.startCharge(); }}
           onChargeEnd={() => { if (engineRef.current?.actionMode) { hudFireRef.current = false; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) { if (e.charging) { e.recordShotState(); e.record({ type: 'releaseCharge' }); } } else e.releaseCharge(); }}

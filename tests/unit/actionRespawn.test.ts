@@ -105,7 +105,7 @@ describe('action lives, vest and parachute respawn (#512)', () => {
     loot.push({ id: 999001, x: player.x, y: player.y - 12, vx: 0, vy: 0, kind: 'plate', armed: false, fuse: 0, ammoGrant: 0 });
     stepTicks(engine, 0.1);
     expect(player.vest).toBe(maxVest);
-    expect(loot.some((l) => l.id === 999001)).toBe(true);
+    expect(engine.loot.some((l) => l.id === 999001)).toBe(true);
 
     // Remove the ignored full-vest plate so only the second pickup is in range.
     engine.loot = engine.loot.filter((l) => l.id !== 999001);

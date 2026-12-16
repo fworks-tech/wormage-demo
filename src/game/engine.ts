@@ -250,6 +250,7 @@ export class GameEngine {
     fireAtTick: number;
     lastX: number;
     stuckSinceTick: number;
+    failedJumpTick: number;
   }>();
 
   constructor(config: MatchConfig) {
@@ -2169,7 +2170,7 @@ export class GameEngine {
       for (const team of this.teams) {
         const leader = team.worms[0];
         if (leader && !leader.alive && !(this.actionMode && leader.respawnLeft !== null)) {
-          const survivors = this.teams.filter((t) => t.id !== team.id && t.worms.some((w) => w.alive));
+          const survivors = this.teams.filter((t) => t.id !== team.id && this.teamInPlay(t));
           // Name the fallen leader and who is still standing: the end screen
           // claims a wipeout while enemy HP may remain on the field.
           this.logDebug('match.assassinate', 'Leader fell, match ends at once', {
@@ -3784,9 +3785,11 @@ export class GameEngine {
     const next = { ...input };
     this.actionInputs.set(wormId, next);
     this.actionExternalInputs.add(wormId);
-    // Change-only logging (#511): identical held state is not re-recorded,
-    // so a replay stays compact and a held key streams one entry.
-    if (!prev || !sameActionInput(prev, next)) {
+    // Change-only logging (#511) for humans; externally driven AI worms are
+    // logged every call because updateAction clears their override each tick
+    // and replay must re-apply it after the bot regenerates its input.
+    const isAiWorm = this.teams.some((t) => t.isAi && t.worms.some((w) => w.id === wormId));
+    if (isAiWorm || !prev || !sameActionInput(prev, next)) {
       this.actionLog.push({ tick: this.tick, wormId, input: { ...next } });
     }
   }
@@ -3798,6 +3801,7 @@ export class GameEngine {
   }
 
   private fireAction(worm: Worm, weaponId: WeaponId, fuseOverride: number | null): boolean {
+    if (!worm.alive) return false;
     const def = WEAPONS[weaponId];
     const team = this.teams[worm.teamId];
     const ammo = this.actionAmmoOf(worm);
@@ -3862,6 +3866,7 @@ export class GameEngine {
         fireAtTick: -1,
         lastX: worm.x,
         stuckSinceTick: -1,
+        failedJumpTick: -1,
       };
       this.actionCpuBrain.set(worm.id, brain);
     }
@@ -3871,7 +3876,7 @@ export class GameEngine {
     const wantMove = worm.onGround && brain.strafeDir !== 0;
     if (wantMove && Math.abs(worm.x - brain.lastX) < 0.5) {
       if (brain.stuckSinceTick < 0) brain.stuckSinceTick = this.tick;
-    } else {
+    } else if (worm.onGround || brain.strafeDir === 0) {
       brain.stuckSinceTick = -1;
       brain.lastX = worm.x;
     }
@@ -3892,6 +3897,7 @@ export class GameEngine {
         const due = this.tick >= brain.fireAtTick &&
           this.canWormSee(worm, targetNow.x, targetNow.y - 14);
         if (this.tick >= brain.fireAtTick) brain.fireAtTick = Number.MAX_SAFE_INTEGER;
+        if (stuck || blockedMove) brain.failedJumpTick = this.tick;
         return {
           moveDir: held.moveDir,
           aimAngle: worm.aimAngle,
@@ -3959,7 +3965,8 @@ export class GameEngine {
     if (worm.rope) {
       return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
     }
-    if ((blocked || stuck) && !worm.onGround) {
+    const recentFailedJump = brain.failedJumpTick >= 0 && this.tick - brain.failedJumpTick <= Math.round(ACTION.cpuDecisionSeconds * 60) * 2;
+    if (((blocked || stuck) && !worm.onGround) || (recentFailedJump && !worm.onGround && moveDir !== 0)) {
       const ropeAngle = Math.atan2(-1, moveDir === 0 ? toward : moveDir);
       return { moveDir, aimAngle: ropeAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
     }
@@ -3968,7 +3975,7 @@ export class GameEngine {
     // targets carry vx; grounded targets walk with their held moveDir.
     const targetInput = this.actionInputs.get(target.id);
     const targetVx = target.onGround
-      ? (targetInput?.moveDir ?? 0) * 74
+      ? (targetInput?.moveDir ?? 0) * WORM.walkSpeed
       : target.vx;
     const flightTime = weapon === 'shotgun' ? dist / WEAPONS.shotgun.speedMax : dist / WEAPONS.bazooka.speedMax;
     const leadX = target.x + targetVx * flightTime;
@@ -3996,11 +4003,12 @@ export class GameEngine {
     brain.fireAtTick = canFire
       ? this.tick + Math.round(ACTION.cpuReactionSeconds * 60)
       : Number.MAX_SAFE_INTEGER;
+    if (blocked || stuck) brain.failedJumpTick = this.tick;
     return {
       moveDir,
       aimAngle,
       jump: blocked || stuck,
-      fire: canFire && worm.onGround && !worm.launched && !worm.parachuting,
+      fire: false,
       weapon,
       rope: false,
       reel: 0,
@@ -4058,6 +4066,7 @@ export class GameEngine {
             if ((owned.grenade ?? 0) > 0) owned.grenade = (owned.grenade ?? 0) - 1;
             this.explode(worm.x, worm.y - 8, 'grenade', worm.teamId);
             if (this.phase === 'gameover') return;
+            if (!worm.alive) continue;
           }
         }
         const weaponId = worm.actionWeapon ?? 'bazooka';

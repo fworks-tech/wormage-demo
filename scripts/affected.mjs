@@ -173,6 +173,8 @@ const RULES = [
     unit: ['tests/unit/manifest.test.ts'],
     e2e: ['tests/pwa-offline.spec.ts', 'tests/pwa.spec.ts'],
   },
+  { files: ['infra/lambda/replay.js'], unit: ['tests/unit/actionReplay.test.ts', 'tests/unit/lambdaReplay.test.ts', 'tests/unit/validationParity.test.ts'], e2e: [], infra: true },
+  { files: ['src/ui/actionHud.ts'], unit: ['tests/unit/actionHud.test.ts'], e2e: [] },
   { dirs: ['infra/'], unit: ['tests/unit/lambdaReplay.test.ts', 'tests/unit/validationParity.test.ts'], e2e: [], infra: true },
   {
     files: ['src/ui/OnlineMatchDialog.tsx'],

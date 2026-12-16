@@ -228,3 +228,9 @@ test('every test file is reachable from a source change', () => {
     'tests/unit/smoke.test.ts',
   ].includes(unit))).toEqual([]);
 });
+
+test('replay lambda and action HUD map to their action regressions', () => {
+  expect(selection(['infra/lambda/replay.js']).unit).toContain('tests/unit/actionReplay.test.ts');
+  expect(selection(['infra/lambda/replay.js']).unit).toContain('tests/unit/lambdaReplay.test.ts');
+  expect(selection(['src/ui/actionHud.ts']).unit).toEqual(['tests/unit/actionHud.test.ts']);
+});
