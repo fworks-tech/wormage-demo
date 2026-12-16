@@ -57,7 +57,12 @@ test('action slice is playable: move, fire, cooldown visible, pause freezes the 
   // Fire (bazooka default): a projectile leaves and cooldown shows in HUD.
   await page.mouse.move(900, 300);
   await page.keyboard.down('Space');
-  await page.waitForTimeout(200);
+  // Release only once the fired weapon's cooldown is observable in state.
+  await page.waitForFunction(
+    () => ((window as never as { __WORMAGE__: Wormage }).__WORMAGE__.snapshot().teams[0]?.worms[0]?.cooldown ?? 0) > 0,
+    undefined,
+    { timeout: 10000 }
+  );
   await page.keyboard.up('Space');
   await expect(page.getByTestId('hud-action-cooldown')).toBeVisible();
 
@@ -72,8 +77,23 @@ test('action slice is playable: move, fire, cooldown visible, pause freezes the 
   // Pause via the dedicated binding (Escape is reserved while fullscreen).
   // Space stays held across the pause: the fuse must freeze, not detonate.
   await page.keyboard.press('p');
+  await expect(page.getByTestId('btn-resume')).toBeVisible();
   const fuseAtPause = await litFuseOf(page);
-  await page.waitForTimeout(600);
+  // Let ~30 render frames pass: the loop keeps drawing while paused, so the
+  // fuse comparison below spans real frames, not a fixed sleep.
+  const frames = await page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let n = 0;
+        const step = () => {
+          n += 1;
+          if (n >= 30) resolve(n);
+          else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      })
+  );
+  expect(frames).toBeGreaterThanOrEqual(30);
   const fuseAfterWait = await litFuseOf(page);
   expect(fuseAtPause).not.toBeNull();
   expect(fuseAfterWait).toBeCloseTo(fuseAtPause!, 1);

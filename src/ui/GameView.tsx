@@ -111,6 +111,8 @@ export function GameView({
   /** Fresh HUD rope click not yet submitted to the engine; stale-clear must not eat it. */
   const hudRopePendingRef = useRef(false);
   const prevParachuteRef = useRef<{ id: string | null; parachuting: boolean }>({ id: null, parachuting: false });
+  /** Action mode: worm driven last tick, so a control change can neutralise its held input. */
+  const controlledWormIdRef = useRef<string | null>(null);
   const hudReelRef = useRef<-1 | 0 | 1>(0);
   const lastUiPush = useRef(0);
   const accumulator = useRef(0);
@@ -451,7 +453,15 @@ export function GameView({
             // Real-time slice (#509): the local player's first living worm is
             // driven continuously; turn ownership and phases do not apply.
             const playerWorm = engine.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
+            // Control changed (death/respawn/selection): release the previous
+            // worm's held input so the engine stops walking/firing it and the
+            // replay log records the release.
+            if (controlledWormIdRef.current && controlledWormIdRef.current !== playerWorm?.id) {
+              engine.setActionInput(controlledWormIdRef.current, { moveDir: 0, aimAngle: null, jump: false, fire: false, weapon: 'bazooka', rope: false, reel: 0 });
+              controlledWormIdRef.current = null;
+            }
             if (playerWorm) {
+              controlledWormIdRef.current = playerWorm.id;
               // Reset weapon once when a (re)spawn descent begins, not every
               // tick, so a mid-descent selection is not overridden.
               const prevPara = prevParachuteRef.current;

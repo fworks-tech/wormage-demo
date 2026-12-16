@@ -73,6 +73,7 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - **CPU (#508):** one Warzone-style bot (no difficulty setting in action mode; duel difficulty ignored): cadence decisions, reaction delay, weapon by range, lead aim via `simulateShot`, strafe/retreat/stuck-escape. Sight gates every weapon.
 - **HUD/input (#510):** action HUD (clock, HP, vest, lives, weapon, cooldown); Action entry hidden on coarse pointers; difficulty/profiles hidden in action setup.
 - **Replay/soak (#511):** change-only held-input log; Lambda `replayActionMatch` driver reproduces the final snapshot; soak invariants in `tests/unit/actionReplay.test.ts`.
+- **Deployment note:** deploying an `ENGINE_VERSION` bump (currently 30) refuses persisted rooms from older versions — there is no drain/migrate path. Deploy only with no active rooms or accepting room loss; rollback likewise strands newer rooms.
 
 ## Open questions
 - Loot table shape: crate rarity weights, which weapons/ammo/health each tier can roll, and spawn policy.

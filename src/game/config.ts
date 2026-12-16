@@ -304,6 +304,24 @@ export const ACTION = {
   /** Preferred standoff per weapon (px): inside shotgun range prefer pellets. */
   cpuShotgunRange: 170,
   cpuBazookaRange: 550,
+  /** Bot standoff distance per weapon (px): hold this far from the target. */
+  cpuStandoffShotgun: 150,
+  cpuStandoffGrenade: 320,
+  cpuStandoffBazooka: 320,
+  /** Bot strafe pick: duration base plus a random span, in seconds. */
+  cpuStrafeBaseSeconds: 0.7,
+  cpuStrafeSpanSeconds: 0.8,
+  /** Bot rope recovery: release on a rope shorter than this (px). */
+  cpuRopeShortLength: 48,
+  /** Bot rope recovery windows, in decision-tick multiples. */
+  cpuRopeFailedWindowDecisions: 2,
+  cpuRopeTimeoutDecisions: 4,
+  /** Bot aim search offsets (rad): from/to bounds inclusive-ish, step. */
+  cpuAimSearchFrom: -0.3,
+  cpuAimSearchTo: 0.301,
+  cpuAimSearchStep: 0.025,
+  /** Seconds before a failed respawn spot search retries. */
+  respawnRetrySeconds: 0.1,
   /** Below this hp the bot retreats from its target. */
   cpuRetreatHp: 35,
   /** How long (s) the bot may fail to move before it jumps/ropes out. */

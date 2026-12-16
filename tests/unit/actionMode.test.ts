@@ -463,7 +463,7 @@ describe('action mode continuous loop (#509)', () => {
     player.aimAngle = -Math.PI / 2;
     step(engine, 0.05, { moveDir: 0, aimAngle: -Math.PI / 2, jump: false, fire: false, rope: true }, player.id);
     expect(player.rope).not.toBeNull();
-    step(engine, 0.05, { ...idle, jump: true }, player.id);
+    step(engine, 0.05, { ...idle, jump: true, rope: true }, player.id);
     expect(player.rope).toBeNull();
   });
 

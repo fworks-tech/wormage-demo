@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { ACTION, WEAPONS, WORM } from '../../src/game/config';
 import { simulateShot } from '../../src/game/ai';
 import { GameEngine } from '../../src/game/engine';
-import type { MatchConfig } from '../../src/game/types';
+import type { MatchConfig, WeaponId } from '../../src/game/types';
 
 const DT = 1 / 60;
 const config: MatchConfig = {
@@ -73,6 +73,9 @@ describe('continuous CPU bot (#508)', () => {
     expect(spot).not.toBeNull();
     cpu.x = spot!.x; cpu.y = spot!.y; cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
     player.x = spot!.x + 320; player.y = surfaceY(engine, spot!.x + 320); player.onGround = true;
+    // Start on shotgun so the assertion proves the controller switches weapons.
+    const startWeapon = { id: 'shotgun' as WeaponId };
+    cpu.actionWeapon = startWeapon.id;
 
     let sawBazooka = false;
     for (let i = 0; i < Math.round(2.5 / DT); i += 1) {
@@ -84,32 +87,41 @@ describe('continuous CPU bot (#508)', () => {
   });
 
   test('leads a moving target instead of aiming at its chest', () => {
-    const { engine, player, cpu } = setup();
-    const spot = findPair(engine, 300);
-    expect(spot).not.toBeNull();
-    cpu.x = spot!.x; cpu.y = spot!.y; cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
-    player.x = spot!.x + 300; player.y = surfaceY(engine, spot!.x + 300); player.onGround = true;
-    player.hp = 10000;
-    player.maxHp = 10000;
-    let maxLeadErr = 0;
-    let sampledEnd: ReturnType<typeof simulateShot> | null = null;
-    for (let i = 0; i < Math.round(3 / DT); i += 1) {
-      // Player walks right at full speed so lead matters.
-      engine.setActionInput(player.id, { moveDir: 1, aimAngle: null, jump: false, fire: false });
-      engine.update(DT);
-      if (cpu.actionWeapon === 'bazooka' && i > 30 && cpu.onGround && !cpu.rope && !cpu.launched) {
-        const chestAim = Math.atan2(player.y - 14 - (cpu.y - 14), player.x - cpu.x);
-        maxLeadErr = Math.max(maxLeadErr, Math.abs(cpu.aimAngle - chestAim));
-        sampledEnd = simulateShot(engine.terrain, cpu.x + Math.cos(cpu.aimAngle) * 18, cpu.y - 14 + Math.sin(cpu.aimAngle) * 18, cpu.aimAngle, 1, 'bazooka', engine.wind, 1.5);
+    // Matched fixtures: identical seed/terrain/positions and the same first
+    // decision tick, differing only in the target's held moveDir — so any aim
+    // difference is velocity prediction, not arc correction or drift. The
+    // player to the right walks right; the lead point sits ahead of his chest.
+    const decisionAim = (moving: boolean) => {
+      const { engine, player, cpu } = setup();
+      // Near-flat pair so the arc search itself barely bends the aim.
+      let spot: { x: number; y: number } | null = null;
+      for (let x = 400; x < 3200; x += 8) {
+        const aY = surfaceY(engine, x);
+        const bY = surfaceY(engine, x + 300);
+        if (Math.abs(aY - bY) <= 15 && engine.terrain.lineOfSight(x, aY - 14, x + 300, bY - 14)) { spot = { x, y: aY }; break; }
       }
-    }
-    // At some decision the aim sits outside the jitter band from the runner's
-    // instantaneous chest line — i.e. aimed ahead of the mover, not at him.
-    // (The arc search also bends aim for terrain, so this is a lead signal,
-    // not an impact guarantee; sampledEnd just proves the arc is simulable.)
-    expect(sampledEnd).not.toBeNull();
-    expect(maxLeadErr).toBeGreaterThan(ACTION.cpuAimJitter);
-    expect(engine.events.some((e) => e.type === 'fire' && e.teamId === 1)).toBe(true);
+      expect(spot).not.toBeNull();
+      cpu.x = spot!.x; cpu.y = spot!.y; cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
+      player.x = spot!.x + 300; player.y = surfaceY(engine, spot!.x + 300); player.onGround = true;
+      player.hp = 10000;
+      player.maxHp = 10000;
+      const chestAim = Math.atan2(player.y - 14 - (cpu.y - 14), player.x - cpu.x);
+      const flightTime = 300 / WEAPONS.bazooka.speedMax;
+      const leadAim = Math.atan2(player.y - 14 - (cpu.y - 14), player.x + (moving ? WORM.walkSpeed : 0) * flightTime - cpu.x);
+      // One tick: the bot's first decision runs with the target's input held.
+      engine.setActionInput(player.id, { moveDir: moving ? 1 : 0, aimAngle: null, jump: false, fire: false });
+      engine.update(DT);
+      const sampledEnd = simulateShot(engine.terrain, cpu.x + Math.cos(cpu.aimAngle) * 18, cpu.y - 14 + Math.sin(cpu.aimAngle) * 18, cpu.aimAngle, 1, 'bazooka', engine.wind, 1.5);
+      return { aim: cpu.aimAngle, chestAim, leadAim, sampledEnd };
+    };
+    const stationary = decisionAim(false);
+    const moving = decisionAim(true);
+    // The sampled trajectory is simulable...
+    expect(moving.sampledEnd.valid).toBe(true);
+    // ...and the moving-target aim shifts from the stationary baseline in the
+    // same rotational direction as the lead shift (into the movement).
+    expect(Math.sign(moving.aim - stationary.aim)).toBe(Math.sign(moving.leadAim - moving.chestAim));
+    expect(Math.abs(moving.aim - stationary.aim)).toBeGreaterThan(0);
   });
 
   test('retreats when hp is low instead of advancing', () => {

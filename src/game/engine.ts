@@ -2061,18 +2061,28 @@ export class GameEngine {
     return team.worms.some((w) => w.alive || (this.actionMode && w.respawnLeft !== null));
   }
 
+  /** Clear a worm's held action input to neutral (death/respawn transition). */
+  private clearHeldActionInput(worm: Worm): void {
+    this.actionInputs.set(worm.id, { moveDir: 0, aimAngle: null, jump: false, fire: false, weapon: 'bazooka', rope: false, reel: 0 });
+    worm.actionFireHeld = false;
+    worm.actionRopeHeld = false;
+  }
+
   /**
    * Shared worm-death resolution (#512). In action mode a death with a life
    * left schedules a parachute respawn instead of removing the worm; in duel
    * mode (and on the last life) it is final. Callers keep their events.
    */
-  private killWorm(worm: Worm, _cause: 'weapon' | 'mob' | 'fall' | 'drown' | 'sudden', sourceTeam: number | null): void {
+  private killWorm(worm: Worm, cause: 'weapon' | 'mob' | 'fall' | 'drown' | 'sudden', sourceTeam: number | null): void {
     worm.rope = null;
     worm.parachuting = false;
     worm.alive = false;
     if (sourceTeam !== null && sourceTeam !== worm.teamId) this.kills[sourceTeam] += 1;
     if (!this.actionMode) {
-      this.checkWipeout();
+      // Mob deaths in duel defer wipeout to the end of the hostile phase
+      // (hostilePhase checks once after every mob acted), so simultaneous
+      // last-worm deaths resolve as a draw instead of first-bite wins.
+      if (cause !== 'mob') this.checkWipeout();
       return;
     }
     worm.lives = Math.max(0, worm.lives - 1);
@@ -2084,7 +2094,7 @@ export class GameEngine {
       worm.rotation = 0;
       worm.launched = false;
       worm.litFuse = null;
-      worm.actionFireHeld = false;
+      this.clearHeldActionInput(worm);
       worm.vest = 0;
       // A worm awaiting respawn is still in play: only wipeout when no life remains.
       return;
@@ -2127,7 +2137,7 @@ export class GameEngine {
         if (!spot) {
           // No safe column found: keep the worm pending for the next tick's retry
           // rather than dropping it inside rock.
-          worm.respawnLeft = 0.1;
+          worm.respawnLeft = ACTION.respawnRetrySeconds;
           continue;
         }
         worm.x = spot.x;
@@ -2147,6 +2157,7 @@ export class GameEngine {
         worm.actionWeapon = 'bazooka';
         worm.actionAmmo = { grenade: WEAPONS.grenade.ammo ?? 0, shotgun: WEAPONS.shotgun.ammo ?? 0 };
         worm.cooldowns = {};
+        this.clearHeldActionInput(worm);
         worm.alive = true;
         this.events.push({ type: 'jump', x: worm.x, y: worm.y, wormId: worm.id });
       }
@@ -3946,7 +3957,7 @@ export class GameEngine {
     worm.actionWeapon = weapon;
 
     // Movement intent: hold standoff, strafe inside it, retreat when hurt.
-    const standoff = weapon === 'shotgun' ? 150 : weapon === 'grenade' ? 320 : 320;
+    const standoff = weapon === 'shotgun' ? ACTION.cpuStandoffShotgun : weapon === 'grenade' ? ACTION.cpuStandoffGrenade : ACTION.cpuStandoffBazooka;
     const toward = Math.sign(dx) as -1 | 1;
     let moveDir: -1 | 0 | 1 = 0;
     if (retreat) {
@@ -3957,7 +3968,7 @@ export class GameEngine {
       brain.strafeDir = 0;
     } else if (this.tick >= brain.strafeUntilTick) {
       brain.strafeDir = (this.rng() < 0.5 ? -1 : 1) as -1 | 1;
-      brain.strafeUntilTick = this.tick + Math.round((0.7 + this.rng() * 0.8) * 60);
+      brain.strafeUntilTick = this.tick + Math.round((ACTION.cpuStrafeBaseSeconds + this.rng() * ACTION.cpuStrafeSpanSeconds) * 60);
       moveDir = brain.strafeDir;
     } else {
       moveDir = brain.strafeDir;
@@ -3969,9 +3980,9 @@ export class GameEngine {
       if (brain.ropeAttachTick < 0) brain.ropeAttachTick = this.tick;
       // Exit rule: recovery rope must not reel forever. Release once the
       // failed-jump window expired and it can stand, on a short rope, or on timeout.
-      const failedExpired = brain.failedJumpTick < 0 || this.tick - brain.failedJumpTick > decisionTicks * 2;
-      const timedOut = this.tick - brain.ropeAttachTick > decisionTicks * 4;
-      if ((failedExpired && (worm.onGround || worm.rope.length < 48)) || timedOut) {
+      const failedExpired = brain.failedJumpTick < 0 || this.tick - brain.failedJumpTick > decisionTicks * ACTION.cpuRopeFailedWindowDecisions;
+      const timedOut = this.tick - brain.ropeAttachTick > decisionTicks * ACTION.cpuRopeTimeoutDecisions;
+      if ((failedExpired && (worm.onGround || worm.rope.length < ACTION.cpuRopeShortLength)) || timedOut) {
         brain.failedJumpTick = -1;
         brain.ropeAttachTick = -1;
         return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: false, reel: 0 };
@@ -3979,7 +3990,7 @@ export class GameEngine {
       return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
     }
     brain.ropeAttachTick = -1;
-    const recentFailedJump = brain.failedJumpTick >= 0 && this.tick - brain.failedJumpTick <= decisionTicks * 2;
+    const recentFailedJump = brain.failedJumpTick >= 0 && this.tick - brain.failedJumpTick <= decisionTicks * ACTION.cpuRopeFailedWindowDecisions;
     if (((blocked || stuck) && !worm.onGround) || (recentFailedJump && !worm.onGround && moveDir !== 0)) {
       brain.ropeAttachTick = this.tick;
       const ropeAngle = Math.atan2(-1, moveDir === 0 ? toward : moveDir);
@@ -4001,7 +4012,7 @@ export class GameEngine {
     let aimAngle = jittered;
     if (weapon === 'bazooka' || weapon === 'grenade') {
       let aimBest = Infinity;
-      for (let off = -0.3; off <= 0.301; off += 0.025) {
+      for (let off = ACTION.cpuAimSearchFrom; off <= ACTION.cpuAimSearchTo; off += ACTION.cpuAimSearchStep) {
         const angle = jittered + off;
         const end = simulateShot(this.terrain, worm.x + Math.cos(angle) * 18, worm.y - 14 + Math.sin(angle) * 18, angle, 1, weapon, this.wind, weapon === 'grenade' ? WEAPONS.grenade.fuse : 1.5);
         const d = Math.hypot(end.x - leadX, end.y - (target.y - 14));

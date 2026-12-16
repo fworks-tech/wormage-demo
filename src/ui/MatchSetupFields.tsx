@@ -135,7 +135,7 @@ function TeamRows({ settings, onChange }: SectionProps) {
                 onChange({ ...settings, teamNames: next });
               }}
             />
-            {override && (
+            {!settings.actionMode && override && (
               <button
                 type="button"
                 className="ghost-btn"
