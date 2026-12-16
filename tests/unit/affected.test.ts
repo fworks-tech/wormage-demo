@@ -16,6 +16,7 @@ test('a docs-only change runs no tests', () => {
 
 test('a narrow UI change runs only the specs that can reach it', () => {
   expect(selection(['src/ui/MatchSetupFields.tsx']).e2e).toEqual([
+    'tests/action.spec.ts',
     'tests/menu.spec.ts',
     'tests/player-facing-text.spec.ts',
     'tests/settings.spec.ts',
@@ -233,4 +234,6 @@ test('replay lambda and action HUD map to their action regressions', () => {
   expect(selection(['infra/lambda/replay.js']).unit).toContain('tests/unit/actionReplay.test.ts');
   expect(selection(['infra/lambda/replay.js']).unit).toContain('tests/unit/lambdaReplay.test.ts');
   expect(selection(['src/ui/actionHud.ts']).unit).toEqual(['tests/unit/actionHud.test.ts']);
+  expect(selection(['src/ui/actionHud.ts']).e2e).toEqual(['tests/action.spec.ts']);
+  expect(selection(['src/ui/MatchSetupFields.tsx']).e2e).toContain('tests/action.spec.ts');
 });

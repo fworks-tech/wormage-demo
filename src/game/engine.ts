@@ -251,6 +251,7 @@ export class GameEngine {
     lastX: number;
     stuckSinceTick: number;
     failedJumpTick: number;
+    ropeAttachTick: number;
   }>();
 
   constructor(config: MatchConfig) {
@@ -3867,6 +3868,7 @@ export class GameEngine {
         lastX: worm.x,
         stuckSinceTick: -1,
         failedJumpTick: -1,
+        ropeAttachTick: -1,
       };
       this.actionCpuBrain.set(worm.id, brain);
     }
@@ -3962,11 +3964,24 @@ export class GameEngine {
     }
     const blocked = moveDir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + moveDir * 30, worm.y - 12);
 
+    const decisionTicks = Math.round(ACTION.cpuDecisionSeconds * 60);
     if (worm.rope) {
+      if (brain.ropeAttachTick < 0) brain.ropeAttachTick = this.tick;
+      // Exit rule: recovery rope must not reel forever. Release once the
+      // failed-jump window expired and it can stand, on a short rope, or on timeout.
+      const failedExpired = brain.failedJumpTick < 0 || this.tick - brain.failedJumpTick > decisionTicks * 2;
+      const timedOut = this.tick - brain.ropeAttachTick > decisionTicks * 4;
+      if ((failedExpired && (worm.onGround || worm.rope.length < 48)) || timedOut) {
+        brain.failedJumpTick = -1;
+        brain.ropeAttachTick = -1;
+        return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: false, reel: 0 };
+      }
       return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
     }
-    const recentFailedJump = brain.failedJumpTick >= 0 && this.tick - brain.failedJumpTick <= Math.round(ACTION.cpuDecisionSeconds * 60) * 2;
+    brain.ropeAttachTick = -1;
+    const recentFailedJump = brain.failedJumpTick >= 0 && this.tick - brain.failedJumpTick <= decisionTicks * 2;
     if (((blocked || stuck) && !worm.onGround) || (recentFailedJump && !worm.onGround && moveDir !== 0)) {
+      brain.ropeAttachTick = this.tick;
       const ropeAngle = Math.atan2(-1, moveDir === 0 ? toward : moveDir);
       return { moveDir, aimAngle: ropeAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
     }

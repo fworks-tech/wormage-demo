@@ -153,6 +153,14 @@ describe('continuous CPU bot (#508)', () => {
     const firstChange = angles.findIndex((a, i) => i > 0 && a !== angles[0]);
     expect(firstChange).toBeGreaterThan(0);
     expect(angles.slice(0, firstChange).every((a) => a === angles[0])).toBe(true);
+    // Spacing: changes land ~one decision apart (first decision may be
+    // immediate), never on consecutive ticks.
+    const changeIdx = angles.flatMap((a, i) => (i > 0 && a !== angles[i - 1] ? [i] : []));
+    const cadence = Math.round(ACTION.cpuDecisionSeconds * 60);
+    for (let k = 1; k < changeIdx.length; k += 1) {
+      expect(Math.abs(changeIdx[k] - changeIdx[k - 1] - cadence)).toBeLessThanOrEqual(3);
+    }
+    if (changeIdx.length > 1) expect(changeIdx[0]).toBeLessThanOrEqual(cadence + 3);
   });
 
   test('ignores the duel difficulty setting in action mode', () => {

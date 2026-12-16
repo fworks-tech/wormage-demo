@@ -108,6 +108,9 @@ export function GameView({
   const hudAimRef = useRef<number | null>(null);
   /** Action HUD rope state (#517): held toggle + reel direction. */
   const hudRopeRef = useRef(false);
+  /** Fresh HUD rope click not yet submitted to the engine; stale-clear must not eat it. */
+  const hudRopePendingRef = useRef(false);
+  const prevParachuteRef = useRef<{ id: string | null; parachuting: boolean }>({ id: null, parachuting: false });
   const hudReelRef = useRef<-1 | 0 | 1>(0);
   const lastUiPush = useRef(0);
   const accumulator = useRef(0);
@@ -449,8 +452,12 @@ export function GameView({
             // driven continuously; turn ownership and phases do not apply.
             const playerWorm = engine.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
             if (playerWorm) {
-              if (playerWorm.parachuting) actionWeaponRef.current = 'bazooka';
-              if (!playerWorm.rope && !keysRef.current.has(keymap.rope)) hudRopeRef.current = false;
+              // Reset weapon once when a (re)spawn descent begins, not every
+              // tick, so a mid-descent selection is not overridden.
+              const prevPara = prevParachuteRef.current;
+              if (playerWorm.parachuting && (prevPara.id !== playerWorm.id || !prevPara.parachuting)) actionWeaponRef.current = 'bazooka';
+              prevParachuteRef.current = { id: playerWorm.id, parachuting: playerWorm.parachuting };
+              if (!hudRopePendingRef.current && !playerWorm.rope && !keysRef.current.has(keymap.rope)) hudRopeRef.current = false;
               const hudDir = hudMoveRef.current;
               const moveDir = (hudDir !== 0 ? hudDir : held('left') ? -1 : held('right') ? 1 : 0) as -1 | 0 | 1;
               // Reproject the stored client point: the camera moves as the
@@ -471,6 +478,8 @@ export function GameView({
               });
               prevActionJumpRef.current = jumpHeld;
               hudJumpQueuedRef.current = false;
+              // Fresh HUD request has now been submitted once; stale-clear may resume.
+              hudRopePendingRef.current = false;
             }
           } else if (!engine.teams[engine.activeTeam].isAi && localOwnsTurn) {
             if (engine.phase === 'aim' || engine.retreatActive) {
@@ -1165,7 +1174,7 @@ export function GameView({
           }}
           onAimStop={() => { if (online) { const e = engineRef.current; if (e?.activeWorm) e.record({ type: 'aimAt', angle: e.activeWorm.aimAngle }); } }}
           onJump={() => { if (engineRef.current?.actionMode) { hudJumpQueuedRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'jump' }); else e.jump(); }}
-          onRope={() => { if (engineRef.current?.actionMode) { const e = engineRef.current; const w = e?.teams.find((t) => !t.isAi)?.worms.find((x) => x.alive); hudRopeRef.current = w ? !w.rope : !hudRopeRef.current; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
+          onRope={() => { if (engineRef.current?.actionMode) { const e = engineRef.current; const w = e?.teams.find((t) => !t.isAi)?.worms.find((x) => x.alive); hudRopeRef.current = w ? !w.rope : !hudRopeRef.current; hudRopePendingRef.current = hudRopeRef.current && !!w && !w.rope; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
           onReel={(dir) => { if (engineRef.current?.actionMode) { hudReelRef.current = dir; return; } if (isMyTurnRef.current) engineRef.current?.recordReel(dir); }}
           onChargeStart={() => { if (engineRef.current?.actionMode) { hudFireRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'startCharge' }); else e.startCharge(); }}
           onChargeEnd={() => { if (engineRef.current?.actionMode) { hudFireRef.current = false; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) { if (e.charging) { e.recordShotState(); e.record({ type: 'releaseCharge' }); } } else e.releaseCharge(); }}
