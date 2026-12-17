@@ -65,6 +65,48 @@ describe('action lives, vest and parachute respawn (#512)', () => {
     expect(player.respawnLeft).toBeNull();
   });
 
+  test('held input submitted on the revival tick is cleared, fresh input then fires', () => {
+    const { engine, player } = setup();
+    const blast = (engine as unknown as {
+      blast(x: number, y: number, damage: number, radius: number, terrainRadius: number, source: number | null, kind: 'explosion'): void;
+    }).blast.bind(engine);
+    blast(player.x, player.y - 13, 500, 90, 0, 1, 'explosion');
+    expect(player.alive).toBe(false);
+    expect(player.respawnLeft).not.toBeNull();
+
+    // Held fire/move/rope every tick, including the tick respawnLeft crosses
+    // zero: stepRespawns must clear it before the revived worm acts.
+    const held = { moveDir: 1 as const, aimAngle: -0.4, jump: false, fire: true, weapon: 'shotgun' as const, rope: true, reel: 0 as const };
+    let guard = 0;
+    while (!player.alive && guard < 600) {
+      engine.setActionInput(player.id, held);
+      engine.update(DT);
+      guard += 1;
+    }
+    expect(player.alive).toBe(true);
+    expect(player.parachuting).toBe(true);
+    expect(engine.events.filter((e) => e.type === 'fire' && e.teamId === 0)).toHaveLength(0);
+    expect(engine.projectilesInFlight.filter((p) => p.shooterId === player.id)).toHaveLength(0);
+    expect(player.actionAmmo?.shotgun).toBeGreaterThan(0);
+    expect(player.rope).toBeNull();
+    expect(player.vx).toBe(0);
+
+    // The stored input stays neutral: one more tick without submitting must
+    // not move the worm sideways (still parachuting, straight down).
+    const reviveX = player.x;
+    engine.update(DT);
+    expect(player.x).toBe(reviveX);
+    expect(engine.projectilesInFlight.filter((p) => p.shooterId === player.id)).toHaveLength(0);
+
+    // Fresh input on the revived worm takes effect immediately.
+    const ammoBefore = player.actionAmmo?.shotgun ?? 0;
+    engine.setActionInput(player.id, { moveDir: 0, aimAngle: -0.4, jump: false, fire: true, weapon: 'shotgun' });
+    engine.update(DT);
+    expect(engine.events.filter((e) => e.type === 'fire' && e.teamId === 0)).toHaveLength(1);
+    expect(player.actionAmmo?.shotgun).toBe(ammoBefore - 1);
+    expect(player.cooldowns?.shotgun ?? 0).toBeGreaterThan(0);
+  });
+
   test('second death ends the match and credits the killer', () => {
     const { engine, player } = setup();
     const blast = (engine as unknown as {

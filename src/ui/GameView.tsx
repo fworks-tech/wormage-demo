@@ -116,6 +116,8 @@ export function GameView({
   const hudReelRef = useRef<-1 | 0 | 1>(0);
   const lastUiPush = useRef(0);
   const accumulator = useRef(0);
+  /** Observation-only tick counter for E2E pause proofs; increments even while paused. */
+  const loopCountRef = useRef(0);
   const dragRef = useRef<{ active: boolean; moved: boolean; startX: number; startY: number }>({
     active: false,
     moved: false,
@@ -381,6 +383,7 @@ export function GameView({
       (window as unknown as { __WORMAGE__?: unknown }).__WORMAGE__ = {
         engine,
         snapshot: () => engine.snapshot(),
+        loopCount: () => loopCountRef.current,
         ...(new URLSearchParams(window.location.search).get('debug') === '1'
           ? {
               debugLog: () => engine.debugLog,
@@ -407,6 +410,7 @@ export function GameView({
     };
 
     const tick = () => {
+      loopCountRef.current += 1;
       const renderer = rendererRef.current;
       if (!renderer) return;
       // Gameover must be handled even while a handoff freezes the simulation.

@@ -893,6 +893,9 @@ async function postOnlineMatch(event, ddbClient = ddb, authenticatedPlayerId) {
   for (const k of ['turnSeconds', 'wind', 'difficulty', 'map', 'mode', 'loadout', 'actionMode', 'wormsPerTeam', 'teamCount', 'teamNames', 'seed']) {
     if (settings[k] !== undefined) cleanSettings[k] = settings[k];
   }
+  // Online boundary: Action is local-only (browsers force Duel online), so a
+  // stored room must never carry actionMode:true into replay.
+  cleanSettings.actionMode = false;
 
   for (let attempt = 0; attempt < 8; attempt++) {
     const code = generateOnlineCode();

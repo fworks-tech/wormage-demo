@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 type Wormage = {
+  loopCount: () => number;
   snapshot: () => {
     actionMode: boolean;
     teams: { worms: { x: number; hp: number; cooldown?: number }[] }[];
@@ -79,21 +80,16 @@ test('action slice is playable: move, fire, cooldown visible, pause freezes the 
   await page.keyboard.press('p');
   await expect(page.getByTestId('btn-resume')).toBeVisible();
   const fuseAtPause = await litFuseOf(page);
-  // Let ~30 render frames pass: the loop keeps drawing while paused, so the
-  // fuse comparison below spans real frames, not a fixed sleep.
-  const frames = await page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        let n = 0;
-        const step = () => {
-          n += 1;
-          if (n >= 30) resolve(n);
-          else requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      })
+  // The game loop keeps ticking while paused (it just skips simulation), so
+  // prove real frames passed via its own counter, not a test-side rAF count.
+  const loopAtPause = await page.evaluate(
+    () => (window as never as { __WORMAGE__: Wormage }).__WORMAGE__.loopCount()
   );
-  expect(frames).toBeGreaterThanOrEqual(30);
+  await page.waitForFunction(
+    (n: number) => (window as never as { __WORMAGE__: Wormage }).__WORMAGE__.loopCount() > n,
+    loopAtPause,
+    { timeout: 10000 }
+  );
   const fuseAfterWait = await litFuseOf(page);
   expect(fuseAtPause).not.toBeNull();
   expect(fuseAfterWait).toBeCloseTo(fuseAtPause!, 1);

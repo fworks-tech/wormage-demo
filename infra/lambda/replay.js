@@ -21,7 +21,10 @@ function matchConfig(match) {
     map: settings.map || 'island',
     mode: settings.mode || 'deathmatch',
     loadout: settings.loadout || 'default',
-    actionMode: settings.actionMode === true,
+    // Online replay is Duel-only: force false even for legacy stored rooms
+    // that predate admission normalization (replayActionMatch takes an
+    // explicit config and is unaffected).
+    actionMode: false,
     hotseat: true,
     teamCount: 2,
     teamNames: Array.isArray(settings.teamNames) ? settings.teamNames : undefined,
