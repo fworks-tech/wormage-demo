@@ -81,12 +81,13 @@ test('action slice is playable: move, fire, cooldown visible, pause freezes the 
   await expect(page.getByTestId('btn-resume')).toBeVisible();
   const fuseAtPause = await litFuseOf(page);
   // The game loop keeps ticking while paused (it just skips simulation), so
-  // prove real frames passed via its own counter, not a test-side rAF count.
+  // prove a multi-tick window of real frames passed via its own counter, not
+  // a test-side rAF count or a single extra tick.
   const loopAtPause = await page.evaluate(
     () => (window as never as { __WORMAGE__: Wormage }).__WORMAGE__.loopCount()
   );
   await page.waitForFunction(
-    (n: number) => (window as never as { __WORMAGE__: Wormage }).__WORMAGE__.loopCount() > n,
+    (n: number) => (window as never as { __WORMAGE__: Wormage }).__WORMAGE__.loopCount() >= n + 30,
     loopAtPause,
     { timeout: 10000 }
   );

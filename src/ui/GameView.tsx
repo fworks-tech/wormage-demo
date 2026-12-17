@@ -350,6 +350,11 @@ export function GameView({
       (max, entry) => Math.max(max, typeof entry.engineTick === 'number' ? entry.engineTick : (typeof entry.tick === 'number' ? entry.tick : 0)),
       0,
     );
+    // Mirror MatchSetupFields: Action runs only when available on this device,
+    // so the coarse-pointer fallback must not force the 1-human Action shape.
+    const coarsePointer =
+      typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    const effectiveAction = !online && settings.actionMode === true && !coarsePointer;
     const engine = replayEntries.length > 0
       ? replayActions(matchData as OnlineMatch, replayEntries as Parameters<typeof replayActions>[1], replayStop)
       : new GameEngine({
@@ -361,9 +366,9 @@ export function GameView({
       map: (serverSettings?.map as GameSettings['map']) ?? (online ? undefined : urlMapRef.current) ?? settings.map ?? 'island',
       mode: (serverSettings?.mode as GameSettings['mode']) ?? settings.mode ?? 'deathmatch',
       loadout: (serverSettings?.loadout as GameSettings['loadout']) ?? settings.loadout ?? 'default',
-      actionMode: online ? false : settings.actionMode === true && !(typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches),
-      hotseat: online ? true : settings.actionMode === true ? false : settings.hotseat ?? false,
-      humanCount: online ? 2 : settings.actionMode === true ? 1 : settings.humanCount,
+      actionMode: effectiveAction,
+      hotseat: online ? true : effectiveAction ? false : settings.hotseat ?? false,
+      humanCount: online ? 2 : effectiveAction ? 1 : settings.humanCount,
       cpuProfile: online ? undefined : settings.cpuProfile,
       cpuProfiles: online ? undefined : settings.cpuProfiles,
       teamCount: online ? 2 : settings.teamCount ?? 2,
