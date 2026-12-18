@@ -2439,6 +2439,21 @@ test('postOnlineMatch creates a match with a 6-char code and link', async () => 
   assert.equal(b.match.players[0].playerId, 'p1');
 });
 
+test('postOnlineMatch forces Duel at the online boundary (actionMode normalized)', async () => {
+  const ddb = makeMockDdb();
+  const r = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, {
+    playerId: 'p1', playerName: 'Alice',
+    settings: { seed: 42, actionMode: true },
+  }), ddb);
+  assert.equal(r.statusCode, 201);
+  const b = JSON.parse(r.body);
+  assert.equal(b.match.settings.actionMode, false);
+  // Stored room also persists normalized, and online replay config forces
+  // Duel even for a legacy room that predates admission normalization.
+  assert.equal(matchConfig({ settings: { actionMode: true } }).actionMode, false);
+  assert.equal(matchConfig(b.match).actionMode, false);
+});
+
 test('joinOnlineMatch adds second player and marks ready', async () => {
   const ddb = makeMockDdb();
   const c = await L.postOnlineMatch(ev('POST', '/api/matches/online', {}, { playerId: 'p1', playerName: 'Alice' }), ddb);

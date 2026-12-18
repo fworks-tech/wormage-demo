@@ -106,8 +106,18 @@ export function GameView({
   const hudFireRef = useRef(false);
   const hudJumpQueuedRef = useRef(false);
   const hudAimRef = useRef<number | null>(null);
+  /** Action HUD rope state (#517): held toggle + reel direction. */
+  const hudRopeRef = useRef(false);
+  /** Fresh HUD rope click not yet submitted to the engine; stale-clear must not eat it. */
+  const hudRopePendingRef = useRef(false);
+  const prevParachuteRef = useRef<{ id: string | null; parachuting: boolean }>({ id: null, parachuting: false });
+  /** Action mode: worm driven last tick, so a control change can neutralise its held input. */
+  const controlledWormIdRef = useRef<string | null>(null);
+  const hudReelRef = useRef<-1 | 0 | 1>(0);
   const lastUiPush = useRef(0);
   const accumulator = useRef(0);
+  /** Observation-only tick counter for E2E pause proofs; increments even while paused. */
+  const loopCountRef = useRef(0);
   const dragRef = useRef<{ active: boolean; moved: boolean; startX: number; startY: number }>({
     active: false,
     moved: false,
@@ -340,6 +350,11 @@ export function GameView({
       (max, entry) => Math.max(max, typeof entry.engineTick === 'number' ? entry.engineTick : (typeof entry.tick === 'number' ? entry.tick : 0)),
       0,
     );
+    // Mirror MatchSetupFields: Action runs only when available on this device,
+    // so the coarse-pointer fallback must not force the 1-human Action shape.
+    const coarsePointer =
+      typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    const effectiveAction = !online && settings.actionMode === true && !coarsePointer;
     const engine = replayEntries.length > 0
       ? replayActions(matchData as OnlineMatch, replayEntries as Parameters<typeof replayActions>[1], replayStop)
       : new GameEngine({
@@ -351,9 +366,9 @@ export function GameView({
       map: (serverSettings?.map as GameSettings['map']) ?? (online ? undefined : urlMapRef.current) ?? settings.map ?? 'island',
       mode: (serverSettings?.mode as GameSettings['mode']) ?? settings.mode ?? 'deathmatch',
       loadout: (serverSettings?.loadout as GameSettings['loadout']) ?? settings.loadout ?? 'default',
-      actionMode: online ? false : settings.actionMode === true,
-      hotseat: online ? true : settings.hotseat ?? false,
-      humanCount: online ? 2 : settings.humanCount,
+      actionMode: effectiveAction,
+      hotseat: online ? true : effectiveAction ? false : settings.hotseat ?? false,
+      humanCount: online ? 2 : effectiveAction ? 1 : settings.humanCount,
       cpuProfile: online ? undefined : settings.cpuProfile,
       cpuProfiles: online ? undefined : settings.cpuProfiles,
       teamCount: online ? 2 : settings.teamCount ?? 2,
@@ -373,6 +388,7 @@ export function GameView({
       (window as unknown as { __WORMAGE__?: unknown }).__WORMAGE__ = {
         engine,
         snapshot: () => engine.snapshot(),
+        loopCount: () => loopCountRef.current,
         ...(new URLSearchParams(window.location.search).get('debug') === '1'
           ? {
               debugLog: () => engine.debugLog,
@@ -399,6 +415,7 @@ export function GameView({
     };
 
     const tick = () => {
+      loopCountRef.current += 1;
       const renderer = rendererRef.current;
       if (!renderer) return;
       // Gameover must be handled even while a handoff freezes the simulation.
@@ -445,7 +462,21 @@ export function GameView({
             // Real-time slice (#509): the local player's first living worm is
             // driven continuously; turn ownership and phases do not apply.
             const playerWorm = engine.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
+            // Control changed (death/respawn/selection): release the previous
+            // worm's held input so the engine stops walking/firing it and the
+            // replay log records the release.
+            if (controlledWormIdRef.current && controlledWormIdRef.current !== playerWorm?.id) {
+              engine.setActionInput(controlledWormIdRef.current, { moveDir: 0, aimAngle: null, jump: false, fire: false, weapon: 'bazooka', rope: false, reel: 0 });
+              controlledWormIdRef.current = null;
+            }
             if (playerWorm) {
+              controlledWormIdRef.current = playerWorm.id;
+              // Reset weapon once when a (re)spawn descent begins, not every
+              // tick, so a mid-descent selection is not overridden.
+              const prevPara = prevParachuteRef.current;
+              if (playerWorm.parachuting && (prevPara.id !== playerWorm.id || !prevPara.parachuting)) actionWeaponRef.current = 'bazooka';
+              prevParachuteRef.current = { id: playerWorm.id, parachuting: playerWorm.parachuting };
+              if (!hudRopePendingRef.current && !playerWorm.rope && !keysRef.current.has(keymap.rope)) hudRopeRef.current = false;
               const hudDir = hudMoveRef.current;
               const moveDir = (hudDir !== 0 ? hudDir : held('left') ? -1 : held('right') ? 1 : 0) as -1 | 0 | 1;
               // Reproject the stored client point: the camera moves as the
@@ -454,15 +485,20 @@ export function GameView({
               const aim = client ? renderer.toWorld(client.x, client.y) : null;
               if (aim) renderer.setAimPoint(aim.x, aim.y);
               const jumpHeld = keysRef.current.has(keymap.jump);
+              const reelHeld = (held('aimUp') ? -1 : held('aimDown') ? 1 : 0) as -1 | 0 | 1;
               engine.setActionInput(playerWorm.id, {
                 moveDir,
                 aimAngle: aim ? Math.atan2(aim.y - (playerWorm.y - 14), aim.x - playerWorm.x) : hudAimRef.current,
                 jump: (jumpHeld && !prevActionJumpRef.current) || hudJumpQueuedRef.current,
                 fire: keysRef.current.has(keymap.fire) || hudFireRef.current,
                 weapon: actionWeaponRef.current,
+                rope: keysRef.current.has(keymap.rope) || hudRopeRef.current,
+                reel: hudReelRef.current !== 0 ? hudReelRef.current : reelHeld,
               });
               prevActionJumpRef.current = jumpHeld;
               hudJumpQueuedRef.current = false;
+              // Fresh HUD request has now been submitted once; stale-clear may resume.
+              hudRopePendingRef.current = false;
             }
           } else if (!engine.teams[engine.activeTeam].isAi && localOwnsTurn) {
             if (engine.phase === 'aim' || engine.retreatActive) {
@@ -833,7 +869,9 @@ export function GameView({
         return;
       }
       if (pausedRef.current) {
-        if (e.code === 'Enter' || e.code === 'Space') {
+        // Held fire auto-repeats keydown (e.g. Space held while Esc pauses);
+        // only a fresh press resumes, never the repeat stream (#510).
+        if (!e.repeat && (e.code === 'Enter' || e.code === 'Space')) {
           e.preventDefault();
           setPause(false);
         }
@@ -860,6 +898,7 @@ export function GameView({
         return;
       }
       if (e.code === keys.rope) {
+        if (engine.actionMode) { keysRef.current.add(e.code); return; }
         if (!e.repeat && !snap.teams[snap.activeTeam]?.isAi) { if (online) engine.record({ type: 'rope' }); else engine.useRope(); }
         return;
       }
@@ -1154,8 +1193,8 @@ export function GameView({
           }}
           onAimStop={() => { if (online) { const e = engineRef.current; if (e?.activeWorm) e.record({ type: 'aimAt', angle: e.activeWorm.aimAngle }); } }}
           onJump={() => { if (engineRef.current?.actionMode) { hudJumpQueuedRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'jump' }); else e.jump(); }}
-          onRope={() => { if (engineRef.current?.actionMode) return; if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
-          onReel={(dir) => { if (engineRef.current?.actionMode) return; if (isMyTurnRef.current) engineRef.current?.recordReel(dir); }}
+          onRope={() => { if (engineRef.current?.actionMode) { const e = engineRef.current; const w = e?.teams.find((t) => !t.isAi)?.worms.find((x) => x.alive); hudRopeRef.current = w ? !w.rope : !hudRopeRef.current; hudRopePendingRef.current = hudRopeRef.current && !!w && !w.rope; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'rope' }); else e.useRope(); }}
+          onReel={(dir) => { if (engineRef.current?.actionMode) { hudReelRef.current = dir; return; } if (isMyTurnRef.current) engineRef.current?.recordReel(dir); }}
           onChargeStart={() => { if (engineRef.current?.actionMode) { hudFireRef.current = true; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) e.record({ type: 'startCharge' }); else e.startCharge(); }}
           onChargeEnd={() => { if (engineRef.current?.actionMode) { hudFireRef.current = false; return; } if (!isMyTurnRef.current) return; const e = engineRef.current; if (!e) return; if (online) { if (e.charging) { e.recordShotState(); e.record({ type: 'releaseCharge' }); } } else e.releaseCharge(); }}
           onChargeCancel={() => { if (engineRef.current?.actionMode) { hudFireRef.current = false; return; } engineRef.current?.cancelCharge(); }}

@@ -107,7 +107,7 @@ function MapPicker({ map, onPick }: { map: MapId; onPick: (map: MapId) => void }
   );
 }
 
-function TeamRows({ settings, onChange }: SectionProps) {
+function TeamRows({ settings, onChange, effectiveAction }: SectionProps & { effectiveAction: boolean }) {
   const teamCount = settings.teamCount ?? 2;
   const humans = humanCountFor({ ...settings, teamCount });
   const globalProfile = settings.cpuProfile ?? 'textbook';
@@ -135,7 +135,7 @@ function TeamRows({ settings, onChange }: SectionProps) {
                 onChange({ ...settings, teamNames: next });
               }}
             />
-            {override && (
+            {!effectiveAction && override && (
               <button
                 type="button"
                 className="ghost-btn"
@@ -157,7 +157,7 @@ function TeamRows({ settings, onChange }: SectionProps) {
   );
 }
 
-function MatchAdvancedFields({ settings, onChange }: SectionProps) {
+function MatchAdvancedFields({ settings, onChange, effectiveAction }: SectionProps & { effectiveAction: boolean }) {
   const teamCount = settings.teamCount ?? 2;
   return (
     <details className="setup-advanced">
@@ -221,7 +221,7 @@ function MatchAdvancedFields({ settings, onChange }: SectionProps) {
       <section className="setup-section">
         <h3>Team names</h3>
         <p className="muted small">Leave blank to use the default names.</p>
-        <TeamRows settings={settings} onChange={onChange} />
+        <TeamRows settings={settings} onChange={onChange} effectiveAction={effectiveAction} />
       </section>
     </details>
   );
@@ -231,41 +231,71 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
   const teamCount = settings.teamCount ?? 2;
   const humans = humanCountFor({ ...settings, teamCount });
   const mode = MODES.find((entry) => entry.value === (settings.mode ?? 'deathmatch')) ?? MODES[0];
+  // Action is desktop-first (#510): hide the entry on coarse pointers instead
+  // of shipping half-broken touch controls for the mode.
+  const coarsePointer =
+    typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+  const actionAvailable = !coarsePointer;
+  // The match only actually runs Action when available (GameView forces Duel
+  // on coarse pointers); gate profile/opponent controls on that, not the
+  // stored flag, so saved profiles stay visible/editable on touch devices.
+  const effectiveAction = settings.actionMode === true && actionAvailable;
 
   return (
     <div className="match-setup">
       {/* Primary choices: always visible */}
       <section className="setup-section" aria-labelledby="setup-opponent">
         <h3 id="setup-opponent">Opponent</h3>
-        <Segmented
-          name="humans"
-          value={humans}
-          options={[
-            { value: 1, label: 'vs CPU', hint: 'You play against the computer.' },
-            { value: 2, label: 'Shared device', hint: 'Two players take turns on this device.' },
-          ]}
-          onChange={(count) => onChange({ ...settings, humanCount: count, hotseat: count === 2 })}
-        />
-        <p className="muted small">{teamMixLabel(humans, teamCount)}</p>
+        {effectiveAction ? (
+          <p className="muted small" data-testid="action-opponent-note">
+            Action is single-player vs CPU opponents.
+          </p>
+        ) : (
+          <>
+            <Segmented
+              name="humans"
+              value={humans}
+              options={[
+                { value: 1, label: 'vs CPU', hint: 'You play against the computer.' },
+                { value: 2, label: 'Shared device', hint: 'Two players take turns on this device.' },
+              ]}
+              onChange={(count) => onChange({ ...settings, humanCount: count, hotseat: count === 2 })}
+            />
+            <p className="muted small">{teamMixLabel(humans, teamCount)}</p>
+          </>
+        )}
       </section>
 
-      {humans < teamCount && <CpuFields settings={settings} onChange={onChange} />}
+      {/* In action mode the opponent is always the CPU and
+          the player controls one worm: hide difficulty/profiles and lock the
+          opponent picker to vs CPU (#510). */}
+      {!effectiveAction && humans < teamCount && <CpuFields settings={settings} onChange={onChange} />}
+      {effectiveAction && (
+        <section className="setup-section" aria-labelledby="setup-cpu-style">
+          <h3 id="setup-cpu-style">CPU</h3>
+          <p className="muted small" data-testid="action-cpu-note">
+            Real-time CPU opponents, no difficulty setting. You control a single worm.
+          </p>
+        </section>
+      )}
 
-      <section className="setup-section" aria-labelledby="setup-style-game">
-        <h3 id="setup-style-game">Game style</h3>
-        <Segmented<'duel' | 'action'>
-          name="game-style"
-          value={settings.actionMode ? 'action' : 'duel'}
-          options={[
-            { value: 'duel', label: 'Duel', hint: 'Turn-based artillery duel.' },
-            { value: 'action', label: 'Action', hint: 'Real-time mode (prototype in development, #492).' },
-          ]}
-          onChange={(value) => onChange({ ...settings, actionMode: value === 'action' })}
-        />
-        <p className="muted small" data-testid="game-style-note">
-          {settings.actionMode ? 'Action style selected — real-time play arrives with the action-mode slices (#492).' : 'Turn-based duel.'}
-        </p>
-      </section>
+      {(actionAvailable || settings.actionMode) && (
+        <section className="setup-section" aria-labelledby="setup-style-game">
+          <h3 id="setup-style-game">Game style</h3>
+          <Segmented<'duel' | 'action'>
+            name="game-style"
+            value={effectiveAction ? 'action' : 'duel'}
+            options={[
+              { value: 'duel', label: 'Duel', hint: 'Turn-based artillery duel.' },
+              ...(actionAvailable ? [{ value: 'action', label: 'Action', hint: 'Real-time action: one worm vs CPU opponents.' } as const] : []),
+            ]}
+            onChange={(value) => onChange(value === 'action' ? { ...settings, actionMode: true, hotseat: false, humanCount: 1 } : { ...settings, actionMode: false })}
+          />
+          <p className="muted small" data-testid="game-style-note">
+            {effectiveAction ? 'Action selected — real-time play, one worm against CPU opponents.' : 'Turn-based duel.'}
+          </p>
+        </section>
+      )}
 
       <section className="setup-section" aria-labelledby="setup-mode">
         <h3 id="setup-mode">Mode</h3>
@@ -280,7 +310,7 @@ export function MatchSetupFields({ settings, onChange }: SectionProps) {
 
       <MapPicker map={settings.map ?? 'island'} onPick={(map) => onChange({ ...settings, map })} />
 
-      <MatchAdvancedFields settings={settings} onChange={onChange} />
+      <MatchAdvancedFields settings={settings} onChange={onChange} effectiveAction={effectiveAction} />
     </div>
   );
 }

@@ -37,6 +37,18 @@ export interface ActionLogEntry {
   action: GameAction;
 }
 
+/**
+ * One recorded continuous input (#511): the tick it becomes held, the worm
+ * it drives, and the full held state. Logged change-only, so a replay
+ * re-applies entries at their tick and the held state persists between
+ * them. CPU inputs are never logged: the bot regenerates from the seed.
+ */
+export interface ActionInputLogEntry {
+  tick: number;
+  wormId: string;
+  input: ActionInput;
+}
+
 export interface GameSettings {
   turnSeconds: number;
   wind: WindSetting;
@@ -158,6 +170,16 @@ export interface Worm {
   /** Lit grenade fuse held in hand (s left); null when not cooking. */
   litFuse?: number | null;
   actionFireHeld?: boolean;
+  /** Rope key held last action tick, for rising-edge attach (#517). */
+  actionRopeHeld?: boolean;
+  /** Action lives left, counting the current life (#512); duel worms carry one. */
+  lives: number;
+  /** Seconds until a scheduled parachute respawn; null when none is pending. */
+  respawnLeft: number | null;
+  /** True while descending by parachute after a respawn. */
+  parachuting: boolean;
+  /** Vest durability left (action only); each plate adds ACTION.plateDurability. */
+  vest: number;
 }
 
 /** Per-tick input for one worm in action mode (#509); sampled every fixed step. */
@@ -167,6 +189,10 @@ export interface ActionInput {
   jump: boolean;
   fire: boolean;
   weapon?: WeaponId;
+  /** Rope held (#517): engine toggles attach on the rising edge, release when held low. */
+  rope?: boolean;
+  /** Reel while roped (#517): -1 in, 1 out, 0 keep. */
+  reel?: -1 | 0 | 1;
 }
 
 export interface Team {
@@ -232,6 +258,12 @@ export interface WormSnapshot {
   cooldown?: number;
   /** Action mode: this worm's finite ammo. */
   actionAmmo?: Partial<Record<WeaponId, number>>;
+  /** Action mode: lives left, counting the current life (#512). */
+  lives?: number;
+  /** Action mode: vest durability left (#512). */
+  vest?: number;
+  /** Action mode: per-weapon cooldowns left (s) for the HUD bars (#510). */
+  cooldowns?: Partial<Record<WeaponId, number>>;
 }
 
 export interface TeamSnapshot {
@@ -290,7 +322,7 @@ export interface GameSnapshot {
   ropeAttached: boolean;
   /** Shortest lit fuse among projectiles in flight, or null. */
   fuseLeft: number | null;
-  loot: { x: number; y: number; kind: 'ammo' | 'mine' | 'secret'; armed: boolean; fuse: number }[];
+  loot: { x: number; y: number; kind: 'ammo' | 'mine' | 'secret' | 'plate'; armed: boolean; fuse: number }[];
   mobs: { x: number; y: number; hp: number }[];
   /** Water level used for drowning checks. */
   waterLevel: number;

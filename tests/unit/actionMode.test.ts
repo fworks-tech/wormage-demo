@@ -124,7 +124,11 @@ describe('action mode continuous loop (#509)', () => {
     cpu.x = spot! + 200; cpu.y = surfaceY(engine, spot! + 200); cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
     engine.events.splice(0);
     step(engine, 1, { ...idle }, player.id);
-    expect(fireEvents(engine, 1)).toHaveLength(1);
+    // The #508 bot may swap weapons as range closes; the cooldown contract is
+    // per weapon: no second bazooka within its 1.5s cooldown.
+    const bazookaFires = fireEvents(engine, 1).filter((e) => (e as { weapon?: string }).weapon === 'bazooka');
+    expect(bazookaFires.length).toBeLessThanOrEqual(1);
+    expect(fireEvents(engine, 1).length).toBeGreaterThanOrEqual(1);
     // Fresh intact pair further east: the first blast scars the terrain
     // around the original spot and can mask the second shot's line of
     // sight, which is not what this test measures.
@@ -332,6 +336,9 @@ describe('action mode continuous loop (#509)', () => {
     const { engine, player, cpu } = setup();
     player.hp = 10;
     cpu.hp = 10;
+    // One life left (#512): the first death must end the match for the guard.
+    player.lives = 1;
+    cpu.lives = 1;
     player.litFuse = 0.01;
     cpu.litFuse = 0.01;
     player.actionFireHeld = true;
@@ -346,6 +353,8 @@ describe('action mode continuous loop (#509)', () => {
 
   test('worm stepping stops when a fall death ends the match', () => {
     const { engine, player, cpu } = setup();
+    player.lives = 1;
+    cpu.lives = 1;
     // Both worms land lethally this tick; the player is stepped first.
     for (const worm of [player, cpu]) {
       worm.hp = 10;
@@ -369,6 +378,8 @@ describe('action mode continuous loop (#509)', () => {
     const { engine, player, cpu } = setup();
     player.hp = 10;
     cpu.hp = 10;
+    player.lives = 1;
+    cpu.lives = 1;
     engine.loot.push({ id: 9998, x: player.x, y: player.y - 12, vx: 0, vy: 0, kind: 'mine', armed: true, fuse: 0.01, ammoGrant: 0, armedByTeam: player.teamId });
     engine.loot.push({ id: 9999, x: cpu.x, y: cpu.y - 12, vx: 0, vy: 0, kind: 'mine', armed: true, fuse: 0.01, ammoGrant: 0, armedByTeam: cpu.teamId });
     engine.update(DT);
@@ -397,6 +408,63 @@ describe('action mode continuous loop (#509)', () => {
     const full = previewFlight(engine.terrain, sx, sy, -0.9, 1, 'grenade', 0);
     const cooked = previewFlight(engine.terrain, sx, sy, -0.9, 1, 'grenade', 0, 16, 0.5);
     expect(pathLength(cooked)).toBeLessThan(pathLength(full));
+  });
+
+  test('player anchors, swings, reels and releases the rope in action mode (#517)', () => {
+    const { engine, player } = setup();
+    // Flat ground mock (see rope.test.ts): ceiling above gives a vertical
+    // 360° anchor for a straight-down hang.
+    Object.assign(engine.terrain, {
+      isSolid: (x: number, y: number) => y >= 500 || (x >= 300 && x <= 500 && y <= 300),
+      groundY: (_x: number, fromY: number, maxDown = 260) => (fromY <= 500 && fromY + maxDown >= 500 ? 500 : null),
+      waterY: 900,
+    });
+    player.x = 400;
+    player.y = 500;
+    player.onGround = true;
+    player.vx = 0;
+    player.vy = 0;
+    player.fallDistance = 0;
+    player.aimAngle = -Math.PI / 2;
+
+    step(engine, 0.05, { moveDir: 0, aimAngle: -Math.PI / 2, jump: false, fire: false, rope: true }, player.id);
+    expect(player.rope).not.toBeNull();
+    const anchor = { x: player.rope!.anchorX, y: player.rope!.anchorY };
+    expect(engine.terrain.isSolid(anchor.x, anchor.y)).toBe(true);
+
+    // Reeling in shortens the rope (W held = reel in).
+    const lenBefore = player.rope!.length;
+    step(engine, 0.5, { moveDir: 1, aimAngle: -Math.PI / 2, jump: false, fire: false, rope: true, reel: -1 }, player.id);
+    expect(player.rope).not.toBeNull();
+    expect(player.rope!.length).toBeLessThan(lenBefore);
+    // No NaN while swinging against rock.
+    expect(Number.isFinite(player.x)).toBe(true);
+    expect(Number.isFinite(player.y)).toBe(true);
+    expect(engine.terrain.isSolid(player.x, player.y - 6)).toBe(false);
+
+    // Releasing the rope key detaches.
+    step(engine, 0.05, { ...idle, rope: false }, player.id);
+    expect(player.rope).toBeNull();
+  });
+
+  test('jump releases the rope in action mode (#517)', () => {
+    const { engine, player } = setup();
+    Object.assign(engine.terrain, {
+      isSolid: (x: number, y: number) => y >= 500 || (x >= 300 && x <= 500 && y <= 300),
+      groundY: (_x: number, fromY: number, maxDown = 260) => (fromY <= 500 && fromY + maxDown >= 500 ? 500 : null),
+      waterY: 900,
+    });
+    player.x = 400;
+    player.y = 500;
+    player.onGround = true;
+    player.vx = 0;
+    player.vy = 0;
+    player.fallDistance = 0;
+    player.aimAngle = -Math.PI / 2;
+    step(engine, 0.05, { moveDir: 0, aimAngle: -Math.PI / 2, jump: false, fire: false, rope: true }, player.id);
+    expect(player.rope).not.toBeNull();
+    step(engine, 0.05, { ...idle, jump: true, rope: true }, player.id);
+    expect(player.rope).toBeNull();
   });
 
   test('mobs receive continuous orders with no turns involved', () => {

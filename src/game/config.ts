@@ -281,6 +281,51 @@ export const ACTION = {
   cameraBias: 0.12,
   /** Max camera bias offset in px. */
   cameraBiasMaxPx: 180,
+  /** Lives per worm in action mode: initial life + one respawn (#512). */
+  lives: 2,
+  /** Seconds between a death with a life left and the parachute drop. */
+  respawnDelay: 2.5,
+  /** Descent speed cap while parachuting, in px/s. */
+  parachuteSpeed: 140,
+  /** Drop altitude above the surface ground at the spawn x, in px. */
+  parachuteAltitude: 260,
+  /** Ballistic vest plates a worm can carry at most (#512). */
+  maxVestPlates: 3,
+  /** Durability granted by one plate pickup. */
+  plateDurability: 50,
+  /** Fraction of incoming damage absorbed by the vest before hp. */
+  vestAbsorbFraction: 0.5,
+  /** Continuous bot brain cadence (#508): seconds between full decisions. */
+  cpuDecisionSeconds: 0.45,
+  /** Seconds a bot waits after reaching its decision before firing. */
+  cpuReactionSeconds: 0.25,
+  /** Fixed aim jitter (rad) for the single action bot; difficulty is ignored. */
+  cpuAimJitter: 0.035,
+  /** Preferred standoff per weapon (px): inside shotgun range prefer pellets. */
+  cpuShotgunRange: 170,
+  cpuBazookaRange: 550,
+  /** Bot standoff distance per weapon (px): hold this far from the target. */
+  cpuStandoffShotgun: 150,
+  cpuStandoffGrenade: 320,
+  cpuStandoffBazooka: 320,
+  /** Bot strafe pick: duration base plus a random span, in seconds. */
+  cpuStrafeBaseSeconds: 0.7,
+  cpuStrafeSpanSeconds: 0.8,
+  /** Bot rope recovery: release on a rope shorter than this (px). */
+  cpuRopeShortLength: 48,
+  /** Bot rope recovery windows, in decision-tick multiples. */
+  cpuRopeFailedWindowDecisions: 2,
+  cpuRopeTimeoutDecisions: 4,
+  /** Bot aim search offsets (rad): from/to bounds inclusive-ish, step. */
+  cpuAimSearchFrom: -0.3,
+  cpuAimSearchTo: 0.301,
+  cpuAimSearchStep: 0.025,
+  /** Seconds before a failed respawn spot search retries. */
+  respawnRetrySeconds: 0.1,
+  /** Below this hp the bot retreats from its target. */
+  cpuRetreatHp: 35,
+  /** How long (s) the bot may fail to move before it jumps/ropes out. */
+  cpuStuckSeconds: 1.2,
 } as const;
 
 /** Hostile mob rules. Falling uses the shared GRAVITY constant. */

@@ -359,6 +359,8 @@ export function createOnlineMatch(input: {
   while (db.matches[code]) code = genOnlineCode();
   const now = new Date().toISOString();
   const settings = { ...(input.settings ?? {}) };
+  // Online boundary mirror of infra/lambda postOnlineMatch: rooms are Duel-only.
+  settings.actionMode = false;
   if (typeof settings.seed !== 'number' || !Number.isFinite(settings.seed)) {
     settings.seed = Math.floor(Math.random() * 1_000_000_000);
   }
@@ -613,7 +615,8 @@ function onlineMatchConfig(match: OnlineMatch): MatchConfig {
     map: (settings.map as MatchConfig['map']) ?? 'island',
     mode: (settings.mode as MatchConfig['mode']) ?? 'deathmatch',
     loadout: (settings.loadout as MatchConfig['loadout']) ?? 'default',
-    actionMode: settings.actionMode === true,
+    // Online replay is Duel-only, even for legacy stored rooms (Lambda mirror).
+    actionMode: false,
     hotseat: true,
     teamCount: 2,
     teamNames: settings.teamNames,

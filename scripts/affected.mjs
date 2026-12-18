@@ -10,7 +10,11 @@ import { parseArgs, planRuns, runSelected } from './test-runner.mjs';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const GAME_UNIT = [
+  'tests/unit/actionCpu.test.ts',
+  'tests/unit/actionHud.test.ts',
   'tests/unit/actionMode.test.ts',
+  'tests/unit/actionReplay.test.ts',
+  'tests/unit/actionRespawn.test.ts',
   'tests/unit/ai.test.ts',
   'tests/unit/authoritativeInputs.test.ts',
   'tests/unit/caveAwareness.test.ts',
@@ -44,9 +48,10 @@ const GAME_UNIT = [
   'tests/unit/subsoilVisibility.test.ts',
   'tests/unit/wind.test.ts',
 ];
-const GAME_E2E = ['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts'];
+const GAME_E2E = ['tests/action.spec.ts', 'tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts'];
 const ONLINE_E2E = ['tests/online.spec.ts', 'tests/online-two-browsers.spec.ts'];
 const HUD_E2E = [
+  'tests/action.spec.ts',
   'tests/combat.spec.ts',
   'tests/player-facing-text.spec.ts',
   'tests/jump.spec.ts',
@@ -68,6 +73,7 @@ const GAMEVIEW_E2E = [
   ...ONLINE_E2E,
 ];
 const UI_E2E = [
+  'tests/action.spec.ts',
   'tests/bug-report.spec.ts',
   'tests/bug-report-real-capture.spec.ts',
   'tests/combat.spec.ts',
@@ -136,7 +142,7 @@ const RULES = [
   { files: ['src/ui/MenuBackdrop.tsx', 'src/ui/menuCamera.ts', 'src/ui/backdropLines.ts'], unit: ['tests/unit/menuCamera.test.ts', 'tests/unit/backdropLines.test.ts'], e2e: ['tests/menu.spec.ts', 'tests/player-facing-text.spec.ts'] },
   // Every gameplay spec starts by clicking Start Game on this screen.
   { files: ['src/ui/NewGameMenu.tsx'], unit: [], e2e: UI_E2E },
-  { files: ['src/ui/MatchSetupFields.tsx', 'src/ui/GeneralSettingsFields.tsx'], unit: [], e2e: ['tests/player-facing-text.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
+  { files: ['src/ui/MatchSetupFields.tsx', 'src/ui/GeneralSettingsFields.tsx'], unit: [], e2e: ['tests/action.spec.ts', 'tests/player-facing-text.spec.ts', 'tests/menu.spec.ts', 'tests/settings.spec.ts'] },
   {
     files: ['src/ui/Leaderboard.tsx', 'src/ui/MatchHistory.tsx', 'src/ui/ResultScreen.tsx', 'src/ui/resultLines.ts'],
     unit: ['tests/unit/resultLines.test.ts', 'tests/unit/design-system.test.ts'],
@@ -167,6 +173,8 @@ const RULES = [
     unit: ['tests/unit/manifest.test.ts'],
     e2e: ['tests/pwa-offline.spec.ts', 'tests/pwa.spec.ts'],
   },
+  { files: ['infra/lambda/replay.js'], unit: ['tests/unit/actionReplay.test.ts', 'tests/unit/lambdaReplay.test.ts', 'tests/unit/validationParity.test.ts'], e2e: [], infra: true },
+  { files: ['src/ui/actionHud.ts'], unit: ['tests/unit/actionHud.test.ts'], e2e: ['tests/action.spec.ts'] },
   { dirs: ['infra/'], unit: ['tests/unit/lambdaReplay.test.ts', 'tests/unit/validationParity.test.ts'], e2e: [], infra: true },
   {
     files: ['src/ui/OnlineMatchDialog.tsx'],

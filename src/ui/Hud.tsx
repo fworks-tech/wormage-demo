@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { RETREAT_SECONDS, WEAPONS, WEAPON_ORDER, windLabel, windTier } from '../game/config';
 import type { GameSnapshot, HudDensity, WeaponId } from '../game/types';
+import { actionHudModel } from './actionHud';
 import { aliveCounts, killCount, otherHudTeams, pickHudTeams, teamDisplayLabel, teamHpPercent } from './hudTeams';
 import { useDialogFocus } from './useDialogFocus';
 import { WeaponIcon } from './WeaponIcon';
@@ -55,6 +56,7 @@ export function Hud({
   const holdAimUp = useRef(false);
   const holdAimDown = useRef(false);
   const firePointer = useRef<number | null>(null);
+  const action = actionHudModel(snapshot);
   const activeTeamSnap = snapshot.teams[snapshot.activeTeam];
   const activeIsHuman = !activeTeamSnap?.isAi;
   const playerTurn = activeIsHuman && snapshot.phase === 'aim' && !paused;
@@ -134,6 +136,12 @@ export function Hud({
     : timeRatio;
   const phaseLabel = inFlight ? (fuseLeft !== null ? 'Fuse' : 'Retreat') : activeWorm?.name ?? '';
 
+  const disarm = () => {
+    onMove(0);
+    onAimStop();
+    onReel(0);
+  };
+
   useHoldRepeat(() => onAim(1), canAim && holdAimUp.current);
   useHoldRepeat(() => onAim(-1), canAim && holdAimDown.current);
 
@@ -145,11 +153,190 @@ export function Hud({
     }
   }, [canAim]);
 
-  const disarm = () => {
-    onMove(0);
-    onAimStop();
-    onReel(0);
-  };
+  // Action HUD (#510): continuous match readouts for the controlled worm.
+  // Duel rendering below is untouched; this branch only reads the action
+  // snapshot fields and reuses the existing pad callbacks.
+  if (action) {
+    const aWeapon = WEAPONS[action.weapon];
+    const mm = Math.floor(action.matchSecondsLeft / 60);
+    const ss = String(action.matchSecondsLeft % 60).padStart(2, '0');
+    const actionAlive = snapshot.phase !== 'gameover';
+    return (
+      <div className="hud hud-action" data-density={density}>
+        <div className="hud-top">
+          <div className="turn-block action-block" data-testid="hud-action">
+            <div className="timer" data-testid="hud-action-timer">
+              {mm}:{ss}
+            </div>
+            <div className="action-hp" data-testid="hud-action-hp">
+              <span>{action.hp}</span>
+              <span className="action-hp-max">/{action.maxHp}</span>
+            </div>
+            <div className="action-vest" data-testid="hud-action-vest" aria-label={`Vest plates`}>
+              {action.vestPlates.map((fill, i) => (
+                <span key={i} className="action-vest-plate">
+                  <span className="action-vest-fill" style={{ width: `${fill * 100}%` }} />
+                </span>
+              ))}
+            </div>
+            <div className="action-meta">
+              <span data-testid="hud-action-lives">Lives {action.lives}</span>
+              <span data-testid="hud-action-weapon">
+                {aWeapon.name} · {action.ammo === null ? '∞' : action.ammo}
+              </span>
+            </div>
+            <div className="action-cooldown" data-testid="hud-action-cooldown">
+              <div
+                className="action-cooldown-fill"
+                style={{ width: `${(1 - action.cooldownRatio) * 100}%` }}
+              />
+            </div>
+          </div>
+          <button
+            className="ghost-btn pause-btn"
+            type="button"
+            onClick={onPause}
+            data-testid="btn-pause"
+            aria-label="Pause"
+            title="Pause"
+          >
+            <span aria-hidden="true">❚❚</span>
+          </button>
+        </div>
+
+        <div className="hud-bottom">
+          <div className="move-cluster">
+            <div className="dpad">
+              <button
+                type="button"
+                className="pad-btn dpad-up"
+                aria-label="Rope in"
+                disabled={!actionAlive || paused}
+                onPointerDown={() => onReel(-1)}
+                onPointerUp={() => onReel(0)}
+                onPointerLeave={() => onReel(0)}
+                onPointerCancel={() => onReel(0)}
+              >
+                ▲
+              </button>
+              <button
+                type="button"
+                className="pad-btn dpad-left"
+                aria-label="Walk left"
+                data-testid="btn-left"
+                disabled={!actionAlive || paused}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  onMove(-1);
+                }}
+                onPointerUp={disarm}
+                onPointerLeave={disarm}
+                onPointerCancel={disarm}
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                className="pad-btn dpad-down"
+                aria-label="Rope out"
+                disabled={!actionAlive || paused}
+                onPointerDown={() => onReel(1)}
+                onPointerUp={() => onReel(0)}
+                onPointerLeave={() => onReel(0)}
+                onPointerCancel={() => onReel(0)}
+              >
+                ▼
+              </button>
+              <button
+                type="button"
+                className="pad-btn dpad-right"
+                aria-label="Walk right"
+                data-testid="btn-right"
+                disabled={!actionAlive || paused}
+                onPointerDown={(e) => {
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  onMove(1);
+                }}
+                onPointerUp={disarm}
+                onPointerLeave={disarm}
+                onPointerCancel={disarm}
+              >
+                ▶
+              </button>
+            </div>
+          </div>
+
+          <div className="gear-cluster">
+            <button
+              type="button"
+              className={`weapon-slot rope-slot ${ropeAttached ? 'weapon-active' : ''}`}
+              onClick={onRope}
+              disabled={!actionAlive || paused}
+              aria-pressed={ropeAttached}
+              aria-label="Rope"
+              data-testid="btn-rope"
+              title="Anchor on the aim ray; W/S reel, jump lets go"
+            >
+              <WeaponIcon id="rope" />
+            </button>
+          </div>
+
+          <div className="action-cluster">
+            <button
+              type="button"
+              className="pad-btn jump-btn"
+              onClick={onJump}
+              disabled={!actionAlive || paused}
+              data-testid="btn-jump"
+            >
+              {ropeAttached ? 'Let go' : 'Jump'}
+            </button>
+            <button
+              type="button"
+              className="fire-btn"
+              data-testid="btn-fire"
+              disabled={!actionAlive || paused || ropeAttached}
+              onPointerDown={(e) => {
+                if (firePointer.current !== null) return;
+                firePointer.current = e.pointerId;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                onChargeStart();
+              }}
+              onPointerUp={(e) => {
+                if (firePointer.current !== e.pointerId) return;
+                firePointer.current = null;
+                onChargeEnd();
+              }}
+              onPointerCancel={(e) => {
+                if (firePointer.current !== e.pointerId) return;
+                firePointer.current = null;
+                onChargeCancel();
+              }}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <span className="fire-label">FIRE</span>
+              <small>{action.cooldownRatio > 0 ? `${action.cooldownSeconds.toFixed(1)}s` : 'ready'}</small>
+            </button>
+            <div className="gear-cluster" role="group" aria-label="Weapons">
+              {(['bazooka', 'grenade', 'shotgun'] as const).map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`weapon-slot ${action.weapon === id ? 'weapon-active' : ''}`}
+                  onClick={() => onSelectWeapon(id)}
+                  disabled={!actionAlive || paused}
+                  data-testid={`weapon-${id}`}
+                  aria-label={WEAPONS[id].name}
+                >
+                  <WeaponIcon id={id} />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="hud" data-density={density}>

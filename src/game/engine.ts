@@ -63,6 +63,19 @@ const WORM_NAMES = [
 ];
 
 /** Blast damage at a distance: linear falloff, floored at 22% inside the radius. */
+/** Held-input equality for change-only replay logging (#511). */
+function sameActionInput(a: ActionInput, b: ActionInput): boolean {
+  return (
+    a.moveDir === b.moveDir &&
+    a.aimAngle === b.aimAngle &&
+    a.jump === b.jump &&
+    a.fire === b.fire &&
+    a.weapon === b.weapon &&
+    (a.rope ?? false) === (b.rope ?? false) &&
+    (a.reel ?? 0) === (b.reel ?? 0)
+  );
+}
+
 export function blastFalloff(distance: number, radius: number): number {
   return Math.max(0.22, 1 - distance / radius);
 }
@@ -73,7 +86,7 @@ interface LootItem {
   y: number;
   vx: number;
   vy: number;
-  kind: 'ammo' | 'mine' | 'secret';
+  kind: 'ammo' | 'mine' | 'secret' | 'plate';
   armed: boolean;
   fuse: number;
   ammoGrant: number;
@@ -223,9 +236,23 @@ export class GameEngine {
   private readonly hasActed = new Set<number>();
   /** Real-time action mode (#509): per-worm held inputs, sampled per fixed step. */
   readonly actionMode: boolean;
+  /** Change-only continuous input log for replay (#511); external inputs only. */
+  readonly actionLog: import('./types').ActionInputLogEntry[] = [];
   private readonly actionInputs = new Map<string, ActionInput>();
   private readonly actionExternalInputs = new Set<string>();
   private actionMobTimer = 0;
+  /** Per-worm continuous-bot brain (#508): next decision tick, target, strafe. */
+  private readonly actionCpuBrain = new Map<string, {
+    nextDecisionTick: number;
+    targetId: string | null;
+    strafeDir: -1 | 0 | 1;
+    strafeUntilTick: number;
+    fireAtTick: number;
+    lastX: number;
+    stuckSinceTick: number;
+    failedJumpTick: number;
+    ropeAttachTick: number;
+  }>();
 
   constructor(config: MatchConfig) {
     this.config = config;
@@ -305,6 +332,11 @@ export class GameEngine {
           cooldowns: {},
           litFuse: null,
           actionFireHeld: false,
+          actionRopeHeld: false,
+          lives: this.actionMode ? ACTION.lives : 1,
+          respawnLeft: null,
+          parachuting: false,
+          vest: 0,
         });
       }
       const isAi = teamIndex >= humanCountFor(config);
@@ -674,22 +706,25 @@ export class GameEngine {
     this.record({ type: 'setPower', power: this.power });
   }
 
-  /** Player rope input. The AI attaches through the same private path. */
+  /** Player rope input (duel). Action mode drives the rope via ActionInput. */
   useRope(): void {
-    // shortcut: no rope in action mode until #517 lands the continuous path.
     if (this.actionMode) return;
     if (this.teams[this.activeTeam].isAi) return;
-    this.toggleRope();
+    this.toggleRope(this.activeWorm!);
   }
 
-  private toggleRope(): void {
-    const worm = this.activeWorm;
+  /**
+   * Attach or release a worm's rope (#517). Duel callers pass the active worm
+   * and keep the turn gates; action callers pass any controlled worm and the
+   * phase/charging gates are skipped (continuous play has no turn state).
+   */
+  private toggleRope(worm: Worm): void {
     if (!worm || !worm.alive || this.phase === 'gameover' || this.charging) return;
     if (worm.rope) {
-      this.releaseRope();
+      this.releaseRope(worm);
       return;
     }
-    if (this.phase !== 'aim' && !this.retreatActive) return;
+    if (!this.actionMode && this.phase !== 'aim' && !this.retreatActive) return;
     const anchor = this.ropeAnchor(worm);
     if (!anchor) return;
     const dx = worm.x - anchor.x;
@@ -707,7 +742,7 @@ export class GameEngine {
     worm.vy = 0;
     worm.onGround = false;
     worm.fallDistance = 0;
-    this.reelDir = 0;
+    if (!this.actionMode) this.reelDir = 0;
     this.events.push({ type: 'rope', x: anchor.x, y: anchor.y, wormId: worm.id });
   }
 
@@ -725,8 +760,8 @@ export class GameEngine {
     return null;
   }
 
-  private releaseRope(): void {
-    const worm = this.activeWorm;
+  private releaseRope(wormArg?: Worm): void {
+    const worm = wormArg ?? this.activeWorm;
     if (!worm?.rope) return;
     const rope = worm.rope;
     worm.rope = null;
@@ -734,7 +769,7 @@ export class GameEngine {
     worm.fallDistance = 0;
     worm.vx = rope.length * Math.cos(rope.angle) * rope.angularVelocity;
     worm.vy = -rope.length * Math.sin(rope.angle) * rope.angularVelocity;
-    this.reelDir = 0;
+    if (!this.actionMode) this.reelDir = 0;
   }
 
   private clearRopes(): void {
@@ -855,7 +890,7 @@ export class GameEngine {
     if (this.actionMode) return;
     if (this.teams[this.activeTeam].isAi) return;
     if (this.activeWorm?.rope) {
-      this.releaseRope();
+      this.releaseRope(this.activeWorm);
       return;
     }
     this.applyJump(dir);
@@ -885,7 +920,7 @@ export class GameEngine {
     if (this.actionMode) return;
     const worm = this.activeWorm;
     if (!worm || !worm.alive || this.phase !== 'aim' || this.hasFired || worm.launched) return;
-    if (worm.rope) this.releaseRope();
+    if (worm.rope) this.releaseRope(worm);
     const team = this.teams[this.activeTeam];
     const weapon = WEAPONS[this.weapon];
     if (weapon.ammo !== null && team.ammo[this.weapon] <= 0) return;
@@ -1078,6 +1113,14 @@ export class GameEngine {
       const x = clearX(70);
       this.loot.push({ id: ++this.lootId, x, y: ground(x) - 12, vx: 0, vy: 0, kind: 'secret', armed: false, fuse: 0, ammoGrant: 2 });
     }
+    // Vest plate pickups only exist in action mode (#512): spawning them in a
+    // duel would change the seeded loot stream for turn-based matches.
+    if (this.actionMode) {
+      for (let i = 0; i < 4; i += 1) {
+        const x = clearX(70);
+        this.loot.push({ id: ++this.lootId, x, y: ground(x) - 12, vx: 0, vy: 0, kind: 'plate', armed: false, fuse: 0, ammoGrant: 0 });
+      }
+    }
     // Cavern crates give a team that starts underground something to fight for.
     // Only multi-team matches have cave teams, so two-team draws are unchanged.
     for (const chamber of this.caveTeams.values()) {
@@ -1141,6 +1184,10 @@ export class GameEngine {
             }
           } else if (item.kind === 'secret') {
             w.hp = Math.min(w.maxHp, w.hp + 20);
+          } else if (item.kind === 'plate' && this.actionMode) {
+            const maxVest = ACTION.maxVestPlates * ACTION.plateDurability;
+            if (w.vest >= maxVest) continue;
+            w.vest = Math.min(maxVest, w.vest + ACTION.plateDurability);
           }
           this.events.push({ type: 'loot', x: item.x, y: item.y, wormId: w.id });
           item.x = -10000; // consumed
@@ -1801,7 +1848,7 @@ export class GameEngine {
 
   /** Apply a mob bite: damage, hurt/death events and the combat log. */
   private biteWorm(mob: Mob, worm: Worm): void {
-    worm.hp = Math.max(0, worm.hp - mob.damage);
+    worm.hp = Math.max(0, worm.hp - this.vestSplit(worm, mob.damage));
     // Surface the hit the same way weapon damage does: without a hurt event
     // the HUD total moves with no visible cause (reported in #337). Physics
     // stay untouched; a mob bite must not ragdoll the worm.
@@ -1815,8 +1862,8 @@ export class GameEngine {
       y: Math.round(worm.y),
     }, 'mob', `mob-${mob.id}`);
     if (worm.hp > 0) return;
-    worm.alive = false;
     this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam: null, cause: 'mob' });
+    this.killWorm(worm, 'mob', null);
   }
 
   /** Voxel line of sight: true when no rock cell lies between two points. */
@@ -1971,7 +2018,8 @@ export class GameEngine {
 
   private hurt(worm: Worm, amount: number, sourceX: number, sourceY: number, sourceTeam: number | null, impulseScale = 1.0, source: 'mob' | 'weapon' | 'fall' = 'weapon'): void {
     if (!worm.alive || amount <= 0) return;
-    worm.hp = Math.max(0, worm.hp - amount);
+    const hpDamage = this.vestSplit(worm, amount);
+    worm.hp = Math.max(0, worm.hp - hpDamage);
     this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source, sourceTeam, hp: Math.round(worm.hp) });
     this.logDebug('combat.hurt', 'Worm hurt', { wormId: worm.id, teamId: worm.teamId, amount: Math.round(amount), sourceTeam, x: worm.x, y: worm.y }, 'system');
     // A hit cancels any in-progress charge so it is not released while tumbling.
@@ -1991,17 +2039,15 @@ export class GameEngine {
     worm.vy += by * impulse;
     // Launch state: disables air-steering, enables bounce, drives spin.
     worm.rope = null;
+    worm.parachuting = false;
     worm.onGround = false;
     worm.launched = true;
     worm.fallDistance = 0;
     worm.spin = bx * WORM.spinScale;
     if (worm.hp <= 0) {
-      worm.alive = false;
-      worm.rope = null;
       this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam, cause: source });
       this.logDebug('combat.death', 'Worm died', { wormId: worm.id, teamId: worm.teamId, sourceTeam, x: worm.x, y: worm.y }, 'system');
-      if (sourceTeam !== null && sourceTeam !== worm.teamId) this.kills[sourceTeam] += 1;
-      this.checkWipeout();
+      this.killWorm(worm, source, sourceTeam);
     }
     // Revenge: an ally was hurt by an enemy.
     if (sourceTeam !== null && sourceTeam !== worm.teamId) {
@@ -2010,12 +2056,133 @@ export class GameEngine {
     }
   }
 
+  /** True while a team still has a worm in the match (alive or respawning). */
+  private teamInPlay(team: Team): boolean {
+    return team.worms.some((w) => w.alive || (this.actionMode && w.respawnLeft !== null));
+  }
+
+  /** Clear a worm's held action input to neutral (death/respawn transition). */
+  private clearHeldActionInput(worm: Worm): void {
+    this.actionInputs.set(worm.id, { moveDir: 0, aimAngle: null, jump: false, fire: false, weapon: 'bazooka', rope: false, reel: 0 });
+    worm.actionFireHeld = false;
+    worm.actionRopeHeld = false;
+  }
+
+  /**
+   * Shared worm-death resolution (#512). In action mode a death with a life
+   * left schedules a parachute respawn instead of removing the worm; in duel
+   * mode (and on the last life) it is final. Callers keep their events.
+   */
+  private killWorm(worm: Worm, cause: 'weapon' | 'mob' | 'fall' | 'drown' | 'sudden', sourceTeam: number | null): void {
+    worm.rope = null;
+    worm.parachuting = false;
+    worm.alive = false;
+    if (sourceTeam !== null && sourceTeam !== worm.teamId) this.kills[sourceTeam] += 1;
+    if (!this.actionMode) {
+      // Mob deaths in duel defer wipeout to the end of the hostile phase
+      // (hostilePhase checks once after every mob acted), so simultaneous
+      // last-worm deaths resolve as a draw instead of first-bite wins.
+      if (cause !== 'mob') this.checkWipeout();
+      return;
+    }
+    worm.lives = Math.max(0, worm.lives - 1);
+    if (worm.lives > 0) {
+      worm.respawnLeft = ACTION.respawnDelay;
+      worm.vx = 0;
+      worm.vy = 0;
+      worm.spin = 0;
+      worm.rotation = 0;
+      worm.launched = false;
+      worm.litFuse = null;
+      this.clearHeldActionInput(worm);
+      worm.vest = 0;
+      // A worm awaiting respawn is still in play: only wipeout when no life remains.
+      return;
+    }
+    worm.respawnLeft = null;
+    this.checkWipeout();
+  }
+
+  /** Deterministic respawn column: clear of shafts, far from living enemies. */
+  private actionRespawnSpot(worm: Worm): { x: number; groundY: number } | null {
+    let best: { x: number; groundY: number; score: number } | null = null;
+    for (let tries = 0; tries < 24; tries += 1) {
+      const x = 200 + this.rng() * (WORLD_W - 400);
+      if (!this.clearOfShafts(x)) continue;
+      const groundY = this.terrain.surfaceGroundY(x);
+      if (groundY === null) continue;
+      let score = Infinity;
+      for (const t of this.teams) {
+        if (t.id === worm.teamId) continue;
+        for (const w of t.worms) {
+          if (!w.alive) continue;
+          score = Math.min(score, Math.hypot(w.x - x, w.y - groundY));
+        }
+      }
+      if (!best || score > best.score) best = { x, groundY, score };
+    }
+    return best;
+  }
+
+  /** Land a scheduled parachute respawn at the start of the action tick. */
+  private stepRespawns(dt: number): void {
+    if (!this.actionMode) return;
+    for (const team of this.teams) {
+      for (const worm of team.worms) {
+        if (worm.respawnLeft === null) continue;
+        worm.respawnLeft -= dt;
+        if (worm.respawnLeft > 0) continue;
+        worm.respawnLeft = null;
+        const spot = this.actionRespawnSpot(worm);
+        if (!spot) {
+          // No safe column found: keep the worm pending for the next tick's retry
+          // rather than dropping it inside rock.
+          worm.respawnLeft = ACTION.respawnRetrySeconds;
+          continue;
+        }
+        worm.x = spot.x;
+        worm.y = Math.max(0, spot.groundY - ACTION.parachuteAltitude);
+        worm.hp = worm.maxHp;
+        worm.vx = 0;
+        worm.vy = 0;
+        worm.spin = 0;
+        worm.rotation = 0;
+        worm.fallDistance = 0;
+        worm.onGround = false;
+        worm.launched = false;
+        worm.rope = null;
+        worm.parachuting = true;
+        worm.vest = 0;
+        worm.litFuse = null;
+        worm.actionWeapon = 'bazooka';
+        worm.actionAmmo = { grenade: WEAPONS.grenade.ammo ?? 0, shotgun: WEAPONS.shotgun.ammo ?? 0 };
+        worm.cooldowns = {};
+        this.clearHeldActionInput(worm);
+        worm.alive = true;
+        this.events.push({ type: 'jump', x: worm.x, y: worm.y, wormId: worm.id });
+      }
+    }
+  }
+
+  /**
+   * Split incoming damage between vest and hp in action mode (#512): the vest
+   * absorbs ACTION.vestAbsorbFraction of the hit up to its remaining
+   * durability, the rest reaches hp. Returns the hp damage to apply.
+   */
+  private vestSplit(worm: Worm, amount: number): number {
+    if (!this.actionMode || worm.vest <= 0 || amount <= 0) return amount;
+    const absorbable = amount * ACTION.vestAbsorbFraction;
+    const absorbed = Math.min(worm.vest, absorbable);
+    worm.vest -= absorbed;
+    return amount - absorbed;
+  }
+
   private checkWipeout(): void {
     if (this.config.mode === 'assassinate') {
       for (const team of this.teams) {
         const leader = team.worms[0];
-        if (leader && !leader.alive) {
-          const survivors = this.teams.filter((t) => t.id !== team.id && t.worms.some((w) => w.alive));
+        if (leader && !leader.alive && !(this.actionMode && leader.respawnLeft !== null)) {
+          const survivors = this.teams.filter((t) => t.id !== team.id && this.teamInPlay(t));
           // Name the fallen leader and who is still standing: the end screen
           // claims a wipeout while enemy HP may remain on the field.
           this.logDebug('match.assassinate', 'Leader fell, match ends at once', {
@@ -2031,7 +2198,7 @@ export class GameEngine {
         }
       }
     }
-    const alive = this.teams.filter((t) => t.worms.some((w) => w.alive));
+    const alive = this.teams.filter((t) => this.teamInPlay(t));
     if (alive.length <= 1) {
       this.finish(alive.length === 1 ? alive[0].id : null, 'wipeout');
     }
@@ -2144,9 +2311,12 @@ export class GameEngine {
       return;
     }
 
+    // Duel reads the global pads (active worm only); action reads this worm's
+    // held input so any controlled worm can swing and reel (#517).
     const isActive = worm.id === this.activeWormId;
-    const swing = isActive ? this.moveDir : 0;
-    const reel = isActive ? this.reelDir : 0;
+    const actionInput = this.actionMode ? this.actionInputs.get(worm.id) : undefined;
+    const swing = actionInput ? actionInput.moveDir : isActive ? this.moveDir : 0;
+    const reel = actionInput ? (actionInput.reel ?? 0) : isActive ? this.reelDir : 0;
     const previous = { x: worm.x, y: worm.y, angle: rope.angle, length: rope.length };
     const accel = -(GRAVITY / rope.length) * Math.sin(rope.angle) + swing * ROPE.swingAccel;
     rope.angularVelocity = (rope.angularVelocity + accel * dt) * ROPE.damping;
@@ -2868,6 +3038,13 @@ export class GameEngine {
 
     if (!worm.onGround) {
       worm.vy += GRAVITY * dt;
+      // Parachute descent (#512): cap the sink rate so the drop is readable
+      // and safe; launched/rope worms keep full gravity. No fall damage is
+      // accumulated while the chute is open (landing branch clears it).
+      if (worm.parachuting && !worm.launched && !worm.rope) {
+        worm.vy = Math.min(worm.vy, ACTION.parachuteSpeed);
+        worm.fallDistance = 0;
+      }
       const dy = worm.vy * dt;
       const dx = worm.vx * dt;
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dy), Math.abs(dx)) / 5));
@@ -2954,27 +3131,28 @@ export class GameEngine {
   private drown(worm: Worm): void {
     if (!worm.alive) return;
     worm.y = this.terrain.waterY;
-    worm.rope = null;
     worm.hp = 0;
-    worm.alive = false;
     this.events.push({ type: 'splash', x: worm.x, y: this.terrain.waterY });
     this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam: null, cause: 'drown' });
-    this.checkWipeout();
+    this.killWorm(worm, 'drown', null);
   }
 
   private applyFallDamage(worm: Worm): void {
     const drop = worm.fallDistance;
     worm.fallDistance = 0;
+    if (worm.parachuting) {
+      worm.parachuting = false;
+      return;
+    }
     if (drop > WORM.fallSafePx) {
       const amount = (drop - WORM.fallSafePx) * WORM.fallDamagePerPx;
       if (amount < 1) return;
-      worm.hp = Math.max(0, worm.hp - amount);
+      const hpDamage = this.vestSplit(worm, amount);
+      worm.hp = Math.max(0, worm.hp - hpDamage);
       this.events.push({ type: 'hurt', x: worm.x, y: worm.y - 26, amount: Math.round(amount), wormId: worm.id, source: 'fall', sourceTeam: null, hp: Math.round(worm.hp) });
       if (worm.hp <= 0 && worm.alive) {
-        worm.alive = false;
-        worm.rope = null;
         this.events.push({ type: 'death', x: worm.x, y: worm.y, color: this.teams[worm.teamId].color, wormId: worm.id, sourceTeam: null, cause: 'fall' });
-        this.checkWipeout();
+        this.killWorm(worm, 'fall', null);
       }
     }
   }
@@ -3384,7 +3562,7 @@ export class GameEngine {
       ) {
         this.moveDir = 0;
         this.reelDir = 0;
-        this.releaseRope();
+        this.releaseRope(worm);
         this.aiStall = 0;
         this.aiLastX = worm.x;
       }
@@ -3508,7 +3686,7 @@ export class GameEngine {
         );
         if (ropePlan) {
           this.aimAt(ropePlan.angle, this.power);
-          this.toggleRope();
+          this.toggleRope(worm);
           if (worm.rope) {
             this.aiRopeCount += 1;
             this.logDebug('ai.rope', 'AI used rope to climb', { wormId: worm.id, ropeCount: this.aiRopeCount, fireX: plan.fireX, fromX: worm.x }, 'cpu', worm.id);
@@ -3560,7 +3738,7 @@ export class GameEngine {
             );
             if (ropePlan) {
               this.aimAt(ropePlan.angle, this.power);
-              this.toggleRope();
+              this.toggleRope(worm);
               if (worm.rope) {
                 this.logDebug('ai.rope', 'AI used rope after block', { wormId: worm.id, ropeCount: this.aiRopeCount, fromX: worm.x, fireX: plan.fireX }, 'cpu', worm.id);
                 this.aiStall = 0;
@@ -3615,8 +3793,17 @@ export class GameEngine {
   /** Record one worm's held input for the next fixed step(s) in action mode (#509). */
   setActionInput(wormId: string, input: ActionInput): void {
     if (!this.actionMode) return;
-    this.actionInputs.set(wormId, { ...input });
+    const prev = this.actionInputs.get(wormId);
+    const next = { ...input };
+    this.actionInputs.set(wormId, next);
     this.actionExternalInputs.add(wormId);
+    // Change-only logging (#511) for humans; externally driven AI worms are
+    // logged every call because updateAction clears their override each tick
+    // and replay must re-apply it after the bot regenerates its input.
+    const isAiWorm = this.teams.some((t) => t.isAi && t.worms.some((w) => w.id === wormId));
+    if (isAiWorm || !prev || !sameActionInput(prev, next)) {
+      this.actionLog.push({ tick: this.tick, wormId, input: { ...next } });
+    }
   }
 
   /** A worm's finite action ammo, lazily seeded from the weapon defaults. */
@@ -3626,6 +3813,7 @@ export class GameEngine {
   }
 
   private fireAction(worm: Worm, weaponId: WeaponId, fuseOverride: number | null): boolean {
+    if (!worm.alive) return false;
     const def = WEAPONS[weaponId];
     const team = this.teams[worm.teamId];
     const ammo = this.actionAmmoOf(worm);
@@ -3671,8 +3859,73 @@ export class GameEngine {
     return true;
   }
 
-  /** Minimal continuous CPU (#509 slice; full profiles in #508). */
+  /**
+   * Continuous bot brain (#508): one Warzone-style bot for every CPU worm.
+   * Decisions run on a cadence (not per tick): pick/refresh the nearest
+   * visible enemy, choose weapon by range and ammo, lead the target with
+   * the shared simulateShot, strafe or retreat, and fire only after the
+   * reaction delay. Jump first on walls, rope as the tall fallback (#517).
+   * The duel difficulty setting is intentionally ignored in action mode.
+   */
   private actionCpuInput(worm: Worm): ActionInput {
+    let brain = this.actionCpuBrain.get(worm.id);
+    if (!brain) {
+      brain = {
+        nextDecisionTick: this.tick,
+        targetId: null,
+        strafeDir: 0,
+        strafeUntilTick: 0,
+        fireAtTick: -1,
+        lastX: worm.x,
+        stuckSinceTick: -1,
+        failedJumpTick: -1,
+        ropeAttachTick: -1,
+      };
+      this.actionCpuBrain.set(worm.id, brain);
+    }
+
+    // Stuck tracking (cheap, per tick): no horizontal progress while trying
+    // to move means the next decision must jump/rope out.
+    const wantMove = worm.onGround && brain.strafeDir !== 0;
+    if (wantMove && Math.abs(worm.x - brain.lastX) < 0.5) {
+      if (brain.stuckSinceTick < 0) brain.stuckSinceTick = this.tick;
+    } else if (worm.onGround || brain.strafeDir === 0) {
+      brain.stuckSinceTick = -1;
+      brain.lastX = worm.x;
+    }
+    const stuckTicks = Math.round(ACTION.cpuStuckSeconds * 60);
+    const stuck = brain.stuckSinceTick >= 0 && this.tick - brain.stuckSinceTick >= stuckTicks;
+
+    // Cadence gate: between decisions, repeat the last held movement and
+    // keep the current aim; fire is a single pulse at the reaction tick
+    // (fireAction enforces cooldown/ammo, the input must not spam held fire).
+    const held = this.actionInputs.get(worm.id);
+    // A remembered fire pulse must not outlive its decision window: if a new
+    // decision is due this tick the block below re-evaluates sight/ammo.
+    if (brain.targetId && this.tick < brain.nextDecisionTick && held) {
+      const targetNow = this.teams.flatMap((t) => t.worms).find((w) => w.id === brain!.targetId && w.alive);
+      if (targetNow) {
+        const blockedMove = held.moveDir !== 0 && worm.onGround &&
+          this.terrain.isSolid(worm.x + held.moveDir * 30, worm.y - 12);
+        const due = this.tick >= brain.fireAtTick &&
+          this.canWormSee(worm, targetNow.x, targetNow.y - 14);
+        if (this.tick >= brain.fireAtTick) brain.fireAtTick = Number.MAX_SAFE_INTEGER;
+        if (stuck || blockedMove) brain.failedJumpTick = this.tick;
+        return {
+          moveDir: held.moveDir,
+          aimAngle: worm.aimAngle,
+          jump: stuck || blockedMove,
+          fire: due,
+          weapon: worm.actionWeapon ?? 'bazooka',
+          rope: worm.rope ? true : held.rope ?? false,
+          reel: worm.rope ? -1 : 0,
+        };
+      }
+      brain.nextDecisionTick = this.tick;
+    }
+
+    // --- Decision tick -----------------------------------------------------
+    brain.nextDecisionTick = this.tick + Math.max(1, Math.round(ACTION.cpuDecisionSeconds * 60));
     let target: Worm | null = null;
     let best = Infinity;
     for (const t of this.teams) {
@@ -3683,32 +3936,114 @@ export class GameEngine {
         if (d < best) { best = d; target = w; }
       }
     }
-    if (!target) return { moveDir: 0, aimAngle: worm.aimAngle, jump: false, fire: false, weapon: 'bazooka' };
-    const dx = target.x - worm.x;
-    const dir = (Math.abs(dx) > 220 ? Math.sign(dx) : 0) as -1 | 0 | 1;
-    const blocked = dir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + dir * 30, worm.y - 12);
-    const los = this.terrain.lineOfSight(worm.x, worm.y - 14, target.x, target.y - 14);
-    // Fixed-speed shots arc under gravity: pick the candidate angle whose
-    // simulated endpoint lands closest to the target's chest.
-    const direct = Math.atan2(target.y - 14 - (worm.y - 14), target.x - worm.x);
-    let aimAngle = direct;
-    let aimBest = Infinity;
-    for (let off = -0.3; off <= 0.301; off += 0.025) {
-      const angle = direct + off;
-      const end = simulateShot(this.terrain, worm.x + Math.cos(angle) * 18, worm.y - 14 + Math.sin(angle) * 18, angle, 1, 'bazooka', this.wind, 1.5);
-      const d = Math.hypot(end.x - target.x, end.y - (target.y - 14));
-      if (d < aimBest) { aimBest = d; aimAngle = angle; }
+    if (!target) {
+      brain.targetId = null;
+      return { moveDir: 0, aimAngle: worm.aimAngle, jump: false, fire: false, weapon: 'bazooka', rope: false, reel: 0 };
     }
+    brain.targetId = target.id;
+    const dx = target.x - worm.x;
+    const dy = target.y - worm.y;
+    const dist = Math.hypot(dx, dy);
+    const ammo = this.actionAmmoOf(worm);
+    const retreat = worm.hp < ACTION.cpuRetreatHp;
+
+    // Weapon by range and ammo: shotgun close, bazooka mid, grenade when the
+    // direct line is blocked (arc over cover).
+    const los = this.terrain.lineOfSight(worm.x, worm.y - 14, target.x, target.y - 14);
+    const sightForWeapon = this.canWormSee(worm, target.x, target.y - 14);
+    let weapon: WeaponId = 'bazooka';
+    if (dist <= ACTION.cpuShotgunRange && (ammo.shotgun ?? 0) > 0 && los && sightForWeapon) weapon = 'shotgun';
+    else if (!los && sightForWeapon && (ammo.grenade ?? 0) > 0 && dist < ACTION.cpuBazookaRange) weapon = 'grenade';
+    worm.actionWeapon = weapon;
+
+    // Movement intent: hold standoff, strafe inside it, retreat when hurt.
+    const standoff = weapon === 'shotgun' ? ACTION.cpuStandoffShotgun : weapon === 'grenade' ? ACTION.cpuStandoffGrenade : ACTION.cpuStandoffBazooka;
+    const toward = Math.sign(dx) as -1 | 1;
+    let moveDir: -1 | 0 | 1 = 0;
+    if (retreat) {
+      moveDir = (toward === 1 ? -1 : 1) as -1 | 1;
+      brain.strafeDir = moveDir;
+    } else if (Math.abs(dx) > standoff) {
+      moveDir = toward;
+      brain.strafeDir = 0;
+    } else if (this.tick >= brain.strafeUntilTick) {
+      brain.strafeDir = (this.rng() < 0.5 ? -1 : 1) as -1 | 1;
+      brain.strafeUntilTick = this.tick + Math.round((ACTION.cpuStrafeBaseSeconds + this.rng() * ACTION.cpuStrafeSpanSeconds) * 60);
+      moveDir = brain.strafeDir;
+    } else {
+      moveDir = brain.strafeDir;
+    }
+    const blocked = moveDir !== 0 && worm.onGround && this.terrain.isSolid(worm.x + moveDir * 30, worm.y - 12);
+
+    const decisionTicks = Math.round(ACTION.cpuDecisionSeconds * 60);
+    if (worm.rope) {
+      if (brain.ropeAttachTick < 0) brain.ropeAttachTick = this.tick;
+      // Exit rule: recovery rope must not reel forever. Release once the
+      // failed-jump window expired and it can stand, on a short rope, or on timeout.
+      const failedExpired = brain.failedJumpTick < 0 || this.tick - brain.failedJumpTick > decisionTicks * ACTION.cpuRopeFailedWindowDecisions;
+      const timedOut = this.tick - brain.ropeAttachTick > decisionTicks * ACTION.cpuRopeTimeoutDecisions;
+      if ((failedExpired && (worm.onGround || worm.rope.length < ACTION.cpuRopeShortLength)) || timedOut) {
+        brain.failedJumpTick = -1;
+        brain.ropeAttachTick = -1;
+        return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: false, reel: 0 };
+      }
+      return { moveDir, aimAngle: worm.aimAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
+    }
+    brain.ropeAttachTick = -1;
+    const recentFailedJump = brain.failedJumpTick >= 0 && this.tick - brain.failedJumpTick <= decisionTicks * ACTION.cpuRopeFailedWindowDecisions;
+    if (((blocked || stuck) && !worm.onGround) || (recentFailedJump && !worm.onGround && moveDir !== 0)) {
+      brain.ropeAttachTick = this.tick;
+      const ropeAngle = Math.atan2(-1, moveDir === 0 ? toward : moveDir);
+      return { moveDir, aimAngle: ropeAngle, jump: false, fire: false, weapon, rope: true, reel: -1 };
+    }
+
+    // Lead: predict where the target will be when the shot arrives. Airborne
+    // targets carry vx; grounded targets walk with their held moveDir.
+    const targetInput = this.actionInputs.get(target.id);
+    const targetVx = target.onGround
+      ? (targetInput?.moveDir ?? 0) * WORM.walkSpeed
+      : target.vx;
+    const flightTime = weapon === 'shotgun' ? dist / WEAPONS.shotgun.speedMax : dist / WEAPONS.bazooka.speedMax;
+    const leadX = target.x + targetVx * flightTime;
+    const direct = Math.atan2(target.y - 14 - (worm.y - 14), leadX - worm.x);
+    // Jitter before the search: the bot aims imperfectly, then the shared
+    // simulation picks the best nearby arc for that imperfect intent.
+    const jittered = direct + (this.rng() * 2 - 1) * ACTION.cpuAimJitter;
+    let aimAngle = jittered;
+    if (weapon === 'bazooka' || weapon === 'grenade') {
+      let aimBest = Infinity;
+      for (let off = ACTION.cpuAimSearchFrom; off <= ACTION.cpuAimSearchTo; off += ACTION.cpuAimSearchStep) {
+        const angle = jittered + off;
+        const end = simulateShot(this.terrain, worm.x + Math.cos(angle) * 18, worm.y - 14 + Math.sin(angle) * 18, angle, 1, weapon, this.wind, weapon === 'grenade' ? WEAPONS.grenade.fuse : 1.5);
+        const d = Math.hypot(end.x - leadX, end.y - (target.y - 14));
+        if (d < aimBest) { aimBest = d; aimAngle = angle; }
+      }
+    }
+    // Sight rule gates every weapon (including the arcing grenade): the bot
+    // only knows targets its worm can see (spec E1). Only a fireable decision
+    // schedules the reaction pulse; the cadence gate revalidates sight then.
+    const sightOk = this.canWormSee(worm, target.x, target.y - 14);
+    const canFire = weapon === 'shotgun'
+      ? los && sightOk && dist <= ACTION.cpuShotgunRange * 1.4
+      : sightOk && dist < ACTION.cpuBazookaRange && (los || weapon === 'grenade');
+    brain.fireAtTick = canFire
+      ? this.tick + Math.round(ACTION.cpuReactionSeconds * 60)
+      : Number.MAX_SAFE_INTEGER;
+    if (blocked || stuck) brain.failedJumpTick = this.tick;
     return {
-      moveDir: dir,
+      moveDir,
       aimAngle,
-      jump: blocked,
-      fire: los && this.canWormSee(worm, target.x, target.y - 14) && best < 550 && worm.onGround,
-      weapon: 'bazooka',
+      jump: blocked || stuck,
+      fire: false,
+      weapon,
+      rope: false,
+      reel: 0,
     };
   }
 
   private updateAction(dt: number): void {
+    // Respawn timers run first so a worm that lands this tick acts this tick.
+    this.stepRespawns(dt);
     // The controlled worm is the local player's first living worm; keep the
     // observer identity (sight/camera) on it when the previous one dies.
     const controlled = this.teams.find((t) => !t.isAi)?.worms.find((w) => w.alive);
@@ -3757,6 +4092,7 @@ export class GameEngine {
             if ((owned.grenade ?? 0) > 0) owned.grenade = (owned.grenade ?? 0) - 1;
             this.explode(worm.x, worm.y - 8, 'grenade', worm.teamId);
             if (this.phase === 'gameover') return;
+            if (!worm.alive) continue;
           }
         }
         const weaponId = worm.actionWeapon ?? 'bazooka';
@@ -3772,6 +4108,18 @@ export class GameEngine {
           this.fireAction(worm, weaponId, null);
         }
         worm.actionFireHeld = input.fire;
+        // Rope (#517): rising edge attaches once; holding keeps the swing,
+        // letting go releases. Jump below releases instead of firing.
+        const ropeHeld = input.rope === true;
+        if (ropeHeld && !worm.actionRopeHeld && !worm.rope) {
+          this.toggleRope(worm);
+        } else if (!ropeHeld && worm.rope) {
+          this.releaseRope(worm);
+        }
+        worm.actionRopeHeld = ropeHeld;
+        if (input.jump && worm.rope) {
+          this.releaseRope(worm);
+        }
         if (input.jump && worm.onGround && !worm.rope) {
           const dir = input.moveDir !== 0 ? input.moveDir : worm.facing;
           worm.vx = dir * WORM.jumpPush;
@@ -3878,6 +4226,9 @@ export class GameEngine {
           actionWeapon: w.actionWeapon ?? 'bazooka',
           cooldown: Math.max(0, w.cooldowns?.[w.actionWeapon ?? 'bazooka'] ?? 0),
           actionAmmo: { ...this.actionAmmoOf(w) },
+          lives: w.lives,
+          vest: Math.round(w.vest * 10) / 10,
+          cooldowns: { ...(w.cooldowns ?? {}) },
         } : {}),
       }));
       const hp = worms.reduce((sum, w, i) => sum + (team.worms[i].alive ? w.hp : 0), 0);

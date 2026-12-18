@@ -16,6 +16,7 @@ test('a docs-only change runs no tests', () => {
 
 test('a narrow UI change runs only the specs that can reach it', () => {
   expect(selection(['src/ui/MatchSetupFields.tsx']).e2e).toEqual([
+    'tests/action.spec.ts',
     'tests/menu.spec.ts',
     'tests/player-facing-text.spec.ts',
     'tests/settings.spec.ts',
@@ -49,7 +50,11 @@ test('game sources run the game units and the gameplay specs', () => {
   const result = selection(['src/game/engine.ts']);
   expect(result.full).toBe(false);
   expect(result.unit).toEqual([
+    'tests/unit/actionCpu.test.ts',
+    'tests/unit/actionHud.test.ts',
     'tests/unit/actionMode.test.ts',
+    'tests/unit/actionReplay.test.ts',
+    'tests/unit/actionRespawn.test.ts',
     'tests/unit/ai.test.ts',
     'tests/unit/authoritativeInputs.test.ts',
     'tests/unit/caveAwareness.test.ts',
@@ -82,7 +87,7 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/subsoilVisibility.test.ts',
     'tests/unit/wind.test.ts',
   ]);
-  expect(result.e2e).toEqual(['tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts']);
+  expect(result.e2e).toEqual(['tests/action.spec.ts', 'tests/combat.spec.ts', 'tests/jump.spec.ts', 'tests/map-themes.spec.ts', 'tests/rope.spec.ts', 'tests/speech.spec.ts']);
 });
 
 test('a changed unit test runs itself and a shared fixture runs the unit suite', () => {
@@ -223,4 +228,12 @@ test('every test file is reachable from a source change', () => {
     'tests/unit/playwrightConfig.test.ts',
     'tests/unit/smoke.test.ts',
   ].includes(unit))).toEqual([]);
+});
+
+test('replay lambda and action HUD map to their action regressions', () => {
+  expect(selection(['infra/lambda/replay.js']).unit).toContain('tests/unit/actionReplay.test.ts');
+  expect(selection(['infra/lambda/replay.js']).unit).toContain('tests/unit/lambdaReplay.test.ts');
+  expect(selection(['src/ui/actionHud.ts']).unit).toEqual(['tests/unit/actionHud.test.ts']);
+  expect(selection(['src/ui/actionHud.ts']).e2e).toEqual(['tests/action.spec.ts']);
+  expect(selection(['src/ui/MatchSetupFields.tsx']).e2e).toContain('tests/action.spec.ts');
 });

@@ -126,6 +126,27 @@ describe('mob threat', () => {
     expect(blocked.mob.threat).toBe(0);
   });
 
+  test('simultaneous mob kills of both last worms resolve as a draw', () => {
+    const { engine, mob, a, b } = setup();
+    const mob2 = { ...mob, id: mob.id + 1000 };
+    engine.mobs.push(mob2);
+    // One mob in bite range of each team's only worm, both at lethal HP
+    // before the phase (mob damage is MOB.damage; vestSplit is inert in duel).
+    stand(a, 1150);
+    stand(b, 3000);
+    mob.x = 1120; mob.y = FLOOR - MOB.radius; mob.hp = MOB.maxHp; mob.threat = 0;
+    mob2.x = 2970; mob2.y = FLOOR - MOB.radius; mob2.hp = MOB.maxHp; mob2.threat = 0; mob2.alive = true;
+    a.hp = MOB.damage;
+    b.hp = MOB.damage;
+
+    hostilePhase(engine);
+
+    expect(a.alive).toBe(false);
+    expect(b.alive).toBe(false);
+    expect(engine.phase).toBe('gameover');
+    expect(engine.winnerTeam).toBeNull();
+  });
+
   test('alarm decays and the source is forgotten', () => {
     const { engine, mob } = setup();
     mob.threat = MOB.maxThreat;
