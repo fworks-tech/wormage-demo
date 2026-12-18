@@ -224,4 +224,60 @@ describe('continuous CPU bot (#508)', () => {
     // Never pinned against a wall for more than ~3 seconds of ticks.
     expect(maxStuck).toBeLessThan(Math.round(3 / DT));
   });
+
+  test('walks to a health crate and picks it up when no shot is scheduled', () => {
+    const { engine, player, cpu } = setup();
+    // A flat run in the right half so the walk to the crate is terrain, not
+    // climbing -- and the player sits the other way, so merely advancing on
+    // him could never reach the crate.
+    let spot: number | null = null;
+    for (let x = 1600; x < 3000 && spot === null; x += 8) {
+      const y0 = surfaceY(engine, x);
+      if ([80, 160, 240].every((dx) => Math.abs(surfaceY(engine, x + dx) - y0) <= 12)) spot = x;
+    }
+    expect(spot).not.toBeNull();
+    const x = spot!;
+    cpu.x = x; cpu.y = surfaceY(engine, x); cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
+    cpu.hp = 50;
+    // Player 1200px to the left: no sight-fireable shot, so the bot loots.
+    player.x = x - 1200;
+    player.y = surfaceY(engine, player.x); player.onGround = true; player.vx = 0; player.vy = 0;
+    engine.loot.splice(0);
+    engine.loot.push({ id: 999001, x: x + 200, y: surfaceY(engine, x + 200) - 12, vx: 0, vy: 0, kind: 'secret', armed: false, fuse: 0, ammoGrant: 2 });
+
+    const startX = cpu.x;
+    let picked = false;
+    for (let i = 0; i < Math.round(8 / DT) && !picked; i += 1) {
+      engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
+      engine.update(DT);
+      picked = cpu.hp > 50;
+    }
+    expect(cpu.x).toBeGreaterThan(startX + 100);
+    // Secret crates heal +20 (updateLoot); nothing else can hurt the bot here.
+    expect(cpu.hp).toBe(70);
+    expect(engine.loot.some((l) => l.id === 999001)).toBe(false);
+  });
+
+  test('does not chase loot instead of firing on a visible target', () => {
+    const { engine, player, cpu } = setup();
+    const spot = findPair(engine, 300);
+    expect(spot).not.toBeNull();
+    cpu.x = spot!.x; cpu.y = spot!.y; cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
+    player.x = spot!.x + 300; player.y = surfaceY(engine, spot!.x + 300); player.onGround = true;
+    engine.loot.splice(0);
+    const lootX = cpu.x - 250;
+    engine.loot.push({ id: 999002, x: lootX, y: surfaceY(engine, lootX) - 12, vx: 0, vy: 0, kind: 'plate', armed: false, fuse: 0, ammoGrant: 0 });
+
+    let sawFire = false;
+    for (let i = 0; i < Math.round(1.2 / DT); i += 1) {
+      engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
+      engine.update(DT);
+      if (engine.events.some((e) => e.type === 'fire' && e.teamId === 1)) sawFire = true;
+    }
+    expect(sawFire).toBe(true);
+    // The beneficial plate behind the bot is untouched: firing won.
+    expect(cpu.vest).toBe(0);
+    expect(engine.loot.some((l) => l.id === 999002)).toBe(true);
+    expect(cpu.x).toBeGreaterThan(lootX + 100);
+  });
 });
