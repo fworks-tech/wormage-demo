@@ -324,6 +324,8 @@ export const ACTION = {
   respawnRetrySeconds: 0.1,
   /** Below this hp the bot retreats from its target. */
   cpuRetreatHp: 35,
+  /** Max distance (px) the bot walks to a beneficial loot crate when it cannot fire. */
+  cpuLootSeekRange: 600,
   /** How long (s) the bot may fail to move before it jumps/ropes out. */
   cpuStuckSeconds: 1.2,
 } as const;
