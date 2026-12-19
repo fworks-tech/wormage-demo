@@ -280,4 +280,39 @@ describe('continuous CPU bot (#508)', () => {
     expect(engine.loot.some((l) => l.id === 999002)).toBe(true);
     expect(cpu.x).toBeGreaterThan(lootX + 100);
   });
+
+  test('keeps the loot goal while airborne in jump recovery', () => {
+    const { engine, player, cpu } = setup();
+    let spot: number | null = null;
+    for (let x = 1600; x < 3000 && spot === null; x += 8) {
+      const y0 = surfaceY(engine, x);
+      if ([80, 160, 240].every((dx) => Math.abs(surfaceY(engine, x + dx) - y0) <= 12)) spot = x;
+    }
+    expect(spot).not.toBeNull();
+    const x = spot!;
+    cpu.x = x; cpu.y = surfaceY(engine, x); cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
+    cpu.hp = 50;
+    player.x = x - 1200;
+    player.y = surfaceY(engine, player.x); player.onGround = true; player.vx = 0; player.vy = 0;
+    engine.loot.splice(0);
+    engine.loot.push({ id: 999003, x: x + 200, y: surfaceY(engine, x + 200) - 12, vx: 0, vy: 0, kind: 'secret', armed: false, fuse: 0, ammoGrant: 2 });
+    // One grounded tick picks the goal; then simulate the bot leaving the
+    // ground (jump recovery): the goal must keep guiding it to the crate.
+    engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
+    engine.update(DT);
+    cpu.onGround = false;
+    cpu.vy = -200;
+    let picked = false;
+    let movedAirborne = false;
+    for (let i = 0; i < Math.round(8 / DT) && !picked; i += 1) {
+      engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
+      const beforeX = cpu.x;
+      engine.update(DT);
+      if (!cpu.onGround && cpu.x > beforeX + 0.1) movedAirborne = true;
+      picked = cpu.hp > 50;
+    }
+    expect(movedAirborne).toBe(true);
+    expect(cpu.hp).toBe(70);
+    expect(engine.loot.some((l) => l.id === 999003)).toBe(false);
+  });
 });

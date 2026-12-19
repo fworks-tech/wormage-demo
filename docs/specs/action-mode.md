@@ -76,7 +76,7 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - **Deployment note:** deploying an `ENGINE_VERSION` bump (currently 31) refuses persisted rooms from older versions — there is no drain/migrate path. Deploy only with no active rooms or accepting room loss; rollback likewise strands newer rooms.
   New-room creation also needs both deployments version-agreeing during the window: if Lambda switches to the new version while frontend promotion stalls/fails, the published old frontend cannot create rooms (refused at the version check, before any write).
   Draining/stopping admission does not prevent this split, and restoring admission does not recover rooms persisted under the other version or unblock the old frontend.
-  Release procedure: coordinate admission through the window and promote the frontend promptly; on a stall, recover explicitly by rolling Lambda back to the previous version (accepting that any v30 rooms created meanwhile become unusable) or by expediting frontend promotion.
+  Release procedure: coordinate admission through the window and promote the frontend promptly; on a stall, recover explicitly by rolling Lambda back to the previous version (accepting that any v31 rooms created meanwhile become unusable under the rolled-back v30 Lambda) or by expediting frontend promotion.
 
 ## Open questions
 - Loot table shape: crate rarity weights, which weapons/ammo/health each tier can roll, and spawn policy.

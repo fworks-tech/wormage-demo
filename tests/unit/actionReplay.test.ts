@@ -139,12 +139,12 @@ describe('action continuous-log replay (#511)', () => {
         for (const team of engine.teams) {
           for (const worm of team.worms) {
             if (!Number.isFinite(worm.x + worm.y + worm.vx + worm.vy)) fail(`${tag} worm ${worm.id} non-finite at t=${engine.tick}`);
-            if (worm.lives < 0) fail(`${tag} worm ${worm.id} lives=${worm.lives} at t=${engine.tick}`);
+            if (!(worm.lives >= 0)) fail(`${tag} worm ${worm.id} lives=${worm.lives} at t=${engine.tick}`);
             if (worm.cooldowns) {
-              for (const [k, v] of Object.entries(worm.cooldowns)) if (v < 0) fail(`${tag} worm ${worm.id} cooldown ${k}=${v} at t=${engine.tick}`);
+              for (const [k, v] of Object.entries(worm.cooldowns)) if (!(v >= 0)) fail(`${tag} worm ${worm.id} cooldown ${k}=${v} at t=${engine.tick}`);
             }
             if (worm.actionAmmo) {
-              for (const [k, v] of Object.entries(worm.actionAmmo)) if ((v ?? 0) < 0) fail(`${tag} worm ${worm.id} ammo ${k}=${v} at t=${engine.tick}`);
+              for (const [k, v] of Object.entries(worm.actionAmmo)) if (!((v ?? 0) >= 0)) fail(`${tag} worm ${worm.id} ammo ${k}=${v} at t=${engine.tick}`);
             }
             if (worm.alive) {
               // No tunneling/embedding: a live worm never rests with its

@@ -252,6 +252,7 @@ export class GameEngine {
     stuckSinceTick: number;
     failedJumpTick: number;
     ropeAttachTick: number;
+    lootGoalId: number | null;
   }>();
 
   constructor(config: MatchConfig) {
@@ -3881,6 +3882,7 @@ export class GameEngine {
         stuckSinceTick: -1,
         failedJumpTick: -1,
         ropeAttachTick: -1,
+        lootGoalId: null,
       };
       this.actionCpuBrain.set(worm.id, brain);
     }
@@ -3963,21 +3965,31 @@ export class GameEngine {
       ? los && sightForWeapon && dist <= ACTION.cpuShotgunRange * 1.4
       : sightForWeapon && dist < ACTION.cpuBazookaRange && (los || weapon === 'grenade');
     // Loot seeking: with no shot scheduled, walk to the nearest crate that
-    // actually helps (secret heals, plate vests, ammo grants grenades).
+    // actually helps (secret heals, plate vests, ammo grants grenades). The
+    // goal is retained and revalidated across airborne jump/rope recovery
+    // so a crate past a wall keeps guiding the bot instead of being
+    // forgotten the moment it leaves the ground.
     let loot: LootItem | null = null;
-    if (!canFire && worm.onGround) {
+    if (!canFire) {
       const maxVest = ACTION.maxVestPlates * ACTION.plateDurability;
-      let lootBest = Infinity;
-      for (const item of this.loot) {
-        if (item.x < 0) continue;
-        const beneficial = item.kind === 'secret' ? worm.hp < worm.maxHp
-          : item.kind === 'plate' ? worm.vest < maxVest
-          : item.kind === 'ammo' ? (ammo.grenade ?? 0) <= 0
-          : false;
-        if (!beneficial) continue;
-        const d = Math.hypot(item.x - worm.x, item.y - worm.y);
-        if (d <= ACTION.cpuLootSeekRange && d < lootBest) { lootBest = d; loot = item; }
+      const beneficial = (item: LootItem): boolean => item.x >= 0 && (item.kind === 'secret' ? worm.hp < worm.maxHp
+        : item.kind === 'plate' ? worm.vest < maxVest
+        : item.kind === 'ammo' ? (ammo.grenade ?? 0) <= 0
+        : false);
+      const goal = brain.lootGoalId !== null ? this.loot.find((i) => i.id === brain.lootGoalId) : undefined;
+      if (goal && beneficial(goal) && Math.hypot(goal.x - worm.x, goal.y - worm.y) <= ACTION.cpuLootSeekRange) {
+        loot = goal;
+      } else if (worm.onGround) {
+        let lootBest = Infinity;
+        for (const item of this.loot) {
+          if (!beneficial(item)) continue;
+          const d = Math.hypot(item.x - worm.x, item.y - worm.y);
+          if (d <= ACTION.cpuLootSeekRange && d < lootBest) { lootBest = d; loot = item; }
+        }
       }
+      brain.lootGoalId = loot ? loot.id : null;
+    } else {
+      brain.lootGoalId = null;
     }
 
     // Movement intent: hold standoff, strafe inside it, retreat when hurt.
