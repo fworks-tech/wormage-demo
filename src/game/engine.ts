@@ -3968,11 +3968,13 @@ export class GameEngine {
     // actually helps (secret heals, plate vests, ammo grants grenades). The
     // goal is retained and revalidated across airborne jump/rope recovery
     // so a crate past a wall keeps guiding the bot instead of being
-    // forgotten the moment it leaves the ground.
+    // forgotten the moment it leaves the ground. Sight-gated like firing:
+    // a surface bot must not steer to a crate hidden in the subsoil (the
+    // renderer hides it from the player the same way).
     let loot: LootItem | null = null;
     if (!canFire) {
       const maxVest = ACTION.maxVestPlates * ACTION.plateDurability;
-      const beneficial = (item: LootItem): boolean => item.x >= 0 && (item.kind === 'secret' ? worm.hp < worm.maxHp
+      const beneficial = (item: LootItem): boolean => item.x >= 0 && this.canWormSee(worm, item.x, item.y) && (item.kind === 'secret' ? worm.hp < worm.maxHp
         : item.kind === 'plate' ? worm.vest < maxVest
         : item.kind === 'ammo' ? (ammo.grenade ?? 0) <= 0
         : false);

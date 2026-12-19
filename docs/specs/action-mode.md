@@ -73,10 +73,10 @@ Real-time action mode alongside the turn-based duel: each player controls a sing
 - **CPU (#508):** one Warzone-style bot (no difficulty setting in action mode; duel difficulty ignored): cadence decisions, reaction delay, weapon by range, lead aim via `simulateShot`, strafe/retreat/stuck-escape. Sight gates every weapon.
 - **HUD/input (#510):** action HUD (clock, HP, vest, lives, weapon, cooldown); Action entry hidden on coarse pointers; difficulty/profiles hidden in action setup.
 - **Replay/soak (#511):** change-only held-input log; Lambda `replayActionMatch` driver reproduces the final snapshot; soak invariants in `tests/unit/actionReplay.test.ts`.
-- **Deployment note:** deploying an `ENGINE_VERSION` bump (currently 31) refuses persisted rooms from older versions — there is no drain/migrate path. Deploy only with no active rooms or accepting room loss; rollback likewise strands newer rooms.
+- **Deployment note:** deploying an `ENGINE_VERSION` bump (currently 32) refuses persisted rooms from older versions — there is no drain/migrate path. Deploy only with no active rooms or accepting room loss; rollback likewise strands newer rooms.
   New-room creation also needs both deployments version-agreeing during the window: if Lambda switches to the new version while frontend promotion stalls/fails, the published old frontend cannot create rooms (refused at the version check, before any write).
   Draining/stopping admission does not prevent this split, and restoring admission does not recover rooms persisted under the other version or unblock the old frontend.
-  Release procedure: coordinate admission through the window and promote the frontend promptly; on a stall, recover explicitly by rolling Lambda back to the previous version (accepting that any v31 rooms created meanwhile become unusable under the rolled-back v30 Lambda) or by expediting frontend promotion.
+  Release procedure: coordinate admission through the window and promote the frontend promptly; on a stall, recover explicitly by rolling Lambda back to the previous version (accepting that any v32 rooms created meanwhile become unusable under the rolled-back v31 Lambda) or by expediting frontend promotion.
 
 ## Open questions
 - Loot table shape: crate rarity weights, which weapons/ammo/health each tier can roll, and spawn policy.

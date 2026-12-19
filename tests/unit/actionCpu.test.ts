@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { ACTION, WEAPONS, WORM } from '../../src/game/config';
 import { simulateShot } from '../../src/game/ai';
 import { GameEngine } from '../../src/game/engine';
-import type { MatchConfig, WeaponId } from '../../src/game/types';
+import type { MatchConfig, WeaponId, Worm } from '../../src/game/types';
 
 const DT = 1 / 60;
 const config: MatchConfig = {
@@ -298,21 +298,88 @@ describe('continuous CPU bot (#508)', () => {
     engine.loot.push({ id: 999003, x: x + 200, y: surfaceY(engine, x + 200) - 12, vx: 0, vy: 0, kind: 'secret', armed: false, fuse: 0, ammoGrant: 2 });
     // One grounded tick picks the goal; then simulate the bot leaving the
     // ground (jump recovery): the goal must keep guiding it to the crate.
+    // Displacement before the cadence expires only repeats that grounded
+    // held input, so assert the moveDir chosen at the first airborne
+    // decision instead: with the goal forgotten it would fall back to
+    // advancing on the player (-1); retained, it keeps steering +1.
+    const internals = engine as unknown as { actionInputs: Map<string, { moveDir: number }> };
     engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
     engine.update(DT);
-    cpu.onGround = false;
-    cpu.vy = -200;
+    const groundedDecisionTick = engine.tick;
+    const decisionTicks = Math.round(ACTION.cpuDecisionSeconds / DT);
+    let airborneDecisionMoveDir: number | null = null;
+    for (let i = 0; i < decisionTicks + 2 && airborneDecisionMoveDir === null; i += 1) {
+      engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
+      cpu.onGround = false;
+      cpu.vy = -200;
+      engine.update(DT);
+      if (engine.tick >= groundedDecisionTick + decisionTicks) {
+        airborneDecisionMoveDir = internals.actionInputs.get(cpu.id)?.moveDir ?? null;
+      }
+    }
+    expect(airborneDecisionMoveDir).toBe(1);
+
     let picked = false;
-    let movedAirborne = false;
     for (let i = 0; i < Math.round(8 / DT) && !picked; i += 1) {
       engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
-      const beforeX = cpu.x;
       engine.update(DT);
-      if (!cpu.onGround && cpu.x > beforeX + 0.1) movedAirborne = true;
       picked = cpu.hp > 50;
     }
-    expect(movedAirborne).toBe(true);
     expect(cpu.hp).toBe(70);
     expect(engine.loot.some((l) => l.id === 999003)).toBe(false);
+  });
+
+  test('does not steer to a beneficial crate hidden in the subsoil', () => {
+    const { engine, player, cpu } = setup({ ...config, map: 'highlands' });
+    const internals = engine as unknown as {
+      isSubsoil(x: number, y: number): boolean;
+      canWormSee(worm: Worm, x: number, y: number): boolean;
+      actionInputs: Map<string, { moveDir: number }>;
+    };
+    // Discriminating pair: a subsoil crate point (air pocket over a cave
+    // floor) right of a surface bot, within seek range, that the bot's
+    // worm cannot see. Player far left: advancing expects -1, while
+    // seeking the hidden crate would steer +1.
+    let placed: { px: number; y: number; cx: number; cy: number } | null = null;
+    for (let px = 1600; px < 3400 && !placed; px += 10) {
+      const base = engine.terrain.surfaceY(px);
+      for (let y = base + 40; y < base + 520 && !placed; y += 10) {
+        if (engine.terrain.isSolid(px, y) || engine.terrain.isSolid(px, y - 14)) continue;
+        if (!engine.terrain.isSolid(px, y + 8)) continue;
+        if (!internals.isSubsoil(px, y)) continue;
+        for (let off = 20; off <= 200 && !placed; off += 20) {
+          const cx = px - off;
+          const cy = surfaceY(engine, cx);
+          if (internals.isSubsoil(cx, cy)) continue;
+          if (Math.hypot(px - cx, y - cy) >= 550) continue;
+          cpu.x = cx; cpu.y = cy; cpu.onGround = true; cpu.vx = 0; cpu.vy = 0;
+          if (internals.canWormSee(cpu, px, y)) continue;
+          placed = { px, y, cx, cy };
+        }
+      }
+    }
+    expect(placed).not.toBeNull();
+    cpu.x = placed!.cx; cpu.y = placed!.cy; cpu.vx = 0; cpu.vy = 0; cpu.onGround = true;
+    cpu.hp = 50;
+    expect(internals.isSubsoil(placed!.px, placed!.y)).toBe(true);
+    expect(internals.canWormSee(cpu, placed!.px, placed!.y)).toBe(false);
+    expect(Math.hypot(placed!.px - cpu.x, placed!.y - cpu.y)).toBeLessThan(ACTION.cpuLootSeekRange);
+    player.x = placed!.cx - 1200;
+    player.y = surfaceY(engine, player.x); player.onGround = true; player.vx = 0; player.vy = 0;
+    engine.loot.splice(0);
+    engine.loot.push({ id: 999004, x: placed!.px, y: placed!.y, vx: 0, vy: 0, kind: 'secret', armed: false, fuse: 0, ammoGrant: 2 });
+
+    const startX = cpu.x;
+    engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
+    engine.update(DT);
+    expect(internals.actionInputs.get(cpu.id)?.moveDir).toBe(-1);
+    for (let i = 0; i < Math.round(1.5 / DT); i += 1) {
+      engine.setActionInput(player.id, { moveDir: 0, aimAngle: null, jump: false, fire: false });
+      engine.update(DT);
+    }
+    // Never detours right toward the hidden crate; it stays unconsumed.
+    expect(cpu.x).toBeLessThan(startX + 1);
+    expect(cpu.hp).toBe(50);
+    expect(engine.loot.some((l) => l.id === 999004)).toBe(true);
   });
 });
