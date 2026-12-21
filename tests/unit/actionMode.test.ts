@@ -179,30 +179,33 @@ describe('action mode continuous loop (#509)', () => {
     expect(engine.projectilesInFlight).toHaveLength(0);
   });
 
-  test('observer identity follows the survivor after the controlled worm dies', () => {
-    const { engine } = setup({ ...config, wormsPerTeam: 2 });
-    const [first, second] = engine.teams[0].worms;
-    second.x = 900; second.y = surfaceY(engine, 900); second.vx = 0; second.vy = 0; second.onGround = true;
-    first.alive = false;
-    first.hp = 0;
-    step(engine, 0.2, { ...idle }, second.id);
-    expect(engine.activeWorm?.id).toBe(second.id);
-    expect(engine.snapshot().activeWormId).toBe(second.id);
+  test('action mode fields one worm for the human and individual bots per CPU team', () => {
+    // ADR 0013 roster: the human is a single avatar worm even when the duel
+    // setting asks for more; CPU sides keep individual bots (here three per
+    // team across two CPU teams, the deathmatch-squad shape).
+    const { engine } = setup({ ...config, wormsPerTeam: 3, teamCount: 3 });
+    expect(engine.teams[0].isAi).toBe(false);
+    expect(engine.teams[0].worms).toHaveLength(1);
+    expect(engine.teams[1].worms).toHaveLength(3);
+    expect(engine.teams[2].worms).toHaveLength(3);
+    expect(engine.teams[1].isAi).toBe(true);
+    expect(engine.teams[2].isAi).toBe(true);
   });
 
-  test('finite ammo is per worm in action mode', () => {
+  test('finite ammo is per individual worm in action mode', () => {
     const { engine, player } = setup({ ...config, wormsPerTeam: 2 });
-    const second = engine.teams[0].worms[1];
-    second.x = 900; second.y = surfaceY(engine, 900); second.vx = 0; second.vy = 0; second.onGround = true;
+    const [bot, otherBot] = engine.teams[1].worms;
     player.actionAmmo!.shotgun = 1;
     engine.setActionInput(player.id, { moveDir: 0, aimAngle: -0.4, jump: false, fire: true, weapon: 'shotgun' });
     engine.update(DT);
     expect(player.actionAmmo?.shotgun).toBe(0);
-    expect(second.actionAmmo?.shotgun).toBe(WEAPONS.shotgun.ammo);
-    engine.setActionInput(second.id, { moveDir: 0, aimAngle: -0.4, jump: false, fire: true, weapon: 'shotgun' });
+    expect(bot.actionAmmo?.shotgun).toBe(WEAPONS.shotgun.ammo);
+    engine.setActionInput(bot.id, { moveDir: 0, aimAngle: -0.4, jump: false, fire: true, weapon: 'shotgun' });
     engine.update(DT);
-    expect(fireEvents(engine, 0)).toHaveLength(2);
-    expect(second.actionAmmo?.shotgun).toBe((WEAPONS.shotgun.ammo ?? 0) - 1);
+    expect(fireEvents(engine, 0)).toHaveLength(1);
+    expect(fireEvents(engine, 1)).toHaveLength(1);
+    expect(bot.actionAmmo?.shotgun).toBe((WEAPONS.shotgun.ammo ?? 0) - 1);
+    expect(otherBot.actionAmmo?.shotgun).toBe(WEAPONS.shotgun.ammo);
   });
 
   test('switching weapon while cooking does not strand the lit grenade', () => {

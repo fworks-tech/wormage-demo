@@ -354,7 +354,16 @@ export function GameView({
     // so the coarse-pointer fallback must not force the 1-human Action shape.
     const coarsePointer =
       typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
-    const effectiveAction = !online && settings.actionMode === true && !coarsePointer;
+    // Campaign stages never run Action (ADR 0013): a saved actionMode must
+    // not leak into a stage match. Only this launch is gated — the saved
+    // free-match setting stays unchanged. Storage can throw (see urlMapRef).
+    let campaignStage = false;
+    try {
+      campaignStage = Boolean(localStorage.getItem('wormage.currentStage'));
+    } catch {
+      // unreadable storage: treat as a free match
+    }
+    const effectiveAction = !online && settings.actionMode === true && !coarsePointer && !campaignStage;
     const engine = replayEntries.length > 0
       ? replayActions(matchData as OnlineMatch, replayEntries as Parameters<typeof replayActions>[1], replayStop)
       : new GameEngine({

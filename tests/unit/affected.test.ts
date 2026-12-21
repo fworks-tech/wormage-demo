@@ -42,6 +42,7 @@ test('a weapon content change runs the action regressions', () => {
   expect(selection(['src/content/weapons.ts']).unit).toEqual([
     'tests/unit/actionMode.test.ts',
     'tests/unit/content.test.ts',
+    'tests/unit/duelGolden.test.ts',
     'tests/unit/mobThreat.test.ts',
   ]);
 });
@@ -68,6 +69,7 @@ test('game sources run the game units and the gameplay specs', () => {
     'tests/unit/debugLog.test.ts',
     'tests/unit/debugOverlay.test.ts',
     'tests/unit/design-system.test.ts',
+    'tests/unit/duelGolden.test.ts',
     'tests/unit/engine.test.ts',
     'tests/unit/humanCount.test.ts',
     'tests/unit/jump.test.ts',

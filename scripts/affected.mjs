@@ -28,6 +28,7 @@ const GAME_UNIT = [
   'tests/unit/debugLog.test.ts',
   'tests/unit/debugOverlay.test.ts',
   'tests/unit/design-system.test.ts',
+  'tests/unit/duelGolden.test.ts',
   'tests/unit/engine.test.ts',
   'tests/unit/humanCount.test.ts',
   'tests/unit/menuCamera.test.ts',
@@ -115,7 +116,7 @@ const FULL_DIRS = ['.github/', 'scripts/', 'src/styles/'];
 const RULES = [
   // config.ts also feeds the HUD, menu, result screen and stored settings.
   { files: ['src/game/sky.ts'], unit: ['tests/unit/sky.test.ts'], e2e: ['tests/menu.spec.ts'] },
-  { dirs: ['src/content/'], unit: ['tests/unit/actionMode.test.ts', 'tests/unit/content.test.ts', 'tests/unit/mobThreat.test.ts'], e2e: [] },
+  { dirs: ['src/content/'], unit: ['tests/unit/actionMode.test.ts', 'tests/unit/content.test.ts', 'tests/unit/duelGolden.test.ts', 'tests/unit/mobThreat.test.ts'], e2e: [] },
   { files: ['src/game/config.ts'], unit: GAME_UNIT, e2e: UI_E2E },
   { dirs: ['src/game/'], unit: GAME_UNIT, e2e: GAME_E2E },
   {

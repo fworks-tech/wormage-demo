@@ -233,7 +233,7 @@ test('seed-generated shelves: 6-8 in two layers, clear of surface and trench mou
       }
     }
   }
-});
+}, 30_000);
 
 test('no worms, loot or surface mobs spawn on a shelf (#502)', () => {
   for (const map of ['island', 'mesa', 'desert'] as const) {

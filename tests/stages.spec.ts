@@ -56,6 +56,30 @@ test('winning a stage marks it complete and unlocks the next', async ({ page }) 
   const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('wormage.profile.v1') || 'null'));
   expect(restored).toEqual(profile);
 });
+test('campaign stage launches as duel even with Action saved, free match still uses Action', async ({ page }) => {
+  test.skip(test.info().project.name === 'mobile', 'Action entry is desktop-only (#510)');
+  await page.goto('/?seed=4242');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('seg-game-style-action').click();
+  await page.evaluate(() => localStorage.setItem('wormage.currentStage', '1-3'));
+  await page.getByTestId('btn-start-match').click();
+  await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
+
+  const actionModeOf = () =>
+    page.evaluate(() => (window as never as { __WORMAGE__: { engine: { config: { actionMode?: boolean } } } }).__WORMAGE__.engine.config.actionMode === true);
+  // ADR 0013: stages never run Action, whatever the saved free-match setting says.
+  expect(await actionModeOf()).toBe(false);
+
+  // The saved setting survived the stage launch: with no stage active, a
+  // free match is Action again.
+  await page.evaluate(() => localStorage.removeItem('wormage.currentStage'));
+  await page.goto('/?seed=4242');
+  await page.getByTestId('btn-play').click();
+  await page.getByTestId('btn-start-match').click();
+  await page.waitForFunction(() => Boolean((window as never as { __WORMAGE__?: unknown }).__WORMAGE__));
+  expect(await actionModeOf()).toBe(true);
+});
+
 test('legacy stage progress migrates into the profile after upgrade', async ({ page }) => {
   await page.goto('/?seed=4242');
   await page.evaluate(() => localStorage.setItem('wormage.stages.v1', JSON.stringify({ '1-3': true })));
