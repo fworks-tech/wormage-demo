@@ -26,7 +26,7 @@ Issue #492 asks for a Battlefield-style mode: a player's worm moves, jumps, aims
 
 6. **Camera.** The camera is locked to the player's worm with a light bias toward the cursor (`ACTION.cameraBias`, capped by `cameraBiasMaxPx`). There is no overview, minimap or zoom (the #503 rule), and projectiles never pull the camera away from the player's worm in action mode.
 
-7. **Held input is logged on change.** `ActionInput` is sampled every fixed step. `ActionInputLogEntry` records the tick and the full held state only when it changes, so a replay can re-apply it. Built-in bot inputs are not logged; they are deterministic from the seed. Inputs driven externally are logged on every call.
+7. **Held input is logged on change.** `ActionInput` is sampled every fixed step. `ActionInputLogEntry` records the tick and the full held state only when it changes, so a replay can re-apply it. Built-in bot inputs are not logged; they are deterministic from the seed. Externally driven AI worms are logged on every call; repeated identical human input creates no entry (change-only logging).
 
 8. **Exclusions for this decision.**
    - **Online:** rooms are duel-only. `createOnlineMatch`, the Lambda and the mock server force `actionMode = false`. See "Online play" below.
@@ -59,7 +59,7 @@ No online action slice starts before that ADR is accepted.
 
 ## Consequences
 
-- **Easier:** one engine, one physics, projectile, mob, loot and HUD path for both modes. A new weapon applies to both automatically.
+- **Easier:** one engine, one physics, projectile, mob, loot and HUD path for both modes. Both modes reuse the same weapon data, but a new weapon does not automatically work in action mode: the action selector accepts only specific weapons today and finite action ammo is seeded explicitly, so a new weapon can require action-specific selection and ammo changes.
 - **Harder:** `engine.ts` has two loops. Several methods branch on `actionMode`, so tests must cover both paths and every duel change needs an action check.
 - **Accepted cost:** action matches cannot be verified on the server. Acceptable while online action is excluded.
 - **Accepted cost:** the CPU controller is a per-worm decision loop, which costs more than per-turn planning. Its work is bounded by a fixed decision cadence.
