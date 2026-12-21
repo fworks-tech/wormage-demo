@@ -263,6 +263,10 @@ export class GameEngine {
     this.timeLeft = config.turnSeconds;
 
     const teamCount = Math.min(4, Math.max(2, config.teamCount ?? 2));
+    // Action roster (ADR 0013): each human fields exactly one worm (their
+    // avatar). CPU combatants stay individual bots at wormsPerTeam — several
+    // may share a team (deathmatch) or each field alone (free-for-all shape).
+    const humans = this.actionMode ? 1 : humanCountFor(config);
     this.caveTeams = this.caveSpawnPlan(teamCount, config.wormsPerTeam);
     const margin = 120;
     const usable = WORLD_W - margin * 2;
@@ -276,6 +280,8 @@ export class GameEngine {
     this.teams = Array.from({ length: teamCount }, (_, teamIndex) => {
       const palette = TEAM_PALETTE[teamIndex];
       const bandStart = margin + teamIndex * bandW;
+      const isAi = teamIndex >= humans;
+      const count = this.actionMode && !isAi ? 1 : config.wormsPerTeam;
       const worms: Worm[] = [];
       const spacing = Math.min(95, Math.max(40, (bandW - 40) / Math.max(1, config.wormsPerTeam - 1)));
       const bandCenter = bandStart + bandW / 2;
@@ -289,10 +295,10 @@ export class GameEngine {
       // Relocated worms stay inside the planned line so the team gap holds.
       const caveReach = ((config.wormsPerTeam - 1) / 2) * caveSpan;
       const caveTaken: number[] = [];
-      for (let i = 0; i < config.wormsPerTeam; i += 1) {
+      for (let i = 0; i < count; i += 1) {
         // Whole team in one chamber, spread across its floor.
         const spot = caveChamber
-          ? this.caveSpawnSpot(caveChamber, caveChamber.x + (i - (config.wormsPerTeam - 1) / 2) * caveSpan, caveReach, caveTaken)
+          ? this.caveSpawnSpot(caveChamber, caveChamber.x + (i - (count - 1) / 2) * caveSpan, caveReach, caveTaken)
           : null;
         if (spot) caveTaken.push(spot.x);
         let x: number;
@@ -340,7 +346,6 @@ export class GameEngine {
           vest: 0,
         });
       }
-      const isAi = teamIndex >= humanCountFor(config);
       const name = config.teamNames?.[teamIndex]?.trim() || palette.name;
       const token = config.teamColors?.[teamIndex];
       let color: TeamColorToken =
