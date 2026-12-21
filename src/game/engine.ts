@@ -252,6 +252,7 @@ export class GameEngine {
     stuckSinceTick: number;
     failedJumpTick: number;
     ropeAttachTick: number;
+    lootGoalId: number | null;
   }>();
 
   constructor(config: MatchConfig) {
@@ -3863,8 +3864,9 @@ export class GameEngine {
    * Continuous bot brain (#508): one Warzone-style bot for every CPU worm.
    * Decisions run on a cadence (not per tick): pick/refresh the nearest
    * visible enemy, choose weapon by range and ammo, lead the target with
-   * the shared simulateShot, strafe or retreat, and fire only after the
-   * reaction delay. Jump first on walls, rope as the tall fallback (#517).
+   * the shared simulateShot, strafe or retreat, walk to beneficial loot
+   * when no shot is scheduled, and fire only after the reaction delay.
+   * Jump first on walls, rope as the tall fallback (#517).
    * The duel difficulty setting is intentionally ignored in action mode.
    */
   private actionCpuInput(worm: Worm): ActionInput {
@@ -3880,6 +3882,7 @@ export class GameEngine {
         stuckSinceTick: -1,
         failedJumpTick: -1,
         ropeAttachTick: -1,
+        lootGoalId: null,
       };
       this.actionCpuBrain.set(worm.id, brain);
     }
@@ -3956,11 +3959,51 @@ export class GameEngine {
     else if (!los && sightForWeapon && (ammo.grenade ?? 0) > 0 && dist < ACTION.cpuBazookaRange) weapon = 'grenade';
     worm.actionWeapon = weapon;
 
+    // Fireable now: a bot that can shoot must never divert to loot instead
+    // (#508). This same gate schedules the reaction pulse at the end.
+    const canFire = weapon === 'shotgun'
+      ? los && sightForWeapon && dist <= ACTION.cpuShotgunRange * 1.4
+      : sightForWeapon && dist < ACTION.cpuBazookaRange && (los || weapon === 'grenade');
+    // Loot seeking: with no shot scheduled, walk to the nearest crate that
+    // actually helps (secret heals, plate vests, ammo grants grenades). The
+    // goal is retained and revalidated across airborne jump/rope recovery
+    // so a crate past a wall keeps guiding the bot instead of being
+    // forgotten the moment it leaves the ground. Sight-gated like firing:
+    // a surface bot must not steer to a crate hidden in the subsoil (the
+    // renderer hides it from the player the same way).
+    let loot: LootItem | null = null;
+    if (!canFire) {
+      const maxVest = ACTION.maxVestPlates * ACTION.plateDurability;
+      const beneficial = (item: LootItem): boolean => item.x >= 0 && this.canWormSee(worm, item.x, item.y) && (item.kind === 'secret' ? worm.hp < worm.maxHp
+        : item.kind === 'plate' ? worm.vest < maxVest
+        : item.kind === 'ammo' ? (ammo.grenade ?? 0) <= 0
+        : false);
+      const goal = brain.lootGoalId !== null ? this.loot.find((i) => i.id === brain.lootGoalId) : undefined;
+      if (goal && beneficial(goal) && Math.hypot(goal.x - worm.x, goal.y - worm.y) <= ACTION.cpuLootSeekRange) {
+        loot = goal;
+      } else if (worm.onGround) {
+        let lootBest = Infinity;
+        for (const item of this.loot) {
+          if (!beneficial(item)) continue;
+          const d = Math.hypot(item.x - worm.x, item.y - worm.y);
+          if (d <= ACTION.cpuLootSeekRange && d < lootBest) { lootBest = d; loot = item; }
+        }
+      }
+      brain.lootGoalId = loot ? loot.id : null;
+    } else {
+      brain.lootGoalId = null;
+    }
+
     // Movement intent: hold standoff, strafe inside it, retreat when hurt.
     const standoff = weapon === 'shotgun' ? ACTION.cpuStandoffShotgun : weapon === 'grenade' ? ACTION.cpuStandoffGrenade : ACTION.cpuStandoffBazooka;
     const toward = Math.sign(dx) as -1 | 1;
     let moveDir: -1 | 0 | 1 = 0;
-    if (retreat) {
+    if (loot && Math.abs(loot.x - worm.x) > 1) {
+      // No strafe this decision: walk the crate down. The shared blocked/
+      // stuck handling below turns a wall into a jump (or rope) as usual.
+      moveDir = Math.sign(loot.x - worm.x) as -1 | 1;
+      brain.strafeDir = moveDir;
+    } else if (retreat) {
       moveDir = (toward === 1 ? -1 : 1) as -1 | 1;
       brain.strafeDir = moveDir;
     } else if (Math.abs(dx) > standoff) {
@@ -4022,10 +4065,7 @@ export class GameEngine {
     // Sight rule gates every weapon (including the arcing grenade): the bot
     // only knows targets its worm can see (spec E1). Only a fireable decision
     // schedules the reaction pulse; the cadence gate revalidates sight then.
-    const sightOk = this.canWormSee(worm, target.x, target.y - 14);
-    const canFire = weapon === 'shotgun'
-      ? los && sightOk && dist <= ACTION.cpuShotgunRange * 1.4
-      : sightOk && dist < ACTION.cpuBazookaRange && (los || weapon === 'grenade');
+    // canFire was computed with the weapon pick above (same sight sample).
     brain.fireAtTick = canFire
       ? this.tick + Math.round(ACTION.cpuReactionSeconds * 60)
       : Number.MAX_SAFE_INTEGER;

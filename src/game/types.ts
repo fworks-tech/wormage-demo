@@ -41,7 +41,8 @@ export interface ActionLogEntry {
  * One recorded continuous input (#511): the tick it becomes held, the worm
  * it drives, and the full held state. Logged change-only, so a replay
  * re-applies entries at their tick and the held state persists between
- * them. CPU inputs are never logged: the bot regenerates from the seed.
+ * them. Internal bot inputs are never logged (the bot regenerates from the
+ * seed); externally driven AI worms are logged on every call.
  */
 export interface ActionInputLogEntry {
   tick: number;
