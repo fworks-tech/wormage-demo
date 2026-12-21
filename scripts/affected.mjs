@@ -28,6 +28,7 @@ const GAME_UNIT = [
   'tests/unit/debugLog.test.ts',
   'tests/unit/debugOverlay.test.ts',
   'tests/unit/design-system.test.ts',
+  'tests/unit/duelGolden.test.ts',
   'tests/unit/engine.test.ts',
   'tests/unit/humanCount.test.ts',
   'tests/unit/menuCamera.test.ts',
