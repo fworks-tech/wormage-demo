@@ -42,6 +42,7 @@ test('a weapon content change runs the action regressions', () => {
   expect(selection(['src/content/weapons.ts']).unit).toEqual([
     'tests/unit/actionMode.test.ts',
     'tests/unit/content.test.ts',
+    'tests/unit/duelGolden.test.ts',
     'tests/unit/mobThreat.test.ts',
   ]);
 });
